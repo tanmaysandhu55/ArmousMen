@@ -278,6 +278,7 @@ function tryRequestPointerLock() {
 }
 
 function setStatePlaying(startFresh = false) {
+  if (!city || !player || !combat || !vfx) return;
   sound.ensureContext();
   if (startFresh || !hasActiveRun) {
     combat.clear();
@@ -302,6 +303,7 @@ function setStatePlaying(startFresh = false) {
 }
 
 function openArmoryMenu(standOnPad = true) {
+  if (!city || !player || !hallOfArmor) return;
   if (gameState === 'playing' && standOnPad) {
     savedFlightPos = player.position.clone();
     player.teleportTo(city.spawnPad);
@@ -786,6 +788,8 @@ function animate() {
 }
 
 async function boot() {
+  btnLaunch.disabled = true;
+  btnLaunch.textContent = 'LOADING CITY...';
   showBanner('LOADING SUNSET CITY', 'BUILDING SWINGVERSE WORLD');
   city = await createSwingverseWorld(canvas, (frac) => {
     waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
@@ -816,6 +820,8 @@ async function boot() {
   player.reset(city.spawnPad);
   menuBestScore.textContent = waves.bestScore.toLocaleString();
   menuBestWave.textContent = String(waves.bestWave);
+  btnLaunch.disabled = false;
+  btnLaunch.textContent = 'LAUNCH FLIGHT';
   animate();
 }
 

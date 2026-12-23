@@ -55,7 +55,7 @@ export const CHARACTER_PHYSICS_CONFIG = {
   // Fixed simulation & bounds
   fixedTimestep: 1 / 60,
   maxFrameDelta: 0.1,
-  fallRespawnY: -35,
+  fallRespawnY: -25.5,
 
   // Sphere-cast camera & dynamic FOV (kept tight so suit stays >=20% screen height)
   cameraRadius: 0.38,
@@ -69,6 +69,19 @@ export const CHARACTER_PHYSICS_CONFIG = {
   cameraSideOffset: 1.75,
   cameraUpOffset: 1.25,
 };
+
+const GROUP_PLAYER_WORLD = 0x0001;
+const GROUP_CAMERA_WORLD = 0x0002;
+const GROUP_DYNAMIC = 0x0004;
+
+function packGroup(membership, mask = 0xffff) {
+  return (((membership & 0xffff) << 16) | (mask & 0xffff)) >>> 0;
+}
+
+const WORLD_BOTH_GROUP = packGroup(GROUP_PLAYER_WORLD | GROUP_CAMERA_WORLD);
+const DYNAMIC_BODY_GROUP = packGroup(GROUP_DYNAMIC, GROUP_PLAYER_WORLD | GROUP_DYNAMIC);
+const PLAYER_QUERY_GROUPS = packGroup(GROUP_DYNAMIC, GROUP_PLAYER_WORLD | GROUP_DYNAMIC);
+const CAMERA_QUERY_GROUPS = packGroup(0xffff, GROUP_CAMERA_WORLD);
 
 export class PhysicsWorld {
   constructor(world, scene, vfx, sound) {
@@ -95,6 +108,8 @@ export class PhysicsWorld {
     this.debugLines = null;
     this.debugCourseGroup = null;
     this.debugCourseColliders = [];
+    this.debugStepCounter = 0;
+    this.staticColliderCount = 0;
   }
 
   static async create(city, hallOfArmor, scene, vfx, sound) {
@@ -115,7 +130,8 @@ export class PhysicsWorld {
     const body = this.world.createRigidBody(rbDesc);
     const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setFriction(friction)
-      .setRestitution(restitution);
+      .setRestitution(restitution)
+      .setCollisionGroups(WORLD_BOTH_GROUP);
     const collider = this.world.createCollider(colDesc, body);
     return { body, collider };
   }
@@ -128,24 +144,156 @@ export class PhysicsWorld {
     const body = this.world.createRigidBody(rbDesc);
     const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setFriction(0.65)
-      .setRestitution(0.1);
+      .setRestitution(0.1)
+      .setCollisionGroups(WORLD_BOTH_GROUP);
     const collider = this.world.createCollider(colDesc, body);
     return { body, collider };
   }
 
+  _buildSwingverseShapes(shapes) {
+    const staticBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const minDim = 0.015;
+    let built = 0;
+
+    const attach = (desc, cx, cy, cz, rot, groupMask) => {
+      if (!desc) return;
+      desc
+        .setTranslation(cx, cy, cz)
+        .setFriction(0.65)
+        .setRestitution(0.12)
+        .setCollisionGroups(groupMask);
+      if (rot) desc.setRotation(rot);
+      this.world.createCollider(desc, staticBody);
+      built += 1;
+    };
+
+    const yawQuat = (yaw) => {
+      if (!yaw) return null;
+      const half = yaw * 0.5;
+      return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
+    };
+
+    // Exact stair flight slope from Swingverse geometry.js: DROP=2.55, START=16.75, END=21.25
+    const stairStartX = 16.75;
+    const stairEndX = 21.25;
+    const stairDrop = 2.55;
+    const stairLen = Math.hypot(stairEndX - stairStartX, stairDrop);
+    const stairSlopeAngle = -Math.atan2(stairDrop, stairEndX - stairStartX);
+    const stairQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, stairSlopeAngle));
+    const stairRot = { x: stairQ.x, y: stairQ.y, z: stairQ.z, w: stairQ.w };
+
+    for (const s of shapes) {
+      const forPlayer = s.player !== false;
+      const forCamera = s.camera !== false;
+      if (!forPlayer && !forCamera) continue;
+
+      const membership = (forPlayer ? GROUP_PLAYER_WORLD : 0) | (forCamera ? GROUP_CAMERA_WORLD : 0);
+      const groupMask = packGroup(membership);
+
+      const h = s.h || 0;
+      if (h <= 0.005 || !Number.isFinite(s.x + s.y + s.z + h)) continue;
+
+      if (s.tag === 'stairs') {
+        const hz = Math.max(minDim, (s.d || 3) * 0.5);
+        const slabHy = 0.14;
+        // Main sloped ramp surface going from (16.75, 0) down to (21.25, -2.55)
+        attach(
+          RAPIER.ColliderDesc.cuboid(stairLen * 0.5, slabHy, hz),
+          (stairStartX + stairEndX) * 0.5,
+          -stairDrop * 0.5 - slabHy,
+          s.z,
+          stairRot,
+          groupMask
+        );
+        // Upper and lower landing aprons (16..16.75 and 21.25..22)
+        attach(RAPIER.ColliderDesc.cuboid(0.375, slabHy, hz), 16.375, -slabHy, s.z, null, groupMask);
+        attach(RAPIER.ColliderDesc.cuboid(0.375, slabHy, hz), 21.625, -stairDrop - slabHy, s.z, null, groupMask);
+        continue;
+      }
+
+      if (s.r > 0) {
+        attach(
+          RAPIER.ColliderDesc.cylinder(Math.max(minDim, h * 0.5), Math.max(minDim, s.r)),
+          s.x,
+          s.y,
+          s.z,
+          null,
+          groupMask
+        );
+        continue;
+      }
+
+      const w = s.w ?? 0;
+      const d = s.d ?? 0;
+      if (w <= 0.005 || d <= 0.005) continue;
+
+      const rot = yawQuat(s.yaw || 0);
+
+      if (s.slope) {
+        // Sheared ramp/cable/skylight along local +Z matching Swingverse geometry.js top/bottom
+        const hw = Math.max(0.02, w * 0.5);
+        const hh = Math.max(0.02, h * 0.5);
+        const hd = Math.max(0.02, d * 0.5);
+        const dy = s.slope * hd;
+        const verts = new Float32Array([
+          -hw, -hh - dy, -hd,
+          hw, -hh - dy, -hd,
+          -hw, hh - dy, -hd,
+          hw, hh - dy, -hd,
+          -hw, -hh + dy, hd,
+          hw, -hh + dy, hd,
+          -hw, hh + dy, hd,
+          hw, hh + dy, hd,
+        ]);
+        let hull = RAPIER.ColliderDesc.convexHull(verts);
+        if (hull) {
+          attach(hull, s.x, s.y, s.z, rot, groupMask);
+        } else {
+          // Fallback tilted cuboid for thin wires/cables
+          const tiltEuler = new THREE.Euler(-Math.atan(s.slope), s.yaw || 0, 0, 'YXZ');
+          const tq = new THREE.Quaternion().setFromEuler(tiltEuler);
+          const tiltLen = Math.hypot(hd, dy);
+          attach(
+            RAPIER.ColliderDesc.cuboid(hw, hh / Math.hypot(1, s.slope), tiltLen),
+            s.x,
+            s.y,
+            s.z,
+            { x: tq.x, y: tq.y, z: tq.z, w: tq.w },
+            groupMask
+          );
+        }
+        continue;
+      }
+
+      attach(
+        RAPIER.ColliderDesc.cuboid(Math.max(minDim, w * 0.5), Math.max(minDim, h * 0.5), Math.max(minDim, d * 0.5)),
+        s.x,
+        s.y,
+        s.z,
+        rot,
+        groupMask
+      );
+    }
+
+    this.staticColliderCount = built;
+  }
+
   _buildCityColliders(city) {
     if (city.isSwingverse) {
-      // Stage 1 base street floor (Swingverse street level y = -19.2) and foreground rooftops;
-      // Stage 2 will replace these with Rapier colliders rebuilt from all Swingverse ctx.shapes.
-      this._addFixedBox(0, -20.2, 0, 2400, 1.0, 2400);
-      for (const b of city.colliders) {
-        const cx = (b.minX + b.maxX) * 0.5;
-        const cz = (b.minZ + b.maxZ) * 0.5;
-        const hx = (b.maxX - b.minX) * 0.5;
-        const hz = (b.maxZ - b.minZ) * 0.5;
-        const hy = b.height * 0.5;
-        const cy = (b.topY ?? b.height) - hy;
-        this._addFixedBox(cx, cy, cz, hx, hy, hz);
+      if (Array.isArray(city.shapes) && city.shapes.length > 0) {
+        this._buildSwingverseShapes(city.shapes);
+        city.shapes.length = 0;
+      } else {
+        this._addFixedBox(0, -20.2, 0, 2400, 1.0, 2400);
+        for (const b of city.colliders) {
+          const cx = (b.minX + b.maxX) * 0.5;
+          const cz = (b.minZ + b.maxZ) * 0.5;
+          const hx = (b.maxX - b.minX) * 0.5;
+          const hz = (b.maxZ - b.minZ) * 0.5;
+          const hy = b.height * 0.5;
+          const cy = (b.topY ?? b.height) - hy;
+          this._addFixedBox(cx, cy, cz, hx, hy, hz);
+        }
       }
       return;
     }
@@ -181,7 +329,9 @@ export class PhysicsWorld {
       if (c.type === 'cylinder') {
         const rbDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(c.x, c.y, c.z);
         const body = this.world.createRigidBody(rbDesc);
-        const colDesc = RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius).setFriction(0.65);
+        const colDesc = RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius)
+          .setFriction(0.65)
+          .setCollisionGroups(WORLD_BOTH_GROUP);
         this.world.createCollider(colDesc, body);
       } else {
         this._addFixedBox(c.x, c.y, c.z, c.hx, c.hy, c.hz);
@@ -294,9 +444,23 @@ export class PhysicsWorld {
   _updateDebugWireframe() {
     if (!this.debugEnabled || !this.debugLines) return;
     const { vertices, colors } = this.world.debugRender();
+    const p = this.playerBody ? this.playerBody.translation() : { x: 0, y: 0, z: 0 };
+    const maxR2 = 75 * 75;
+    const keptV = [];
+    const keptC = [];
+    for (let i = 0, j = 0; i < vertices.length; i += 6, j += 8) {
+      const dx = vertices[i] - p.x;
+      const dz = vertices[i + 2] - p.z;
+      if (dx * dx + dz * dz > maxR2) continue;
+      keptV.push(vertices[i], vertices[i + 1], vertices[i + 2], vertices[i + 3], vertices[i + 4], vertices[i + 5]);
+      keptC.push(
+        colors[j], colors[j + 1], colors[j + 2], colors[j + 3],
+        colors[j + 4], colors[j + 5], colors[j + 6], colors[j + 7]
+      );
+    }
     const geo = this.debugLines.geometry;
-    geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(keptV), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(keptC), 4));
     geo.computeBoundingSphere();
   }
 
@@ -346,7 +510,10 @@ export class PhysicsWorld {
           .setAngularDamping(0.4)
       );
       const collider = this.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(0.65, 0.65, 0.65).setDensity(1.4).setRestitution(0.35),
+        RAPIER.ColliderDesc.cuboid(0.65, 0.65, 0.65)
+          .setDensity(1.4)
+          .setRestitution(0.35)
+          .setCollisionGroups(DYNAMIC_BODY_GROUP),
         body
       );
       this.dynamicColliderSet.add(collider);
@@ -384,7 +551,7 @@ export class PhysicsWorld {
     );
     this.playerBody = this.world.createRigidBody(rbDesc);
     this.playerCollider = this.world.createCollider(
-      RAPIER.ColliderDesc.capsule(this.capsuleHalfHeight, this.capsuleRadius),
+      RAPIER.ColliderDesc.capsule(this.capsuleHalfHeight, this.capsuleRadius).setCollisionGroups(DYNAMIC_BODY_GROUP),
       this.playerBody
     );
 
@@ -416,7 +583,7 @@ export class PhysicsWorld {
       this.world.removeCollider(this.playerCollider, true);
     }
     this.playerCollider = this.world.createCollider(
-      RAPIER.ColliderDesc.capsule(this.capsuleHalfHeight, this.capsuleRadius),
+      RAPIER.ColliderDesc.capsule(this.capsuleHalfHeight, this.capsuleRadius).setCollisionGroups(DYNAMIC_BODY_GROUP),
       this.playerBody
     );
 
@@ -480,7 +647,7 @@ export class PhysicsWorld {
         this.playerCollider,
         stepMove,
         RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-        undefined,
+        PLAYER_QUERY_GROUPS,
         (col) => {
           for (const item of this.dynamicBodies) {
             if (item.kind === 'ragdoll' && item.collider === col) return false;
@@ -555,7 +722,8 @@ export class PhysicsWorld {
         RAPIER.ColliderDesc.cuboid(w * 0.48, h * 0.48, d * 0.48)
           .setDensity(density)
           .setRestitution(0.28)
-          .setFriction(0.6),
+          .setFriction(0.6)
+          .setCollisionGroups(DYNAMIC_BODY_GROUP),
         body
       );
       this.dynamicColliderSet.add(collider);
@@ -640,7 +808,10 @@ export class PhysicsWorld {
         .setLinearDamping(0.25)
     );
     const collider = this.world.createCollider(
-      RAPIER.ColliderDesc.ball(r).setDensity(2.0).setRestitution(0.48),
+      RAPIER.ColliderDesc.ball(r)
+        .setDensity(2.0)
+        .setRestitution(0.48)
+        .setCollisionGroups(DYNAMIC_BODY_GROUP),
       body
     );
     this.dynamicColliderSet.add(collider);
@@ -712,7 +883,9 @@ export class PhysicsWorld {
       }
     }
 
-    this._updateDebugWireframe();
+    if ((this.debugStepCounter++ % 15) === 0) {
+      this._updateDebugWireframe();
+    }
   }
 
   /**
@@ -734,7 +907,7 @@ export class PhysicsWorld {
       maxDist,
       true,
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-      undefined,
+      CAMERA_QUERY_GROUPS,
       this.playerCollider,
       undefined,
       (col) => !this.dynamicColliderSet.has(col)
