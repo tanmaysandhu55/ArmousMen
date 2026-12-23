@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IRON MEN — Dusk Skyline Defense</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Aim Crosshair & Lock-on Reticle -->
+      <div id="hud-reticle" class="hidden">
+        <div class="reticle-ring"></div>
+        <div class="reticle-dot"></div>
+        <div class="reticle-arcs"></div>
+      </div>
+
+      <!-- In-Game HUD -->
+      <div id="hud" class="hidden">
+        <div class="hud-top-left">
+          <div class="suit-badge">
+            <span id="hud-armor-name">MK-IV VANGUARD</span>
+            <span id="hud-flight-mode" class="pill">HOVER</span>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>ARMOR INTEGRITY</span>
+              <span id="hud-hp-text">100 / 100</span>
+            </div>
+            <div class="bar-track"><div id="hud-hp-bar" class="bar-fill hp"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>ARC THRUSTERS</span>
+              <span id="hud-energy-text">100%</span>
+            </div>
+            <div class="bar-track"><div id="hud-energy-bar" class="bar-fill energy"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>SPIRE CORE SHIELD</span>
+              <span id="hud-core-text">100%</span>
+            </div>
+            <div class="bar-track"><div id="hud-core-bar" class="bar-fill core"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-top-center">
+          <div class="wave-card">
+            <div class="wave-label">WAVE <span id="hud-wave">1</span></div>
+            <div class="wave-sub"><span id="hud-enemies-left">0</span> HOSTILES</div>
+          </div>
+          <div class="score-card">
+            <div class="score-val" id="hud-score">0</div>
+            <div class="combo-val" id="hud-combo">x1.0</div>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="radar-wrap">
+            <canvas id="radar-canvas" width="140" height="140"></canvas>
+            <div class="radar-label">CITY RADAR</div>
+          </div>
+          <div class="hud-speed">
+            <span id="hud-speed-val">0.0</span>
+            <small>M/S</small>
+          </div>
+          <div class="hud-fps">
+            <span id="hud-fps-val">--</span>
+            <small>FPS</small>
+          </div>
+        </div>
+
+        <div class="hud-bottom-center">
+          <div class="ability-slot" id="slot-repulsor">
+            <div class="key">LMB</div>
+            <div class="name">REPULSOR</div>
+            <div class="cd-fill" id="cd-repulsor"></div>
+          </div>
+          <div class="ability-slot" id="slot-unibeam">
+            <div class="key">RMB / Q</div>
+            <div class="name">UNIBEAM</div>
+            <div class="cd-fill" id="cd-unibeam"></div>
+          </div>
+          <div class="ability-slot" id="slot-missiles">
+            <div class="key">E</div>
+            <div class="name">MISSILES</div>
+            <div class="cd-fill" id="cd-missiles"></div>
+          </div>
+          <div class="ability-slot" id="slot-boost">
+            <div class="key">SHIFT</div>
+            <div class="name">AFTERBURNER</div>
+          </div>
+          <div class="ability-slot">
+            <div class="key">TAB</div>
+            <div class="name">ARMORY</div>
+          </div>
+        </div>
+
+        <div id="wave-banner" class="wave-banner hidden">
+          <div class="wave-banner-kicker" id="wave-banner-kicker">INCOMING THREAT</div>
+          <div class="wave-banner-title" id="wave-banner-title">WAVE 1</div>
+        </div>
+
+        <div id="armory-bay-prompt" class="armory-bay-prompt hidden">
+          HALL OF ARMOR BAY &bull; Press <strong>G</strong> to Swap / Customize Suit
+        </div>
+
+        <div id="pointer-hint" class="pointer-hint">
+          Click to lock aim &bull; <strong>WASD</strong> Run (<strong>C</strong> Walk / <strong>SHIFT</strong> Sprint) &bull;
+          <strong>SPACE</strong> Jump (2x Fly) &bull; <strong>B</strong> Debug Platform &bull; <strong>G / TAB</strong> Armory
+        </div>
+      </div>
+
+      <!-- Title / Armory Hangar Overlay -->
+      <div id="menu-overlay" class="overlay">
+        <div class="menu-shell">
+          <div class="menu-left">
+            <div class="brand-kicker">OPEN-SKY AERIAL COMBAT</div>
+            <h1 class="brand-title">IRON <span>MEN</span></h1>
+            <p class="brand-sub">
+              Soar across a painterly dusk metropolis, customize your armored exo-suit, and
+              defend the Arc Spire from escalating drone and gunship waves.
+            </p>
+
+            <div class="controls-grid">
+              <div><span>WASD</span> Move / Bank</div>
+              <div><span>SPACE / C</span> Ascend / Dive</div>
+              <div><span>F</span> Toggle Jet Flight</div>
+              <div><span>SHIFT</span> Supersonic Boost</div>
+              <div><span>LMB</span> Twin Repulsors</div>
+              <div><span>RMB / Q</span> Chest Unibeam</div>
+              <div><span>E</span> Homing Missiles</div>
+              <div><span>TAB / ESC</span> Armory &amp; Pause</div>
+            </div>
+
+            <div class="menu-actions">
+              <button id="btn-launch" class="btn-primary">LAUNCH FLIGHT</button>
+              <button id="btn-restart" class="btn-secondary hidden">RESTART WAVE 1</button>
+            </div>
+            <div class="best-score-line">
+              BEST SCORE: <strong id="menu-best-score">0</strong> &bull; HIGHEST WAVE:
+              <strong id="menu-best-wave">1</strong>
+            </div>
+          </div>
+
+          <div class="menu-right">
+            <div class="armory-header">
+              <h2>HALL OF ARMOR</h2>
+              <button id="btn-reset-armor" class="btn-ghost" title="Reset current suit colors">
+                Reset Colors
+              </button>
+            </div>
+
+            <div id="armor-presets" class="armor-presets"></div>
+
+            <div class="customizer-card">
+              <div class="customizer-title">CUSTOMIZE SUIT FINISH &amp; ARC CORE</div>
+              <div class="color-pickers">
+                <label>
+                  <span>Primary Plate</span>
+                  <input type="color" id="pick-primary" />
+                </label>
+                <label>
+                  <span>Secondary Trim</span>
+                  <input type="color" id="pick-secondary" />
+                </label>
+                <label>
+                  <span>Joint / Frame</span>
+                  <input type="color" id="pick-accent" />
+                </label>
+                <label>
+                  <span>Arc Reactor</span>
+                  <input type="color" id="pick-glow" />
+                </label>
+              </div>
+              <div class="custom-name-row">
+                <input
+                  type="text"
+                  id="input-armor-name"
+                  maxlength="24"
+                  placeholder="Custom Suit Designation"
+                />
+                <button id="btn-save-custom" class="btn-small">SAVE SUIT</button>
+              </div>
+            </div>
+
+            <div id="armor-stats" class="armor-stats"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay hidden">
+        <div class="gameover-card">
+          <div class="brand-kicker">DEFENSE BREACHED</div>
+          <h2 id="gameover-reason">SUIT SYSTEMS OFFLINE</h2>
+          <div class="gameover-stats">
+            <div><span>FINAL SCORE</span><strong id="go-score">0</strong></div>
+            <div><span>WAVE REACHED</span><strong id="go-wave">1</strong></div>
+            <div><span>HOSTILES DOWN</span><strong id="go-kills">0</strong></div>
+          </div>
+          <div class="menu-actions">
+            <button id="btn-retry" class="btn-primary">DEPLOY AGAIN</button>
+            <button id="btn-open-armory" class="btn-secondary">ARMORY HANGAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

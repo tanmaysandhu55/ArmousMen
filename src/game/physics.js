@@ -1,0 +1,725 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+
+/**
+ * Central tuning config for character physics, controller, and camera collision.
+ */
+export const CHARACTER_PHYSICS_CONFIG = {
+  // Ground locomotion (m/s)
+  walkSpeed: 4.0,
+  runSpeed: 9.0,
+  sprintSpeed: 14.0,
+  acceleration: 56.0,
+  deceleration: 62.0,
+  airAcceleration: 26.0,
+
+  // Jumping & gravity
+  jumpHeight: 4.8,
+  gravity: 32.0,
+  coyoteTime: 0.14,
+  jumpBufferTime: 0.14,
+
+  // Flight feel & aerodynamics
+  flightAccel: 92.0,
+  flightBoostAccel: 175.0,
+  flightDrag: 1.25,
+  flightCoastDrag: 0.72,
+  flightBrakeDrag: 3.4,
+  flightHoverGravity: 2.8,
+  flightDiveAccel: 42.0,
+  flightClimbDrag: 18.0,
+  flightDiveMaxSpeed: 155.0,
+  flightHoverThreshold: 10.0,
+  flightHorizontalSpeed: 56.0,
+  flightMaxBankRad: 0.68,
+  flightTurnBankScale: 0.16,
+
+  // Speed streaks, thrusters & hard landings
+  streakMinSpeed: 34.0,
+  thrusterMinScale: 0.55,
+  thrusterMaxScale: 2.4,
+  hardLandingSpeed: 16.0,
+  hardLandingShake: 0.55,
+  hardLandingDustCount: 16,
+
+  // Capsule & KinematicCharacterController
+  baseRigHeight: 2.58,
+  capsuleBaseRadius: 0.44,
+  controllerOffset: 0.02,
+  stepHeight: 0.42,
+  stepMinWidth: 0.35,
+  maxSlopeDeg: 45,
+  minSlideDeg: 48,
+  snapToGroundDist: 0.45,
+
+  // Fixed simulation & bounds
+  fixedTimestep: 1 / 60,
+  maxFrameDelta: 0.1,
+  fallRespawnY: -35,
+
+  // Sphere-cast camera & dynamic FOV (kept tight so suit stays >=20% screen height)
+  cameraRadius: 0.38,
+  cameraCollisionOffset: 0.25,
+  cameraPivotHeight: 1.65,
+  cameraFovBase: 60,
+  cameraFovMax: 68,
+  cameraFovSpeedRef: 120,
+  cameraDistGround: 5.2,
+  cameraDistFlight: 5.8,
+  cameraSideOffset: 1.75,
+  cameraUpOffset: 1.25,
+};
+
+export class PhysicsWorld {
+  constructor(world, scene, vfx, sound) {
+    this.world = world;
+    this.scene = scene;
+    this.vfx = vfx;
+    this.sound = sound;
+
+    this.dynamicBodies = []; // { body, collider, mesh, life, maxLife, kind, exploded }
+    this.dynamicColliderSet = new Set();
+    this.ragdollJoints = [];
+    this._camBall = new RAPIER.Ball(CHARACTER_PHYSICS_CONFIG.cameraRadius);
+
+    // Kinematic character state
+    this.playerBody = null;
+    this.playerCollider = null;
+    this.characterController = null;
+    this.capsuleRadius = CHARACTER_PHYSICS_CONFIG.capsuleBaseRadius;
+    this.capsuleHalfHeight = 0.85;
+    this.playerCenterOffset = this.capsuleHalfHeight + this.capsuleRadius;
+
+    // Debug wireframe & debug-only test area
+    this.debugEnabled = false;
+    this.debugLines = null;
+    this.debugCourseGroup = null;
+    this.debugCourseColliders = [];
+  }
+
+  static async create(city, hallOfArmor, scene, vfx, sound) {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0.0, y: -CHARACTER_PHYSICS_CONFIG.gravity, z: 0.0 });
+    const pw = new PhysicsWorld(world, scene, vfx, sound);
+    pw._buildCityColliders(city);
+    pw._buildHallOfArmorColliders(hallOfArmor);
+    pw._buildDebugTestCourse(city.spawnPad);
+    pw._initDebugWireframe();
+    pw._spawnRooftopProps(city);
+    pw.world.step(); // Sync broadphase before first character movement query
+    return pw;
+  }
+
+  _addFixedBox(cx, cy, cz, hx, hy, hz, friction = 0.65, restitution = 0.18) {
+    const rbDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(cx, cy, cz);
+    const body = this.world.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+      .setFriction(friction)
+      .setRestitution(restitution);
+    const collider = this.world.createCollider(colDesc, body);
+    return { body, collider };
+  }
+
+  _addFixedRotatedBox(cx, cy, cz, hx, hy, hz, eulerRot) {
+    const q = new THREE.Quaternion().setFromEuler(eulerRot);
+    const rbDesc = RAPIER.RigidBodyDesc.fixed()
+      .setTranslation(cx, cy, cz)
+      .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
+    const body = this.world.createRigidBody(rbDesc);
+    const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+      .setFriction(0.65)
+      .setRestitution(0.1);
+    const collider = this.world.createCollider(colDesc, body);
+    return { body, collider };
+  }
+
+  _buildCityColliders(city) {
+    // Ground plane
+    this._addFixedBox(0, -1.0, 0, 700, 1.0, 700);
+
+    // City buildings & Arc Spire
+    for (const b of city.colliders) {
+      const cx = (b.minX + b.maxX) * 0.5;
+      const cz = (b.minZ + b.maxZ) * 0.5;
+      const hx = (b.maxX - b.minX) * 0.5;
+      const hz = (b.maxZ - b.minZ) * 0.5;
+      const hy = b.height * 0.5;
+      this._addFixedBox(cx, hy, cz, hx, hy, hz);
+    }
+
+    // Suspension Bridge Deck & Pylon Towers
+    this._addFixedBox(275, 22, 0, 110, 1.2, 9);
+    for (const tx of [215, 325]) {
+      for (const tz of [-8.5, 8.5]) {
+        this._addFixedBox(tx, 34, tz, 2.1, 34, 2.1);
+      }
+    }
+
+    // Elevated Sky-Rail Beam
+    this._addFixedBox(-20, 24.8, -34, 240, 0.9, 1.7);
+  }
+
+  _buildHallOfArmorColliders(hallOfArmor) {
+    if (!hallOfArmor?.colliders) return;
+    for (const c of hallOfArmor.colliders) {
+      if (c.type === 'cylinder') {
+        const rbDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(c.x, c.y, c.z);
+        const body = this.world.createRigidBody(rbDesc);
+        const colDesc = RAPIER.ColliderDesc.cylinder(c.halfHeight, c.radius).setFriction(0.65);
+        this.world.createCollider(colDesc, body);
+      } else {
+        this._addFixedBox(c.x, c.y, c.z, c.hx, c.hy, c.hz);
+      }
+    }
+  }
+
+  /**
+   * Separate debug-only test area (stairs, climbable ramp, steep slide ramp, open doorway)
+   * placed beside the Arc Spire terrace. Only visible and active when debug mode is ON.
+   */
+  _buildDebugTestCourse(spawnPad) {
+    const group = new THREE.Group();
+    const base = new THREE.Vector3(spawnPad.x + 28, spawnPad.y - 0.38, spawnPad.z - 2);
+    group.position.copy(base);
+    group.visible = false;
+    this.scene.add(group);
+    this.debugCourseGroup = group;
+
+    const matFloor = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 });
+    const matStep = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.55 });
+    const matWall = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.65 });
+    const matSteep = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.55 });
+
+    const addDebugBox = (lx, ly, lz, hx, hy, hz, mat) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2), mat);
+      mesh.position.set(lx, ly, lz);
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+      group.add(mesh);
+
+      const { collider } = this._addFixedBox(base.x + lx, base.y + ly, base.z + lz, hx, hy, hz);
+      collider.setEnabled(false);
+      this.debugCourseColliders.push(collider);
+    };
+
+    const addDebugSlope = (lx, ly, lz, hx, hy, hz, rotZ, mat) => {
+      const euler = new THREE.Euler(0, 0, rotZ);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2), mat);
+      mesh.position.set(lx, ly, lz);
+      mesh.rotation.copy(euler);
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+      group.add(mesh);
+
+      const { collider } = this._addFixedRotatedBox(
+        base.x + lx,
+        base.y + ly,
+        base.z + lz,
+        hx,
+        hy,
+        hz,
+        euler
+      );
+      collider.setEnabled(false);
+      this.debugCourseColliders.push(collider);
+    };
+
+    // Main connecting test deck (110m long x 28m wide — allows >7s sprint without falling off)
+    addDebugBox(54, -0.5, 0, 55, 0.5, 14, matFloor);
+
+    // 1) Staircase (8 steps, stepHeight = 0.25 <= 0.42 autostep)
+    for (let i = 0; i < 8; i++) {
+      const h = (i + 1) * 0.25;
+      addDebugBox(6 + i * 0.7, h * 0.5, -8.5, 0.35, h * 0.5, 2.0, matStep);
+    }
+    // Upper landing platform after stairs
+    addDebugBox(14.5, 1.0, -8.5, 3.2, 1.0, 2.4, matFloor);
+
+    // 2) Climbable Ramp (~22 deg) & Steep Slide Ramp (~56 deg)
+    addDebugSlope(24.5, 1.0, -8.5, 3.6, 0.2, 1.8, 0.38, matStep);
+    addDebugSlope(34.5, 2.2, -8.5, 3.2, 0.2, 1.8, 0.96, matSteep);
+
+    // 3) Walled Open Doorway (2.4m wide x 3.2m tall opening, pillars + lintel)
+    addDebugBox(44, 2.0, -4.4, 0.45, 2.0, 3.2, matWall); // Left wall
+    addDebugBox(44, 2.0, 4.4, 0.45, 2.0, 3.2, matWall); // Right wall
+    addDebugBox(44, 3.6, 0, 0.45, 0.4, 1.2, matStep); // Top lintel leaving [-1.2..+1.2] open!
+  }
+
+  _initDebugWireframe() {
+    const geo = new THREE.BufferGeometry();
+    const mat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      depthTest: true,
+    });
+    this.debugLines = new THREE.LineSegments(geo, mat);
+    this.debugLines.frustumCulled = false;
+    this.debugLines.visible = false;
+    this.scene.add(this.debugLines);
+  }
+
+  toggleDebugMode() {
+    this.debugEnabled = !this.debugEnabled;
+    if (this.debugLines) {
+      this.debugLines.visible = this.debugEnabled;
+    }
+    if (this.debugCourseGroup) {
+      this.debugCourseGroup.visible = this.debugEnabled;
+    }
+    for (const col of this.debugCourseColliders) {
+      col.setEnabled(this.debugEnabled);
+    }
+    this.world.propagateModifiedBodyPositionsToColliders();
+    this._updateDebugWireframe();
+    return this.debugEnabled;
+  }
+
+  _updateDebugWireframe() {
+    if (!this.debugEnabled || !this.debugLines) return;
+    const { vertices, colors } = this.world.debugRender();
+    const geo = this.debugLines.geometry;
+    geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+    geo.computeBoundingSphere();
+  }
+
+  _spawnRooftopProps(city) {
+    const crateGeo = new THREE.BoxGeometry(1.3, 1.3, 1.3);
+    const crateMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
+      roughness: 0.35,
+      metalness: 0.72,
+    });
+    const stripGeo = new THREE.BoxGeometry(1.34, 0.22, 1.34);
+    const stripMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+
+    const spots = [
+      { x: -16, y: 65.1, z: 10 },
+      { x: -18, y: 65.1, z: 12 },
+      { x: 16, y: 65.1, z: 10 },
+      { x: 18, y: 65.1, z: 12 },
+      { x: 17, y: 66.6, z: 11 },
+    ];
+
+    for (let i = 0; i < Math.min(8, city.rooftopPads.length); i++) {
+      const pad = city.rooftopPads[(i * 3) % city.rooftopPads.length];
+      spots.push({ x: pad.x - 2, y: pad.y + 0.9, z: pad.z });
+      spots.push({ x: pad.x + 2, y: pad.y + 0.9, z: pad.z + 1.5 });
+    }
+
+    for (const s of spots) {
+      const mesh = new THREE.Group();
+      mesh.add(new THREE.Mesh(crateGeo, crateMat), new THREE.Mesh(stripGeo, stripMat));
+      mesh.children[0].castShadow = true;
+      mesh.position.set(s.x, s.y, s.z);
+      this.scene.add(mesh);
+
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(s.x, s.y, s.z)
+          .setLinearDamping(0.35)
+          .setAngularDamping(0.4)
+      );
+      const collider = this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(0.65, 0.65, 0.65).setDensity(1.4).setRestitution(0.35),
+        body
+      );
+      this.dynamicColliderSet.add(collider);
+
+      this.dynamicBodies.push({
+        body,
+        collider,
+        mesh,
+        life: 0,
+        maxLife: Infinity,
+        kind: 'prop',
+        exploded: false,
+      });
+    }
+  }
+
+  _computeCapsuleDims(rigHeight, bulk = 1.0) {
+    const totalH = Math.max(1.2, rigHeight * bulk);
+    const radius = Math.min(totalH * 0.35, CHARACTER_PHYSICS_CONFIG.capsuleBaseRadius * bulk);
+    const halfHeight = Math.max(0.12, (totalH - 2 * radius) * 0.5);
+    const centerOffset = halfHeight + radius;
+    return { radius, halfHeight, centerOffset };
+  }
+
+  createPlayerController(spawnPos, rigHeight = CHARACTER_PHYSICS_CONFIG.baseRigHeight, bulk = 1.0) {
+    const dims = this._computeCapsuleDims(rigHeight, bulk);
+    this.capsuleRadius = dims.radius;
+    this.capsuleHalfHeight = dims.halfHeight;
+    this.playerCenterOffset = dims.centerOffset;
+
+    const rbDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
+      spawnPos.x,
+      spawnPos.y + this.playerCenterOffset,
+      spawnPos.z
+    );
+    this.playerBody = this.world.createRigidBody(rbDesc);
+    this.playerCollider = this.world.createCollider(
+      RAPIER.ColliderDesc.capsule(this.capsuleHalfHeight, this.capsuleRadius),
+      this.playerBody
+    );
+
+    const cfg = CHARACTER_PHYSICS_CONFIG;
+    const ctrl = this.world.createCharacterController(cfg.controllerOffset);
+    ctrl.setUp({ x: 0, y: 1, z: 0 });
+    ctrl.setMaxSlopeClimbAngle((cfg.maxSlopeDeg * Math.PI) / 180);
+    ctrl.setMinSlopeSlideAngle((cfg.minSlideDeg * Math.PI) / 180);
+    ctrl.enableAutostep(cfg.stepHeight, cfg.stepMinWidth, true);
+    ctrl.enableSnapToGround(cfg.snapToGroundDist);
+    ctrl.setApplyImpulsesToDynamicBodies(true);
+    ctrl.setCharacterMass(80);
+    this.characterController = ctrl;
+    return this.playerBody;
+  }
+
+  rebuildPlayerCapsule(rigHeight, bulk = 1.0) {
+    if (!this.playerBody) return;
+    const oldOffset = this.playerCenterOffset;
+    const t = this.playerBody.translation();
+    const feetY = t.y - oldOffset;
+
+    const dims = this._computeCapsuleDims(rigHeight, bulk);
+    this.capsuleRadius = dims.radius;
+    this.capsuleHalfHeight = dims.halfHeight;
+    this.playerCenterOffset = dims.centerOffset;
+
+    if (this.playerCollider) {
+      this.world.removeCollider(this.playerCollider, true);
+    }
+    this.playerCollider = this.world.createCollider(
+      RAPIER.ColliderDesc.capsule(this.capsuleHalfHeight, this.capsuleRadius),
+      this.playerBody
+    );
+
+    // Keep feet aligned cleanly with the bottom of the new capsule
+    this.playerBody.setTranslation(
+      { x: t.x, y: feetY + this.playerCenterOffset, z: t.z },
+      true
+    );
+  }
+
+  setPlayerEnabled(enabled) {
+    if (this.playerCollider) {
+      this.playerCollider.setEnabled(enabled);
+    }
+  }
+
+  setPlayerFeetPosition(feetPos) {
+    if (!this.playerBody) return;
+    this.playerBody.setTranslation(
+      { x: feetPos.x, y: feetPos.y + this.playerCenterOffset, z: feetPos.z },
+      true
+    );
+  }
+
+  getPlayerFeetPosition(out = new THREE.Vector3()) {
+    if (!this.playerBody) return out;
+    const t = this.playerBody.translation();
+    return out.set(t.x, t.y - this.playerCenterOffset, t.z);
+  }
+
+  moveCharacter(desiredMove, allowSnapAndStep = true) {
+    if (!this.characterController || !this.playerCollider || !this.playerBody) {
+      return { x: desiredMove.x, y: desiredMove.y, z: desiredMove.z, grounded: false };
+    }
+
+    const cfg = CHARACTER_PHYSICS_CONFIG;
+    if (allowSnapAndStep) {
+      this.characterController.enableAutostep(cfg.stepHeight, cfg.stepMinWidth, true);
+      this.characterController.enableSnapToGround(cfg.snapToGroundDist);
+    } else {
+      this.characterController.disableAutostep();
+      this.characterController.disableSnapToGround();
+    }
+
+    const totalLen = Math.hypot(desiredMove.x, desiredMove.y, desiredMove.z);
+    const substeps = totalLen > this.capsuleRadius * 1.4 ? Math.min(4, Math.ceil(totalLen / this.capsuleRadius)) : 1;
+    const stepMove = {
+      x: desiredMove.x / substeps,
+      y: desiredMove.y / substeps,
+      z: desiredMove.z / substeps,
+    };
+
+    const startT = this.playerBody.translation();
+    let curX = startT.x;
+    let curY = startT.y;
+    let curZ = startT.z;
+    let grounded = false;
+
+    for (let s = 0; s < substeps; s++) {
+      this.characterController.computeColliderMovement(
+        this.playerCollider,
+        stepMove,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        (col) => {
+          for (const item of this.dynamicBodies) {
+            if (item.kind === 'ragdoll' && item.collider === col) return false;
+          }
+          return true;
+        }
+      );
+
+      const corrected = this.characterController.computedMovement();
+      curX += corrected.x;
+      curY += corrected.y;
+      curZ += corrected.z;
+      this.playerBody.setTranslation({ x: curX, y: curY, z: curZ }, true);
+      grounded = this.characterController.computedGrounded();
+    }
+
+    this.playerBody.setNextKinematicTranslation({
+      x: curX,
+      y: curY,
+      z: curZ,
+    });
+
+    return {
+      x: curX - startT.x,
+      y: curY - startT.y,
+      z: curZ - startT.z,
+      nextFeetX: curX,
+      nextFeetY: curY - this.playerCenterOffset,
+      nextFeetZ: curZ,
+      grounded,
+    };
+  }
+
+  spawnPlayerRagdoll(feetPos, vel, colors) {
+    this.clearRagdoll();
+    this.setPlayerEnabled(false);
+
+    const matPrimary = new THREE.MeshStandardMaterial({
+      color: colors.primary,
+      roughness: 0.25,
+      metalness: 0.8,
+    });
+    const matSecondary = new THREE.MeshStandardMaterial({
+      color: colors.secondary,
+      roughness: 0.2,
+      metalness: 0.85,
+    });
+
+    const addPart = (w, h, d, offset, mat, density = 1.5) => {
+      const px = feetPos.x + offset.x;
+      const py = feetPos.y + offset.y;
+      const pz = feetPos.z + offset.z;
+
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.castShadow = true;
+      mesh.position.set(px, py, pz);
+      this.scene.add(mesh);
+
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(px, py, pz)
+          .setLinvel(vel.x, Math.max(4, vel.y), vel.z)
+          .setAngvel({
+            x: (Math.random() - 0.5) * 6,
+            y: (Math.random() - 0.5) * 6,
+            z: (Math.random() - 0.5) * 6,
+          })
+          .setLinearDamping(0.35)
+          .setAngularDamping(0.5)
+      );
+      const collider = this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(w * 0.48, h * 0.48, d * 0.48)
+          .setDensity(density)
+          .setRestitution(0.28)
+          .setFriction(0.6),
+        body
+      );
+      this.dynamicColliderSet.add(collider);
+
+      this.dynamicBodies.push({
+        body,
+        collider,
+        mesh,
+        life: 0,
+        maxLife: 18,
+        kind: 'ragdoll',
+        exploded: false,
+      });
+      return body;
+    };
+
+    const link = (b1, b2, a1, a2) => {
+      const params = RAPIER.JointData.spherical(a1, a2);
+      const joint = this.world.createImpulseJoint(params, b1, b2, true);
+      this.ragdollJoints.push(joint);
+    };
+
+    const torso = addPart(0.84, 0.92, 0.48, { x: 0, y: 1.48, z: 0 }, matPrimary, 2.5);
+    const head = addPart(0.42, 0.44, 0.44, { x: 0, y: 2.22, z: 0 }, matSecondary, 1.0);
+    const armL = addPart(0.26, 0.85, 0.26, { x: -0.62, y: 1.48, z: 0 }, matPrimary, 0.9);
+    const armR = addPart(0.26, 0.85, 0.26, { x: 0.62, y: 1.48, z: 0 }, matPrimary, 0.9);
+    const legL = addPart(0.3, 0.95, 0.3, { x: -0.22, y: 0.52, z: 0 }, matSecondary, 1.2);
+    const legR = addPart(0.3, 0.95, 0.3, { x: 0.22, y: 0.52, z: 0 }, matSecondary, 1.2);
+
+    link(torso, head, { x: 0, y: 0.5, z: 0 }, { x: 0, y: -0.24, z: 0 });
+    link(torso, armL, { x: -0.5, y: 0.36, z: 0 }, { x: 0, y: 0.4, z: 0 });
+    link(torso, armR, { x: 0.5, y: 0.36, z: 0 }, { x: 0, y: 0.4, z: 0 });
+    link(torso, legL, { x: -0.22, y: -0.48, z: 0 }, { x: 0, y: 0.48, z: 0 });
+    link(torso, legR, { x: 0.22, y: -0.48, z: 0 }, { x: 0, y: 0.48, z: 0 });
+  }
+
+  clearRagdoll() {
+    for (const j of this.ragdollJoints) {
+      this.world.removeImpulseJoint(j, true);
+    }
+    this.ragdollJoints.length = 0;
+
+    for (let i = this.dynamicBodies.length - 1; i >= 0; i--) {
+      if (this.dynamicBodies[i].kind === 'ragdoll') {
+        const item = this.dynamicBodies[i];
+        if (item.collider) this.dynamicColliderSet.delete(item.collider);
+        this.scene.remove(item.mesh);
+        this.world.removeRigidBody(item.body);
+        this.dynamicBodies.splice(i, 1);
+      }
+    }
+  }
+
+  spawnCrashingWreckage(pos, vel, radius, colorHex) {
+    const hullGeo = new THREE.DodecahedronGeometry(Math.min(3.2, radius * 0.72), 0);
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: '#27272a',
+      emissive: colorHex,
+      emissiveIntensity: 0.45,
+      roughness: 0.45,
+      metalness: 0.7,
+    });
+    const mesh = new THREE.Mesh(hullGeo, hullMat);
+    mesh.castShadow = true;
+    mesh.position.copy(pos);
+    this.scene.add(mesh);
+
+    const r = Math.min(2.6, radius * 0.62);
+    const body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(pos.x, pos.y, pos.z)
+        .setLinvel(
+          vel.x * 0.6 + (Math.random() - 0.5) * 18,
+          Math.max(4, vel.y * 0.4 + 8),
+          vel.z * 0.6 + (Math.random() - 0.5) * 18
+        )
+        .setAngvel({
+          x: (Math.random() - 0.5) * 9,
+          y: (Math.random() - 0.5) * 9,
+          z: (Math.random() - 0.5) * 9,
+        })
+        .setLinearDamping(0.25)
+    );
+    const collider = this.world.createCollider(
+      RAPIER.ColliderDesc.ball(r).setDensity(2.0).setRestitution(0.48),
+      body
+    );
+    this.dynamicColliderSet.add(collider);
+
+    this.dynamicBodies.push({
+      body,
+      collider,
+      mesh,
+      life: 0,
+      maxLife: 4.5,
+      kind: 'wreck',
+      exploded: false,
+      colorHex,
+    });
+  }
+
+  applyRadialImpulse(origin, radius, strength) {
+    for (const item of this.dynamicBodies) {
+      const t = item.body.translation();
+      const dx = t.x - origin.x;
+      const dy = t.y - origin.y;
+      const dz = t.z - origin.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 0.01 && dist < radius) {
+        const falloff = (1 - dist / radius) * strength;
+        item.body.applyImpulse(
+          {
+            x: (dx / dist) * falloff,
+            y: (dy / dist + 0.55) * falloff,
+            z: (dz / dist) * falloff,
+          },
+          true
+        );
+      }
+    }
+  }
+
+  step(fixedDt) {
+    this.world.timestep = fixedDt;
+    this.world.step();
+
+    for (let i = this.dynamicBodies.length - 1; i >= 0; i--) {
+      const item = this.dynamicBodies[i];
+      item.life += fixedDt;
+
+      const t = item.body.translation();
+      const r = item.body.rotation();
+      item.mesh.position.set(t.x, t.y, t.z);
+      item.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+
+      if (item.kind === 'wreck') {
+        if (Math.random() < 0.45) {
+          this.vfx.spawnTrail(item.mesh.position, '#ff7b3b', 0.34);
+        }
+        const v = item.body.linvel();
+        const speed = Math.hypot(v.x, v.y, v.z);
+        if (!item.exploded && item.life > 0.35 && (speed < 4 || t.y < 3.0)) {
+          item.exploded = true;
+          this.vfx.spawnExplosion(item.mesh.position, item.colorHex || '#ff9a44', 1.15, 16);
+          this.sound.playExplosion(false);
+        }
+      }
+
+      if (item.life >= item.maxLife || t.y < -25) {
+        if (item.collider) this.dynamicColliderSet.delete(item.collider);
+        this.scene.remove(item.mesh);
+        this.world.removeRigidBody(item.body);
+        this.dynamicBodies.splice(i, 1);
+      }
+    }
+
+    this._updateDebugWireframe();
+  }
+
+  /**
+   * Sphere-cast from player pivot to desired camera position,
+   * ignoring the player capsule and dynamic debris/props.
+   */
+  castCameraSphere(pivotPos, desiredCamPos) {
+    const dir = new THREE.Vector3().subVectors(desiredCamPos, pivotPos);
+    const maxDist = dir.length();
+    if (maxDist < 0.05) return desiredCamPos.clone();
+    dir.divideScalar(maxDist);
+
+    const hit = this.world.castShape(
+      { x: pivotPos.x, y: pivotPos.y, z: pivotPos.z },
+      { x: 0, y: 0, z: 0, w: 1 },
+      { x: dir.x, y: dir.y, z: dir.z },
+      this._camBall,
+      0.0,
+      maxDist,
+      true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      this.playerCollider,
+      undefined,
+      (col) => !this.dynamicColliderSet.has(col)
+    );
+
+    if (hit) {
+      const safeDist = Math.max(1.15, hit.time_of_impact - CHARACTER_PHYSICS_CONFIG.cameraCollisionOffset);
+      return pivotPos.clone().addScaledVector(dir, safeDist);
+    }
+    return desiredCamPos.clone();
+  }
+}
