@@ -186,5 +186,6 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,sheets=n
     print.expose(actor)
     frame.draw=perf.now()-mark
   }
+  ctx.print=print
   return ctx
 }

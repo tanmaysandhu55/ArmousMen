@@ -3,9 +3,20 @@ import * as THREE from 'three';
 export class VFXManager {
   constructor(scene) {
     this.scene = scene;
+    // Isolate dynamic VFX inside a dedicated container so particle updates never
+    // trigger Swingverse's scene childadded/childremoved static-batch filter rebuild.
+    this.group = new THREE.Group();
+    this.group.name = 'VFXContainer';
+    this.scene.add(this.group);
+
     this.particles = [];
     this.beams = [];
     this.rings = [];
+
+    this._spherePool = [];
+    this._trailPool = [];
+    this._streakPool = [];
+    this._ringPool = [];
 
     this.sphereGeo = new THREE.SphereGeometry(1, 8, 8);
     this.ringGeo = new THREE.RingGeometry(0.75, 1.0, 28);
@@ -15,16 +26,37 @@ export class VFXManager {
     this.trailGeo.rotateX(Math.PI / 2);
   }
 
+  _acquire(pool, geo, doubleSided = false) {
+    if (pool.length > 0) {
+      const slot = pool.pop();
+      slot.mesh.visible = true;
+      return slot;
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    this.group.add(mesh);
+    return { mesh, mat, pool };
+  }
+
+  _release(slot) {
+    slot.mesh.visible = false;
+    slot.pool.push(slot);
+  }
+
   spawnExplosion(pos, colorHex = '#ff9a44', scale = 1.0, count = 18) {
     this.spawnRing(pos, colorHex, scale * 6.5, 0.35);
 
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? '#fff4cc' : colorHex,
-        transparent: true,
-        opacity: 1,
-      });
-      const mesh = new THREE.Mesh(this.sphereGeo, mat);
+      const slot = this._acquire(this._spherePool, this.sphereGeo);
+      slot.mat.color.set(i % 3 === 0 ? '#fff4cc' : colorHex);
+      slot.mat.opacity = 1;
+      const mesh = slot.mesh;
       const size = (0.35 + Math.random() * 0.75) * scale;
       mesh.scale.setScalar(size);
       mesh.position.copy(pos);
@@ -36,8 +68,8 @@ export class VFXManager {
       ).normalize();
       const speed = (14 + Math.random() * 34) * scale;
 
-      this.scene.add(mesh);
       this.particles.push({
+        slot,
         mesh,
         vel: dir.multiplyScalar(speed),
         life: 0,
@@ -50,12 +82,10 @@ export class VFXManager {
 
   spawnSpark(pos, colorHex = '#5ce1ff', count = 6) {
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.95,
-      });
-      const mesh = new THREE.Mesh(this.sphereGeo, mat);
+      const slot = this._acquire(this._spherePool, this.sphereGeo);
+      slot.mat.color.set(colorHex);
+      slot.mat.opacity = 0.95;
+      const mesh = slot.mesh;
       const size = 0.16 + Math.random() * 0.22;
       mesh.scale.setScalar(size);
       mesh.position.copy(pos);
@@ -66,8 +96,8 @@ export class VFXManager {
       )
         .normalize()
         .multiplyScalar(12 + Math.random() * 18);
-      this.scene.add(mesh);
       this.particles.push({
+        slot,
         mesh,
         vel,
         life: 0,
@@ -79,25 +109,20 @@ export class VFXManager {
   }
 
   spawnTrail(pos, colorHex = '#5ce1ff', size = 0.28, velDir = null) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.45,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    const slot = this._acquire(this._trailPool, this.trailGeo, true);
+    slot.mat.color.set(colorHex);
+    slot.mat.opacity = 0.45;
     const dir = velDir && velDir.lengthSq() > 0.01 ? velDir.clone().normalize() : new THREE.Vector3(0, 1, 0);
     const len = 1.1 + size * 3.8;
     const width = Math.max(0.45, size * 2.1);
-    const mesh = new THREE.Mesh(this.trailGeo, mat);
+    const mesh = slot.mesh;
     mesh.scale.set(width, width, len);
-    // Offset slightly behind the boot along opposite travel direction so it never covers the body
     mesh.position.copy(pos).addScaledVector(dir, -len * 0.55);
     mesh.lookAt(mesh.position.clone().add(dir));
-    this.scene.add(mesh);
     this.particles.push({
+      slot,
       mesh,
-      vel: dir.clone().multiplyScalar(-12),
+      vel: dir.multiplyScalar(-12),
       life: 0,
       maxLife: 0.14,
       startScale: width,
@@ -109,12 +134,11 @@ export class VFXManager {
   }
 
   spawnSpeedStreak(centerPos, velDir, colorHex = '#bae6fd', intensity = 1.0) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.45 * Math.min(1.2, intensity),
-    });
-    const mesh = new THREE.Mesh(this.streakGeo, mat);
+    const slot = this._acquire(this._streakPool, this.streakGeo);
+    const baseOpacity = 0.45 * Math.min(1.2, intensity);
+    slot.mat.color.set(colorHex);
+    slot.mat.opacity = baseOpacity;
+    const mesh = slot.mesh;
     const len = 3.2 + intensity * 6.0;
     mesh.scale.set(1, 1, len);
     const offset = new THREE.Vector3(
@@ -124,8 +148,8 @@ export class VFXManager {
     );
     mesh.position.copy(centerPos).add(offset).addScaledVector(velDir, 6);
     mesh.lookAt(mesh.position.clone().add(velDir));
-    this.scene.add(mesh);
     this.particles.push({
+      slot,
       mesh,
       vel: velDir.clone().multiplyScalar(-28 - intensity * 35),
       life: 0,
@@ -133,18 +157,17 @@ export class VFXManager {
       startScale: 1,
       isStreak: true,
       streakLen: len,
+      baseOpacity,
       gravity: 0,
     });
   }
 
   spawnLandingDust(feetPos, count = 16, intensity = 1.0) {
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? '#cbb6a6' : '#8d7f8f',
-        transparent: true,
-        opacity: 0.65,
-      });
-      const mesh = new THREE.Mesh(this.sphereGeo, mat);
+      const slot = this._acquire(this._spherePool, this.sphereGeo);
+      slot.mat.color.set(i % 2 === 0 ? '#cbb6a6' : '#8d7f8f');
+      slot.mat.opacity = 0.65;
+      const mesh = slot.mesh;
       const size = (0.45 + Math.random() * 0.65) * intensity;
       mesh.scale.setScalar(size);
       const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
@@ -159,26 +182,24 @@ export class VFXManager {
         1.5 + Math.random() * 3.8,
         Math.sin(angle) * speed
       );
-      this.scene.add(mesh);
       this.particles.push({
+        slot,
         mesh,
         vel,
         life: 0,
         maxLife: 0.45 + Math.random() * 0.3,
         startScale: size,
+        baseOpacity: 0.65,
         gravity: 5.5,
       });
     }
   }
 
   spawnRing(pos, colorHex = '#5ce1ff', maxRadius = 8, duration = 0.35, lookAt = null) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.9,
-    });
-    const mesh = new THREE.Mesh(this.ringGeo, mat);
+    const slot = this._acquire(this._ringPool, this.ringGeo, true);
+    slot.mat.color.set(colorHex);
+    slot.mat.opacity = 0.9;
+    const mesh = slot.mesh;
     mesh.position.copy(pos);
     if (lookAt) {
       mesh.lookAt(lookAt);
@@ -187,8 +208,7 @@ export class VFXManager {
       mesh.rotation.y = Math.random() * Math.PI;
     }
     mesh.scale.setScalar(0.5);
-    this.scene.add(mesh);
-    this.rings.push({ mesh, life: 0, maxLife: duration, maxRadius });
+    this.rings.push({ slot, mesh, life: 0, maxLife: duration, maxRadius });
   }
 
   spawnBeam(start, end, colorHex = '#5ce1ff', radius = 0.55, duration = 0.28) {
@@ -219,8 +239,8 @@ export class VFXManager {
     const core = new THREE.Mesh(coreGeo, coreMat);
     mesh.add(core);
 
-    this.scene.add(mesh);
-    this.beams.push({ mesh, coreMat, life: 0, maxLife: duration });
+    this.group.add(mesh);
+    this.beams.push({ mesh, coreGeo, coreMat, life: 0, maxLife: duration });
   }
 
   update(dt) {
@@ -228,8 +248,7 @@ export class VFXManager {
       const p = this.particles[i];
       p.life += dt;
       if (p.life >= p.maxLife) {
-        this.scene.remove(p.mesh);
-        p.mesh.material.dispose();
+        this._release(p.slot);
         this.particles.splice(i, 1);
         continue;
       }
@@ -242,30 +261,30 @@ export class VFXManager {
       } else {
         p.mesh.scale.setScalar(Math.max(0.01, p.startScale * (1 - t)));
       }
-      p.mesh.material.opacity = (p.baseOpacity ?? (p.isStreak ? 0.45 : 1)) * (1 - t);
+      p.slot.mat.opacity = (p.baseOpacity ?? (p.isStreak ? 0.45 : 1)) * (1 - t);
     }
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       r.life += dt;
       if (r.life >= r.maxLife) {
-        this.scene.remove(r.mesh);
-        r.mesh.material.dispose();
+        this._release(r.slot);
         this.rings.splice(i, 1);
         continue;
       }
       const t = r.life / r.maxLife;
       r.mesh.scale.setScalar(0.5 + r.maxRadius * t);
-      r.mesh.material.opacity = (1 - t) * 0.85;
+      r.slot.mat.opacity = (1 - t) * 0.85;
     }
 
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
       b.life += dt;
       if (b.life >= b.maxLife) {
-        this.scene.remove(b.mesh);
+        this.group.remove(b.mesh);
         b.mesh.geometry.dispose();
         b.mesh.material.dispose();
+        b.coreGeo.dispose();
         b.coreMat.dispose();
         this.beams.splice(i, 1);
         continue;
@@ -279,18 +298,13 @@ export class VFXManager {
   }
 
   clear() {
-    for (const p of this.particles) {
-      this.scene.remove(p.mesh);
-      p.mesh.material.dispose();
-    }
-    for (const r of this.rings) {
-      this.scene.remove(r.mesh);
-      r.mesh.material.dispose();
-    }
+    for (const p of this.particles) this._release(p.slot);
+    for (const r of this.rings) this._release(r.slot);
     for (const b of this.beams) {
-      this.scene.remove(b.mesh);
+      this.group.remove(b.mesh);
       b.mesh.geometry.dispose();
       b.mesh.material.dispose();
+      b.coreGeo.dispose();
       b.coreMat.dispose();
     }
     this.particles.length = 0;

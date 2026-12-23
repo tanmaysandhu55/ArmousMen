@@ -280,6 +280,25 @@ body,
   margin-left: 3px;
 }
 
+.quality-pill {
+  margin-left: 8px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 5px;
+  color: #e0f2fe;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.quality-pill:hover {
+  background: rgba(56, 189, 248, 0.3);
+}
+
 .hud-bottom-center {
   position: absolute;
   bottom: 20px;

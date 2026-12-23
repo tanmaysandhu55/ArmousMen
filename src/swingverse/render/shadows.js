@@ -335,7 +335,7 @@ export function makeShadows(ctx) {
     u.solar_actor.value=roofs.depthTexture
   }
 
-  let subject, silhouette
+  let subject, silhouette, frameCounter=0
   const center=new T.Vector3()
   function update(player) {
     if (!u.solar_active.value) return
@@ -347,6 +347,8 @@ export function makeShadows(ctx) {
       subject=player.root
       silhouette=casters(subject,material,false)
     }
+    const interval=Math.max(1,ctx.shadowInterval??1)
+    if (subject.position.y>14 || (frameCounter++ % interval)!==0) return
     subject.updateMatrixWorld()
     center.setFromMatrixPosition(subject.matrixWorld)
     center.y+=.9

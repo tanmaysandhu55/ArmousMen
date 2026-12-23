@@ -3,6 +3,7 @@ import { makeStage, makeRenderer } from '../swingverse/render/index.js';
 import { sheetBudget } from '../swingverse/render/budget.js';
 import { createQuality } from '../swingverse/quality.js';
 import { city as buildSwingverseCity } from '../swingverse/world.js';
+import { QUALITY_PRESETS, getInitialQualityKey } from './qualitySettings.js';
 import { generateDuskEnvironment } from './city.js';
 import sundownUrl from '../swingverse/art/sundown.webp?url';
 import eastUrl from '../swingverse/art/east.webp?url';
@@ -59,13 +60,14 @@ export async function createSwingverseWorld(canvas, onProgress) {
     loadPaintingTexture(flightUrl, 'flight'),
   ]);
 
-  const quality = createQuality({ tier: 'high', mode: 'auto' });
+  let activePreset = QUALITY_PRESETS[getInitialQualityKey()] || QUALITY_PRESETS.high;
+  const quality = createQuality({ tier: 'high', mode: 'auto', pin: activePreset.swingverseLevel });
   const longest = Math.max(
     window.innerWidth,
     window.innerHeight,
     window.screen.width || window.innerWidth,
     window.screen.height || window.innerHeight
-  ) * Math.min(window.devicePixelRatio || 1, 2);
+  ) * Math.min(window.devicePixelRatio || 1, activePreset.maxDpr);
   const sheets = sheetBudget({ low: false, longest });
 
   const stage = makeStage(renderer, {
@@ -78,12 +80,34 @@ export async function createSwingverseWorld(canvas, onProgress) {
   });
 
   const resize = (w, h) => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    stage.resize(Math.max(1, w) * dpr, Math.max(1, h) * dpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, activePreset.maxDpr);
+    const scale = dpr * activePreset.renderScale;
+    stage.resize(Math.max(1, w) * scale, Math.max(1, h) * scale);
   };
-  resize(window.innerWidth, window.innerHeight);
+
+  const applyQuality = (presetKey) => {
+    const next = QUALITY_PRESETS[presetKey];
+    if (!next) return activePreset.key;
+    activePreset = next;
+    stage.quality.setLevel(next.swingverseLevel);
+    stage.shadowInterval = next.shadowInterval;
+    stage.print?.tune({
+      samples: next.msaaSamples,
+      shaftDivisor: next.shaftDivisor,
+      bloomLevels: next.bloomLevels,
+      scatterEnabled: next.scatterEnabled,
+    });
+    stage.camera.far = next.farClip;
+    stage.camera.updateProjectionMatrix();
+    resize(window.innerWidth, window.innerHeight);
+    return activePreset.key;
+  };
+
+  applyQuality(activePreset.key);
 
   await buildSwingverseCity(stage, onProgress);
+  // Re-apply preset after build in case finish/freeze expects initial quality
+  applyQuality(activePreset.key);
 
   const { scene, camera } = stage;
   scene.environment = generateDuskEnvironment(renderer);
@@ -169,6 +193,8 @@ export async function createSwingverseWorld(canvas, onProgress) {
     rooftopPads,
     colliders,
     resize,
+    applyQuality,
+    getQualityKey: () => activePreset.key,
     update,
     render: (elapsed, dt, playerPos, actor) => stage.render(elapsed, dt, playerPos, actor),
   };

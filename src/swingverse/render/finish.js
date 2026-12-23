@@ -83,7 +83,7 @@ export function film(ctx){
   const output=new T.ShaderMaterial({vertexShader:quad,fragmentShader:surface,depthTest:false,depthWrite:false,
     defines:low?{SHORT_TRACE:1}:{},
     uniforms:{...lens,...gestureLayer.uniforms,...climbing.uniforms,film:value(hdr.texture),stepSize:value(new T.Vector2()),
-      rain:ctx.rain,rainy:value(false),
+      rain:ctx.rain,rainy:value(false),scatterEnabled:value(1.0),
       shafts:value(rays.texture),reflected:value(rays.textures[1]),shaftPx:value(new T.Vector2()),
       aura1:value(pyramid[1].texture),aura2:value(pyramid[2].texture),aura3:value(pyramid[3].texture),aura4:value(pyramid[5].texture)}})
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),blit)
@@ -167,15 +167,23 @@ export function film(ctx){
     }
     r.setRenderTarget(target)
   }
-  // Live quality: the scene buffer's sample count and the light-shaft
-  // buffer's size can change during play. Both reallocate like a resize.
-  let shaft=low?5:3,width=1,height=1
-  function tune({samples:count=hdr.samples,shaftDivisor=shaft}){
+  // Live quality: the scene buffer's sample count, light-shaft divisor,
+  // active bloom levels, and scatter toggle can change during play.
+  let shaft=low?5:3,width=1,height=1,activeBloomLevels=6,scatterActive=true
+  function tune({samples:count=hdr.samples,shaftDivisor=shaft,bloomLevels=activeBloomLevels,scatterEnabled=scatterActive}){
     count=test&&(test.has('single')||test.has('two'))?samples:Math.min(count,r.capabilities.maxSamples)
     if(hdr.samples!==count){
       hdr.samples=count
       hdr.dispose()
     }
+    activeBloomLevels=Math.max(2,Math.min(pyramid.length,bloomLevels))
+    scatterActive=scatterEnabled!==false
+    output.uniforms.scatterEnabled.value=scatterActive?1.0:0.0
+    const maxIdx=activeBloomLevels-1
+    output.uniforms.aura1.value=pyramid[Math.min(1,maxIdx)].texture
+    output.uniforms.aura2.value=pyramid[Math.min(2,maxIdx)].texture
+    output.uniforms.aura3.value=pyramid[Math.min(3,maxIdx)].texture
+    output.uniforms.aura4.value=pyramid[Math.min(5,maxIdx)].texture
     if(shaft!==shaftDivisor){
       shaft=shaftDivisor
       resize(width,height)
@@ -196,7 +204,8 @@ export function film(ctx){
     r.render(scene,camera)
     let read=hdr
     plane.material=blit
-    for(const level of pyramid){
+    for(let i=0;i<activeBloomLevels;i++){
+      const level=pyramid[i]
       blit.uniforms.source.value=read.texture
       const seed=blit.uniforms.seed.value=read===hdr
       const R=seed?.86:1.14
@@ -207,7 +216,7 @@ export function film(ctx){
     }
     lens.nearZ.value=camera.near
     lens.farZ.value=camera.far
-    if(u.paint.value>.001){
+    if(scatterActive&&u.paint.value>.001){
       plane.material=scatter
       r.setRenderTarget(rays)
       r.render(plane,frame)
@@ -220,5 +229,5 @@ export function film(ctx){
     r.setRenderTarget(null)
     r.render(plane,frame)
   }
-  return {expose,resize,tune}
+  return {expose,resize,tune,hdr,rays,pyramid}
 }

@@ -58,6 +58,11 @@ export class CombatManager {
     this.sound = sound;
     this.physics = physics;
 
+    // Container keeps dynamic combat spawns out of scene.children
+    this.group = new THREE.Group();
+    this.group.name = 'CombatContainer';
+    this.scene.add(this.group);
+
     this.enemies = [];
     this.playerProjectiles = [];
     this.enemyProjectiles = [];
@@ -67,6 +72,28 @@ export class CombatManager {
     this.missileGeo = new THREE.ConeGeometry(0.24, 1.1, 6);
     this.missileGeo.rotateX(Math.PI / 2);
     this.pickupGeo = new THREE.OctahedronGeometry(0.95, 0);
+
+    // Shared materials prevent per-shot material allocation & WebGL program churn
+    this.sharedTrimMat = new THREE.MeshStandardMaterial({
+      color: '#64748b',
+      roughness: 0.32,
+      metalness: 0.82,
+    });
+    this.sharedBarBgMat = new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide });
+    this.sharedMissileMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+    this.sharedPickupMat = new THREE.MeshBasicMaterial({ color: '#34d399' });
+    this._boltMats = new Map();
+    this._barFillMats = new Map();
+    this._eyeMats = new Map();
+  }
+
+  _getSharedMat(map, key, factory) {
+    let mat = map.get(key);
+    if (!mat) {
+      mat = factory();
+      map.set(key, mat);
+    }
+    return mat;
   }
 
   _buildEnemyMesh(typeKey) {
@@ -78,17 +105,15 @@ export class CombatManager {
       metalness: 0.78,
       envMapIntensity: 1.3,
     });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: '#64748b',
-      roughness: 0.32,
-      metalness: 0.82,
-    });
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: cfg.color,
-      emissive: cfg.color,
-      emissiveIntensity: 3.0,
-      roughness: 0.1,
-    });
+    const trimMat = this.sharedTrimMat;
+    const eyeMat = this._getSharedMat(this._eyeMats, cfg.color, () =>
+      new THREE.MeshStandardMaterial({
+        color: cfg.color,
+        emissive: cfg.color,
+        emissiveIntensity: 3.0,
+        roughness: 0.1,
+      })
+    );
 
     if (typeKey === 'scout') {
       const hull = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 10), hullMat);
@@ -156,12 +181,14 @@ export class CombatManager {
     // Floating HP bar above enemy
     const barBg = new THREE.Mesh(
       new THREE.PlaneGeometry(cfg.radius * 1.9, 0.35),
-      new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide })
+      this.sharedBarBgMat
     );
     barBg.position.y = cfg.radius + 1.4;
     const barFill = new THREE.Mesh(
       new THREE.PlaneGeometry(cfg.radius * 1.84, 0.24),
-      new THREE.MeshBasicMaterial({ color: cfg.color, side: THREE.DoubleSide })
+      this._getSharedMat(this._barFillMats, cfg.color, () =>
+        new THREE.MeshBasicMaterial({ color: cfg.color, side: THREE.DoubleSide })
+      )
     );
     barFill.position.z = 0.02;
     barBg.add(barFill);
@@ -174,7 +201,7 @@ export class CombatManager {
     const cfg = ENEMY_TYPES[typeKey];
     const { group, barBg, barFill, hullMat } = this._buildEnemyMesh(typeKey);
     group.position.copy(pos);
-    this.scene.add(group);
+    this.group.add(group);
 
     const maxHp = Math.round(cfg.hp * hpMult);
     this.enemies.push({
@@ -195,12 +222,12 @@ export class CombatManager {
   }
 
   fireRepulsor(origin, dir, colorHex, damage) {
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const mat = this._getSharedMat(this._boltMats, colorHex, () => new THREE.MeshBasicMaterial({ color: colorHex }));
     const mesh = new THREE.Mesh(this.boltGeo, mat);
     mesh.position.copy(origin);
     mesh.scale.set(0.85, 0.85, 2.8);
     mesh.lookAt(origin.clone().add(dir));
-    this.scene.add(mesh);
+    this.group.add(mesh);
 
     this.playerProjectiles.push({
       kind: 'repulsor',
@@ -247,8 +274,7 @@ export class CombatManager {
     );
 
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-      const mesh = new THREE.Mesh(this.missileGeo, mat);
+      const mesh = new THREE.Mesh(this.missileGeo, this.sharedMissileMat);
       const spread = new THREE.Vector3(
         (i - (count - 1) / 2) * 1.4,
         0.8 + (i % 2) * 0.7,
@@ -260,7 +286,7 @@ export class CombatManager {
         .add(new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.28, (Math.random() - 0.5) * 0.45))
         .normalize();
       mesh.lookAt(mesh.position.clone().add(initDir));
-      this.scene.add(mesh);
+      this.group.add(mesh);
 
       this.playerProjectiles.push({
         kind: 'missile',
@@ -344,7 +370,13 @@ export class CombatManager {
         }
 
         callbacks.onEnemyKilled(e);
-        this.scene.remove(e.mesh);
+        this.group.remove(e.mesh);
+        e.hullMat.dispose();
+        e.mesh.traverse((child) => {
+          if (child.isMesh && child.geometry !== this.boltGeo && child.geometry !== this.missileGeo) {
+            child.geometry.dispose();
+          }
+        });
         this.enemies.splice(i, 1);
         continue;
       }
@@ -427,8 +459,7 @@ export class CombatManager {
       pk.life += dt;
       pk.mesh.rotation.y += dt * 2.5;
       if (pk.life > 18) {
-        this.scene.remove(pk.mesh);
-        pk.mesh.material.dispose();
+        this.group.remove(pk.mesh);
         this.pickups.splice(i, 1);
         continue;
       }
@@ -442,8 +473,7 @@ export class CombatManager {
         player.energy = Math.min(player.maxEnergy, player.energy + 35);
         this.vfx.spawnRing(pk.mesh.position, '#34d399', 4, 0.25, camera.position);
         this.sound.playEquip();
-        this.scene.remove(pk.mesh);
-        pk.mesh.material.dispose();
+        this.group.remove(pk.mesh);
         this.pickups.splice(i, 1);
       }
     }
@@ -456,12 +486,14 @@ export class CombatManager {
       .sub(enemy.mesh.position)
       .normalize();
 
-    const mat = new THREE.MeshBasicMaterial({ color: enemy.cfg.color });
+    const mat = this._getSharedMat(this._boltMats, enemy.cfg.color, () =>
+      new THREE.MeshBasicMaterial({ color: enemy.cfg.color })
+    );
     const mesh = new THREE.Mesh(this.boltGeo, mat);
     mesh.position.copy(enemy.mesh.position);
     mesh.scale.set(0.95, 0.95, 2.2);
     mesh.lookAt(mesh.position.clone().add(dir));
-    this.scene.add(mesh);
+    this.group.add(mesh);
 
     this.enemyProjectiles.push({
       mesh,
@@ -473,34 +505,26 @@ export class CombatManager {
   }
 
   _spawnPickup(pos) {
-    const mat = new THREE.MeshBasicMaterial({ color: '#34d399' });
-    const mesh = new THREE.Mesh(this.pickupGeo, mat);
+    const mesh = new THREE.Mesh(this.pickupGeo, this.sharedPickupMat);
     mesh.position.copy(pos);
-    this.scene.add(mesh);
+    this.group.add(mesh);
     this.pickups.push({ mesh, life: 0 });
   }
 
   _removeProj(list, index) {
     const item = list[index];
-    this.scene.remove(item.mesh);
-    item.mesh.material.dispose();
+    this.group.remove(item.mesh);
     list.splice(index, 1);
   }
 
   clear() {
-    for (const e of this.enemies) this.scene.remove(e.mesh);
-    for (const p of this.playerProjectiles) {
-      this.scene.remove(p.mesh);
-      p.mesh.material.dispose();
+    for (const e of this.enemies) {
+      this.group.remove(e.mesh);
+      e.hullMat.dispose();
     }
-    for (const p of this.enemyProjectiles) {
-      this.scene.remove(p.mesh);
-      p.mesh.material.dispose();
-    }
-    for (const pk of this.pickups) {
-      this.scene.remove(pk.mesh);
-      pk.mesh.material.dispose();
-    }
+    for (const p of this.playerProjectiles) this.group.remove(p.mesh);
+    for (const p of this.enemyProjectiles) this.group.remove(p.mesh);
+    for (const pk of this.pickups) this.group.remove(pk.mesh);
     this.enemies.length = 0;
     this.playerProjectiles.length = 0;
     this.enemyProjectiles.length = 0;

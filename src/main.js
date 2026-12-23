@@ -9,6 +9,12 @@ import {
   saveSelectedArmorId,
 } from './game/armors.js';
 import { createSwingverseWorld } from './game/swingverseWorld.js';
+import {
+  QUALITY_PRESETS,
+  QUALITY_ORDER,
+  AutoQualityGovernor,
+  getInitialQualityKey,
+} from './game/qualitySettings.js';
 import { buildHallOfArmor } from './game/hallOfArmor.js';
 import { PhysicsWorld, CHARACTER_PHYSICS_CONFIG } from './game/physics.js';
 import { VFXManager } from './game/vfx.js';
@@ -43,6 +49,7 @@ const hudScore = document.getElementById('hud-score');
 const hudCombo = document.getElementById('hud-combo');
 const hudSpeedVal = document.getElementById('hud-speed-val');
 const hudFpsVal = document.getElementById('hud-fps-val');
+const hudQualityBtn = document.getElementById('hud-quality-btn');
 const cdUnibeam = document.getElementById('cd-unibeam');
 const cdMissiles = document.getElementById('cd-missiles');
 const radarCtx = document.getElementById('radar-canvas').getContext('2d');
@@ -91,6 +98,36 @@ function showBanner(kicker, title) {
 }
 
 const waves = new WaveManager(null, sound, showBanner);
+
+function applyQualityPreset(key, manual = false, avgFps = null) {
+  if (!city) return;
+  const activeKey = city.applyQuality(key);
+  const preset = QUALITY_PRESETS[activeKey];
+  if (hudQualityBtn && preset) {
+    hudQualityBtn.textContent = preset.label;
+  }
+  if (!manual && avgFps !== null) {
+    showBanner(`AUTO QUALITY ADJUSTED (${Math.round(avgFps)} FPS)`, `GRAPHICS: ${preset.label}`);
+  } else if (manual && preset) {
+    showBanner('GRAPHICS PRESET', `QUALITY: ${preset.label}`);
+  }
+}
+
+const qualityGovernor = new AutoQualityGovernor(getInitialQualityKey(), (nextKey, avgFps) => {
+  applyQualityPreset(nextKey, false, avgFps);
+});
+
+function cycleQualityPreset() {
+  const idx = QUALITY_ORDER.indexOf(qualityGovernor.key);
+  const nextKey = QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length];
+  qualityGovernor.setPreset(nextKey, true);
+  applyQualityPreset(nextKey, true);
+}
+
+hudQualityBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cycleQualityPreset();
+});
 
 // Game State: 'menu' | 'playing' | 'gameover'
 let gameState = 'menu';
@@ -365,6 +402,9 @@ window.addEventListener('keydown', (e) => {
         );
       }
       break;
+    case 'KeyV':
+      if (!e.repeat) cycleQualityPreset();
+      break;
     case 'KeyQ':
       tryFireUnibeam();
       break;
@@ -623,6 +663,7 @@ function animate() {
     fpsFrames = 0;
     fpsTimer = 0;
   }
+  qualityGovernor.update(rawDt, gameState === 'playing');
 
   if (bannerTimer > 0) {
     bannerTimer -= dt;
@@ -754,6 +795,9 @@ async function boot() {
   renderer = city.renderer;
   scene = city.scene;
   camera = city.camera;
+  if (hudQualityBtn) {
+    hudQualityBtn.textContent = QUALITY_PRESETS[city.getQualityKey()]?.label ?? 'HIGH';
+  }
 
   hallOfArmor = buildHallOfArmor(scene, city.spawnPad);
   vfx = new VFXManager(scene);

@@ -4,7 +4,7 @@ uniform sampler2D reflected;
 uniform mat4 invProj;
 uniform vec2 shaftPx;
 uniform vec2 stepSize;
-uniform float nearZ,farZ,focus,paint,night,vision,inkLoad;
+uniform float nearZ,farZ,focus,paint,night,vision,inkLoad,scatterEnabled;
 uniform vec3 sunRay;
 uniform vec4 press,extra,burst,dash,panel;
 varying vec2 point;
@@ -28,7 +28,7 @@ vec4 litAir(vec2 uv, float d) {
   return vec4(v.rg,1.,v.a)*ratio;
 }
 vec3 scatterLight(vec3 color, vec2 uv, float z) {
-  if(z>3200. || paint<.001)return color;
+  if(scatterEnabled<.5 || z>3200. || paint<.001)return color;
   vec3 ray=normalize((invProj*vec4(uv*2.-1.,0.,1.)).xyz);
   float incidence=max(0.,dot(ray,sunRay));
   float glow=pow(incidence,7.);
