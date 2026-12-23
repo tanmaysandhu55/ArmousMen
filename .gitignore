@@ -3,5 +3,5 @@ dist/
 out/
 .env
 .env.*
-swingverse/
+/swingverse/
 iron_man_mark_85.glb
