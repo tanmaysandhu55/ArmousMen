@@ -23,9 +23,11 @@ export class WaveManager {
 
     this.bestScore = Number(localStorage.getItem(BEST_SCORE_KEY) || 0);
     this.bestWave = Number(localStorage.getItem(BEST_WAVE_KEY) || 1);
+    this.coreCenter = new THREE.Vector3(0, 16.5, -20.5);
   }
 
-  reset() {
+  reset(coreCenter = this.coreCenter) {
+    if (coreCenter) this.coreCenter.copy(coreCenter);
     this.wave = 1;
     this.score = 0;
     this.kills = 0;
@@ -34,10 +36,11 @@ export class WaveManager {
     this.coreHp = this.coreMaxHp;
     this.waitingNextWave = false;
     this.betweenWaveTimer = 0;
-    this.spawnWave(1);
+    this.spawnWave(1, this.coreCenter);
   }
 
-  spawnWave(waveNum) {
+  spawnWave(waveNum, coreCenter = this.coreCenter) {
+    if (coreCenter) this.coreCenter.copy(coreCenter);
     this.wave = waveNum;
     const hpMult = 1 + (waveNum - 1) * 0.14;
     const scoutCount = 3 + waveNum * 2;
@@ -45,24 +48,25 @@ export class WaveManager {
     const gunshipCount = waveNum >= 2 ? Math.floor((waveNum - 1) / 2) + 1 : 0;
     const hasBoss = waveNum % 3 === 0;
 
-    const spawnRing = (type, count, minR, maxR, minY, maxY) => {
+    // Spawn around Sunset City's Arc Spire core & riverfront/avenue corridor
+    const spawnRing = (type, count, minR, maxR, minRelY, maxRelY) => {
       for (let i = 0; i < count; i++) {
         const angle = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.6;
         const dist = minR + Math.random() * (maxR - minR);
         const pos = new THREE.Vector3(
-          Math.cos(angle) * dist,
-          minY + Math.random() * (maxY - minY),
-          Math.sin(angle) * dist
+          this.coreCenter.x + Math.cos(angle) * dist,
+          this.coreCenter.y + minRelY + Math.random() * (maxRelY - minRelY),
+          this.coreCenter.z + Math.sin(angle) * dist
         );
         this.combat.spawnEnemy(type, pos, hpMult);
       }
     };
 
-    spawnRing('scout', scoutCount, 125, 220, 48, 125);
-    spawnRing('interceptor', interceptorCount, 145, 235, 62, 140);
-    spawnRing('gunship', gunshipCount, 155, 220, 75, 130);
+    spawnRing('scout', scoutCount, 110, 195, 14, 48);
+    spawnRing('interceptor', interceptorCount, 130, 215, 22, 56);
+    spawnRing('gunship', gunshipCount, 140, 200, 26, 52);
     if (hasBoss) {
-      spawnRing('dreadnought', 1, 185, 210, 105, 125);
+      spawnRing('dreadnought', 1, 165, 190, 42, 56);
     }
 
     this.sound.playWaveHorn();
@@ -103,7 +107,8 @@ export class WaveManager {
     }
   }
 
-  update(dt, player) {
+  update(dt, player, coreCenter = this.coreCenter) {
+    if (coreCenter) this.coreCenter.copy(coreCenter);
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) {
@@ -123,7 +128,7 @@ export class WaveManager {
         this.betweenWaveTimer -= dt;
         if (this.betweenWaveTimer <= 0) {
           this.waitingNextWave = false;
-          this.spawnWave(this.wave + 1);
+          this.spawnWave(this.wave + 1, this.coreCenter);
         }
       }
     }

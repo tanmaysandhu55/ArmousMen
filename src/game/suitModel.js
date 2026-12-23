@@ -1,17 +1,23 @@
 import * as THREE from 'three';
 
-function addSuitRimShader(mat, rimColorHex, strength) {
+function addSuitRimShader(mat, rimColorHex, strength, shadowLiftHex = '#3b2448') {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = { value: new THREE.Color(rimColorHex) };
     shader.uniforms.uRimStrength = { value: strength };
+    shader.uniforms.uShadowLift = { value: new THREE.Color(shadowLiftHex) };
     shader.fragmentShader =
-      `uniform vec3 uRimColor;\nuniform float uRimStrength;\n` +
+      `uniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform vec3 uShadowLift;\n` +
       shader.fragmentShader.replace(
         '#include <dithering_fragment>',
         `
         vec3 rimViewDir = normalize(vViewPosition);
-        float rimTerm = pow(1.0 - clamp(abs(dot(normalize(normal), rimViewDir)), 0.0, 1.0), 2.6);
-        gl_FragColor.rgb += uRimColor * rimTerm * uRimStrength;
+        vec3 rimN = normalize(normal);
+        float fresnel = pow(1.0 - clamp(abs(dot(rimN, rimViewDir)), 0.0, 1.0), 2.1);
+        float topKey = clamp(rimN.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 duskRim = mix(vec3(0.45, 0.68, 1.0), uRimColor, topKey);
+        gl_FragColor.rgb += uShadowLift * (0.35 + 0.35 * fresnel);
+        gl_FragColor.rgb += duskRim * fresnel * uRimStrength;
+        gl_FragColor.a = 1.0;
         #include <dithering_fragment>
         `
       );
@@ -21,25 +27,39 @@ function addSuitRimShader(mat, rimColorHex, strength) {
 export function createSuitMaterials(colors) {
   const primary = new THREE.MeshStandardMaterial({
     color: colors.primary,
-    roughness: 0.22,
-    metalness: 0.82,
-    envMapIntensity: 1.4,
+    roughness: 0.28,
+    metalness: 0.56,
+    envMapIntensity: 1.8,
   });
   const secondary = new THREE.MeshStandardMaterial({
     color: colors.secondary,
-    roughness: 0.18,
-    metalness: 0.88,
-    envMapIntensity: 1.5,
+    roughness: 0.23,
+    metalness: 0.62,
+    envMapIntensity: 1.9,
   });
   const accent = new THREE.MeshStandardMaterial({
     color: colors.accent,
-    roughness: 0.44,
-    metalness: 0.72,
-    envMapIntensity: 1.1,
+    roughness: 0.40,
+    metalness: 0.46,
+    envMapIntensity: 1.4,
   });
-  addSuitRimShader(primary, '#a5e8ff', 0.36);
-  addSuitRimShader(secondary, '#ffe3a8', 0.34);
-  addSuitRimShader(accent, '#93c5fd', 0.28);
+  addSuitRimShader(primary, '#ffbe8a', 0.48, '#321e3f');
+  addSuitRimShader(secondary, '#ffe6b0', 0.46, '#36233d');
+  addSuitRimShader(accent, '#9ecaff', 0.38, '#281d38');
+
+  // Preserve hdr.a = 1.0 so Swingverse's finish.frag does not apply edgeActor dark outlines to thruster cones
+  const flame = new THREE.MeshBasicMaterial({
+    color: colors.glow,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+  });
 
   return {
     primary,
@@ -48,15 +68,11 @@ export function createSuitMaterials(colors) {
     glow: new THREE.MeshStandardMaterial({
       color: colors.glow,
       emissive: colors.glow,
-      emissiveIntensity: 3.4,
+      emissiveIntensity: 3.1,
       roughness: 0.08,
       metalness: 0.1,
     }),
-    flame: new THREE.MeshBasicMaterial({
-      color: colors.glow,
-      transparent: true,
-      opacity: 0.92,
-    }),
+    flame,
   };
 }
 

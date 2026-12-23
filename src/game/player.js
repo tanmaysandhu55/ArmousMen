@@ -52,12 +52,12 @@ export class IronManPlayer {
     const rigBox = new THREE.Box3().setFromObject(this.rig);
     this.baseRigHeight = Math.max(2.0, rigBox.max.y - rigBox.min.y);
 
-    this.coreLight = new THREE.PointLight('#5ce1ff', 2.2, 16, 1.6);
+    this.coreLight = new THREE.PointLight('#5ce1ff', 1.45, 14, 1.6);
     this.coreLight.position.set(0, 1.7, 0.9);
     this.root.add(this.coreLight);
 
-    this.backLight = new THREE.PointLight('#ffcf96', 1.6, 12, 1.6);
-    this.backLight.position.set(0, 1.9, -1.6);
+    this.backLight = new THREE.PointLight('#ffb985', 1.25, 11, 1.6);
+    this.backLight.position.set(0, 1.85, 1.3);
     this.root.add(this.backLight);
 
     scene.add(this.root);

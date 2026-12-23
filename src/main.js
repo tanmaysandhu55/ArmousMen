@@ -284,7 +284,7 @@ function setStatePlaying(startFresh = false) {
     combat.clear();
     vfx.clear();
     player.reset(city.spawnPad);
-    waves.reset();
+    waves.reset(city.spireCenter);
     hasActiveRun = true;
     savedFlightPos = null;
   } else if (savedFlightPos) {
@@ -549,18 +549,27 @@ function drawRadar() {
   const r = size / 2;
   radarCtx.clearRect(0, 0, size, size);
 
-  radarCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  radarCtx.fillStyle = 'rgba(15, 23, 42, 0.86)';
   radarCtx.beginPath();
   radarCtx.arc(r, r, r - 2, 0, Math.PI * 2);
   radarCtx.fill();
 
-  radarCtx.strokeStyle = 'rgba(92, 225, 255, 0.24)';
+  // Concentric range rings (~165m and ~330m across Sunset City waterfront & skyline)
+  radarCtx.strokeStyle = 'rgba(92, 225, 255, 0.2)';
   radarCtx.lineWidth = 1;
   radarCtx.beginPath();
   radarCtx.arc(r, r, r * 0.5, 0, Math.PI * 2);
   radarCtx.stroke();
 
-  const scale = 0.24;
+  radarCtx.strokeStyle = 'rgba(92, 225, 255, 0.14)';
+  radarCtx.beginPath();
+  radarCtx.moveTo(r, 6);
+  radarCtx.lineTo(r, size - 6);
+  radarCtx.moveTo(6, r);
+  radarCtx.lineTo(size - 6, r);
+  radarCtx.stroke();
+
+  const scale = 0.19;
   const cos = Math.cos(player.yaw);
   const sin = Math.sin(player.yaw);
 
@@ -575,17 +584,38 @@ function drawRadar() {
     return [r + rx * clamped, r + ry * clamped];
   };
 
+  // Sunset bearing tick toward Swingverse sun direction (.26, -.94)
+  const sunDir = city.stage.u.sun.value;
+  const srx = sunDir.x * cos - sunDir.z * sin;
+  const sry = sunDir.x * sin + sunDir.z * cos;
+  const sLen = Math.hypot(srx, sry) || 1;
+  const sunX = r + (srx / sLen) * (r - 4);
+  const sunY = r + (sry / sLen) * (r - 4);
+  radarCtx.fillStyle = '#ffb570';
+  radarCtx.beginPath();
+  radarCtx.arc(sunX, sunY, 3, 0, Math.PI * 2);
+  radarCtx.fill();
+
+  // Arc Spire Core diamond & outer aura
   const [sx, sy] = toRadar(city.spireCenter.x, city.spireCenter.z);
+  radarCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+  radarCtx.beginPath();
+  radarCtx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+  radarCtx.stroke();
   radarCtx.fillStyle = '#38bdf8';
   radarCtx.beginPath();
-  radarCtx.arc(sx, sy, 4, 0, Math.PI * 2);
+  radarCtx.moveTo(sx, sy - 4.5);
+  radarCtx.lineTo(sx + 4.5, sy);
+  radarCtx.lineTo(sx, sy + 4.5);
+  radarCtx.lineTo(sx - 4.5, sy);
+  radarCtx.closePath();
   radarCtx.fill();
 
   for (const e of combat.enemies) {
     const [ex, ey] = toRadar(e.mesh.position.x, e.mesh.position.z);
-    radarCtx.fillStyle = e.type === 'dreadnought' ? '#f43f5e' : '#fb923c';
+    radarCtx.fillStyle = e.type === 'dreadnought' ? '#f43f5e' : e.type === 'gunship' ? '#facc15' : '#fb923c';
     radarCtx.beginPath();
-    radarCtx.arc(ex, ey, e.type === 'dreadnought' ? 4.5 : 2.8, 0, Math.PI * 2);
+    radarCtx.arc(ex, ey, e.type === 'dreadnought' ? 4.5 : e.type === 'gunship' ? 3.5 : 2.8, 0, Math.PI * 2);
     radarCtx.fill();
   }
 
@@ -701,7 +731,7 @@ function animate() {
       onEnemyKilled: (enemy) => waves.registerKill(enemy),
       onSpireHit: (dmg) => waves.damageCore(dmg),
     });
-    waves.update(dt, player);
+    waves.update(dt, player, city.spireCenter);
     updateHUD();
 
     const speed = player.velocity.length();

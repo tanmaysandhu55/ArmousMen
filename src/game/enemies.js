@@ -75,9 +75,10 @@ export class CombatManager {
 
     // Shared materials prevent per-shot material allocation & WebGL program churn
     this.sharedTrimMat = new THREE.MeshStandardMaterial({
-      color: '#64748b',
-      roughness: 0.32,
-      metalness: 0.82,
+      color: '#9aaec7',
+      roughness: 0.30,
+      metalness: 0.56,
+      envMapIntensity: 1.65,
     });
     this.sharedBarBgMat = new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide });
     this.sharedMissileMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
@@ -101,9 +102,9 @@ export class CombatManager {
     const group = new THREE.Group();
     const hullMat = new THREE.MeshStandardMaterial({
       color: cfg.bodyColor,
-      roughness: 0.28,
-      metalness: 0.78,
-      envMapIntensity: 1.3,
+      roughness: 0.30,
+      metalness: 0.52,
+      envMapIntensity: 1.7,
     });
     const trimMat = this.sharedTrimMat;
     const eyeMat = this._getSharedMat(this._eyeMats, cfg.color, () =>
@@ -385,19 +386,20 @@ export class CombatManager {
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
         e.hullMat.emissive.set('#ffffff');
-        e.hullMat.emissiveIntensity = 0.85;
+        e.hullMat.emissiveIntensity = 0.95;
       } else {
-        e.hullMat.emissive.set('#000000');
-        e.hullMat.emissiveIntensity = 0;
+        e.hullMat.emissive.set('#2a1d3d');
+        e.hullMat.emissiveIntensity = 0.38;
       }
 
-      // AI orbit & attack either Spire or Player
+      // AI orbit & attack either Spire or Player at Sunset City rooftop/skyline elevation
       e.orbitAngle += dt * (e.type === 'interceptor' ? 0.85 : 0.42);
       const focusPos = e.targetMode === 'spire' ? spireCenter : player.position;
       const orbitDist = e.type === 'dreadnought' ? 56 : e.type === 'gunship' ? 42 : 32;
+      const minAltitude = Math.max(4, spireCenter.y - 4);
       const desiredPos = new THREE.Vector3(
         focusPos.x + Math.cos(e.orbitAngle) * orbitDist,
-        Math.max(24, focusPos.y + Math.sin(e.orbitAngle * 1.3) * 14 + (e.type === 'dreadnought' ? 18 : 4)),
+        Math.max(minAltitude, focusPos.y + Math.sin(e.orbitAngle * 1.3) * 14 + (e.type === 'dreadnought' ? 18 : 4)),
         focusPos.z + Math.sin(e.orbitAngle) * orbitDist
       );
 

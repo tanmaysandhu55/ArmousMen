@@ -8,16 +8,18 @@ export function buildHallOfArmor(scene, basePos) {
   scene.add(group);
 
   const deckMat = new THREE.MeshStandardMaterial({
-    color: '#1e2438',
-    roughness: 0.28,
-    metalness: 0.78,
-    envMapIntensity: 1.3,
+    color: '#2e3856',
+    roughness: 0.34,
+    metalness: 0.52,
+    envMapIntensity: 1.55,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: '#64748b',
-    roughness: 0.3,
-    metalness: 0.85,
+    color: '#7c8ea8',
+    roughness: 0.32,
+    metalness: 0.58,
+    envMapIntensity: 1.65,
   });
+  // Keep hdr.a = 1.0 behind curved glass bays so finish.frag does not ink the alcove
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: '#7dd3fc',
     transparent: true,
@@ -25,6 +27,13 @@ export function buildHallOfArmor(scene, basePos) {
     roughness: 0.1,
     metalness: 0.1,
     side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
   });
 
   const colliders = [];
@@ -62,7 +71,18 @@ export function buildHallOfArmor(scene, basePos) {
   // Moving holographic suit-scan ring
   const scanRing = new THREE.Mesh(
     new THREE.TorusGeometry(2.15, 0.045, 8, 40),
-    new THREE.MeshBasicMaterial({ color: '#5ce1ff', transparent: true, opacity: 0.85 })
+    new THREE.MeshBasicMaterial({
+      color: '#5ce1ff',
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    })
   );
   scanRing.rotation.x = Math.PI / 2;
   scanRing.position.y = 1.6;

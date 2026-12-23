@@ -26,18 +26,25 @@ export class VFXManager {
     this.trailGeo.rotateX(Math.PI / 2);
   }
 
-  _acquire(pool, geo, doubleSided = false) {
+  _acquire(pool, geo, doubleSided = false, additive = false) {
     if (pool.length > 0) {
       const slot = pool.pop();
       slot.mesh.visible = true;
       return slot;
     }
+    // Keep hdr.a = 1.0 across all VFX sprites so finish.frag preserves bloom and sky without edgeActor ink borders
     const mat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
       opacity: 1,
       depthWrite: false,
       side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: additive ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
     });
     const mesh = new THREE.Mesh(geo, mat);
     this.group.add(mesh);
@@ -53,8 +60,8 @@ export class VFXManager {
     this.spawnRing(pos, colorHex, scale * 6.5, 0.35);
 
     for (let i = 0; i < count; i++) {
-      const slot = this._acquire(this._spherePool, this.sphereGeo);
-      slot.mat.color.set(i % 3 === 0 ? '#fff4cc' : colorHex);
+      const slot = this._acquire(this._spherePool, this.sphereGeo, false, true);
+      slot.mat.color.set(i % 3 === 0 ? '#ffe8c2' : colorHex);
       slot.mat.opacity = 1;
       const mesh = slot.mesh;
       const size = (0.35 + Math.random() * 0.75) * scale;
@@ -82,7 +89,7 @@ export class VFXManager {
 
   spawnSpark(pos, colorHex = '#5ce1ff', count = 6) {
     for (let i = 0; i < count; i++) {
-      const slot = this._acquire(this._spherePool, this.sphereGeo);
+      const slot = this._acquire(this._spherePool, this.sphereGeo, false, true);
       slot.mat.color.set(colorHex);
       slot.mat.opacity = 0.95;
       const mesh = slot.mesh;
@@ -109,7 +116,7 @@ export class VFXManager {
   }
 
   spawnTrail(pos, colorHex = '#5ce1ff', size = 0.28, velDir = null) {
-    const slot = this._acquire(this._trailPool, this.trailGeo, true);
+    const slot = this._acquire(this._trailPool, this.trailGeo, true, true);
     slot.mat.color.set(colorHex);
     slot.mat.opacity = 0.45;
     const dir = velDir && velDir.lengthSq() > 0.01 ? velDir.clone().normalize() : new THREE.Vector3(0, 1, 0);
@@ -133,8 +140,8 @@ export class VFXManager {
     });
   }
 
-  spawnSpeedStreak(centerPos, velDir, colorHex = '#bae6fd', intensity = 1.0) {
-    const slot = this._acquire(this._streakPool, this.streakGeo);
+  spawnSpeedStreak(centerPos, velDir, colorHex = '#ffd2b3', intensity = 1.0) {
+    const slot = this._acquire(this._streakPool, this.streakGeo, false, true);
     const baseOpacity = 0.45 * Math.min(1.2, intensity);
     slot.mat.color.set(colorHex);
     slot.mat.opacity = baseOpacity;
@@ -196,7 +203,7 @@ export class VFXManager {
   }
 
   spawnRing(pos, colorHex = '#5ce1ff', maxRadius = 8, duration = 0.35, lookAt = null) {
-    const slot = this._acquire(this._ringPool, this.ringGeo, true);
+    const slot = this._acquire(this._ringPool, this.ringGeo, true, true);
     slot.mat.color.set(colorHex);
     slot.mat.opacity = 0.9;
     const mesh = slot.mesh;
@@ -222,7 +229,14 @@ export class VFXManager {
       color: colorHex,
       transparent: true,
       opacity: 0.92,
+      depthWrite: false,
       side: THREE.DoubleSide,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(start);
@@ -232,9 +246,16 @@ export class VFXManager {
     coreGeo.translate(0, dist / 2, 0);
     coreGeo.rotateX(Math.PI / 2);
     const coreMat = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
+      color: '#fff4e6',
       transparent: true,
       opacity: 1,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
     });
     const core = new THREE.Mesh(coreGeo, coreMat);
     mesh.add(core);
