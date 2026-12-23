@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import './style.css';
 import {
   ARMOR_PRESETS,
@@ -12,7 +8,7 @@ import {
   loadSelectedArmorId,
   saveSelectedArmorId,
 } from './game/armors.js';
-import { buildPainterlyDuskCity, generateDuskEnvironment } from './game/city.js';
+import { createSwingverseWorld } from './game/swingverseWorld.js';
 import { buildHallOfArmor } from './game/hallOfArmor.js';
 import { PhysicsWorld, CHARACTER_PHYSICS_CONFIG } from './game/physics.js';
 import { VFXManager } from './game/vfx.js';
@@ -71,39 +67,20 @@ const goScore = document.getElementById('go-score');
 const goWave = document.getElementById('go-wave');
 const goKills = document.getElementById('go-kills');
 
-// Three.js Renderer, HDR Environment & Post-Processing Bloom
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-
-const scene = new THREE.Scene();
-scene.environment = generateDuskEnvironment(renderer);
-
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.4, 1400);
-
-const composer = new EffectComposer(renderer);
-const renderPass = new RenderPass(scene, camera);
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.42, // crisp glow strength
-  0.45, // radius
-  0.86 // high threshold so only reactors/lasers/lights bloom
-);
-const outputPass = new OutputPass();
-composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
-
-const city = buildPainterlyDuskCity(scene);
-const hallOfArmor = buildHallOfArmor(scene, city.spawnPad);
-const vfx = new VFXManager(scene);
-const player = new IronManPlayer(scene, vfx, sound);
-const combat = new CombatManager(scene, vfx, sound);
+// Swingverse Stage, Scene, Camera & Game Systems (initialized async in boot())
+let renderer = null;
+let scene = null;
+let camera = null;
+let city = null;
+let hallOfArmor = null;
+let vfx = null;
+let player = null;
+let combat = null;
 let physics = null;
+
+const swingActorFeet = [new THREE.Vector3(), new THREE.Vector3()];
+const swingActorAction = { mode: 'ground' };
+const swingActor = { root: null, feet: swingActorFeet, action: swingActorAction };
 
 let bannerTimer = 0;
 function showBanner(kicker, title) {
@@ -113,7 +90,7 @@ function showBanner(kicker, title) {
   bannerTimer = 2.8;
 }
 
-const waves = new WaveManager(combat, sound, showBanner);
+const waves = new WaveManager(null, sound, showBanner);
 
 // Game State: 'menu' | 'playing' | 'gameover'
 let gameState = 'menu';
@@ -620,13 +597,11 @@ function updateHUD() {
 }
 
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
+  if (!city) return;
+  city.resize(window.innerWidth, window.innerHeight);
 });
 
-// Initialize Physics, Armory & Player, then start Fixed-Timestep Loop
+// Initialize Swingverse City, Physics & Armory, then start Fixed-Timestep Loop
 const clock = new THREE.Clock();
 let elapsed = 0;
 let accumulator = 0;
@@ -636,6 +611,7 @@ let currentFps = 60;
 
 function animate() {
   requestAnimationFrame(animate);
+  if (!city || !player) return;
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
   elapsed += dt;
@@ -707,7 +683,7 @@ function animate() {
       distBack
     ).applyEuler(new THREE.Euler(player.pitch * 0.72, player.yaw, 0, 'YXZ'));
     const rawCamPos = pivotPos.clone().add(camOffset);
-    rawCamPos.y = Math.max(0.85, rawCamPos.y);
+    rawCamPos.y = Math.max(-21.0, rawCamPos.y);
 
     // Sphere-cast follow camera prevents clipping into buildings/floors/bridges
     const safeCamPos = physics
@@ -743,7 +719,7 @@ function animate() {
         accumulator -= fixedDt;
       }
     }
-    // Hall of Armor Showroom Camera framing hero + illuminated suit bays behind
+    // Hall of Armor Showroom Camera framing hero + Swingverse skyline behind
     const sway = Math.sin(elapsed * 0.42) * 1.45;
     const heroTarget = player.position.clone().add(new THREE.Vector3(0, 1.75, -1.5));
     camera.fov = THREE.MathUtils.lerp(camera.fov, 54, 1 - Math.exp(-6 * dt));
@@ -757,10 +733,34 @@ function animate() {
     player.rig.rotation.set(0, Math.sin(elapsed * 0.5) * 0.16, 0);
   }
 
-  composer.render();
+  const rigYaw = player.rig.rotation.y;
+  const footDx = Math.cos(rigYaw) * 0.18;
+  const footDz = -Math.sin(rigYaw) * 0.18;
+  swingActorFeet[0].set(player.position.x - footDx, player.position.y, player.position.z - footDz);
+  swingActorFeet[1].set(player.position.x + footDx, player.position.y, player.position.z + footDz);
+  swingActorAction.mode = player.grounded || gameState !== 'playing' ? 'ground' : 'air';
+  swingActor.root = player.rig;
+
+  city.render(elapsed, dt, player.position, swingActor);
 }
 
 async function boot() {
+  showBanner('LOADING SUNSET CITY', 'BUILDING SWINGVERSE WORLD');
+  city = await createSwingverseWorld(canvas, (frac) => {
+    waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
+  });
+  bannerTimer = 0.8;
+
+  renderer = city.renderer;
+  scene = city.scene;
+  camera = city.camera;
+
+  hallOfArmor = buildHallOfArmor(scene, city.spawnPad);
+  vfx = new VFXManager(scene);
+  player = new IronManPlayer(scene, vfx, sound);
+  combat = new CombatManager(scene, vfx, sound);
+  waves.combat = combat;
+
   try {
     physics = await PhysicsWorld.create(city, hallOfArmor, scene, vfx, sound);
     player.initPhysics(physics, city.spawnPad);
@@ -775,4 +775,6 @@ async function boot() {
   animate();
 }
 
-boot();
+boot().catch((err) => {
+  console.error('Failed to boot Swingverse stage:', err);
+});

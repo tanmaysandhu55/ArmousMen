@@ -134,6 +134,22 @@ export class PhysicsWorld {
   }
 
   _buildCityColliders(city) {
+    if (city.isSwingverse) {
+      // Stage 1 base street floor (Swingverse street level y = -19.2) and foreground rooftops;
+      // Stage 2 will replace these with Rapier colliders rebuilt from all Swingverse ctx.shapes.
+      this._addFixedBox(0, -20.2, 0, 2400, 1.0, 2400);
+      for (const b of city.colliders) {
+        const cx = (b.minX + b.maxX) * 0.5;
+        const cz = (b.minZ + b.maxZ) * 0.5;
+        const hx = (b.maxX - b.minX) * 0.5;
+        const hz = (b.maxZ - b.minZ) * 0.5;
+        const hy = b.height * 0.5;
+        const cy = (b.topY ?? b.height) - hy;
+        this._addFixedBox(cx, cy, cz, hx, hy, hz);
+      }
+      return;
+    }
+
     // Ground plane
     this._addFixedBox(0, -1.0, 0, 700, 1.0, 700);
 
@@ -294,13 +310,21 @@ export class PhysicsWorld {
     const stripGeo = new THREE.BoxGeometry(1.34, 0.22, 1.34);
     const stripMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
 
-    const spots = [
-      { x: -16, y: 65.1, z: 10 },
-      { x: -18, y: 65.1, z: 12 },
-      { x: 16, y: 65.1, z: 10 },
-      { x: 18, y: 65.1, z: 12 },
-      { x: 17, y: 66.6, z: 11 },
-    ];
+    const spots = city.isSwingverse
+      ? [
+          { x: -10, y: city.spawnPad.y + 0.5, z: city.spawnPad.z - 2 },
+          { x: -12, y: city.spawnPad.y + 0.5, z: city.spawnPad.z },
+          { x: 10, y: city.spawnPad.y + 0.5, z: city.spawnPad.z - 2 },
+          { x: 12, y: city.spawnPad.y + 0.5, z: city.spawnPad.z },
+          { x: 11, y: city.spawnPad.y + 2.0, z: city.spawnPad.z - 1 },
+        ]
+      : [
+          { x: -16, y: 65.1, z: 10 },
+          { x: -18, y: 65.1, z: 12 },
+          { x: 16, y: 65.1, z: 10 },
+          { x: 18, y: 65.1, z: 12 },
+          { x: 17, y: 66.6, z: 11 },
+        ];
 
     for (let i = 0; i < Math.min(8, city.rooftopPads.length); i++) {
       const pad = city.rooftopPads[(i * 3) % city.rooftopPads.length];
