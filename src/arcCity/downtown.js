@@ -80,6 +80,7 @@ export async function buildArcDowntown(ctx, onProgress) {
 
   const batches = {
     structure: new Batch(),
+    horizon: new Batch(),
     facade: new Batch(),
     roads: new Batch(),
     signs: new Batch(),
@@ -100,6 +101,7 @@ export async function buildArcDowntown(ctx, onProgress) {
 
   const pigments = palette(ctx);
 
+  batches.horizon.build(ctx, { name: 'ArcCityHorizon', shadow: false }, true);
   batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true }, true);
   batches.facade.build(ctx, { name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: true }, true);
   batches.roads.build(ctx, { name: 'ArcCityRoads', map: atlases.roadTex, alphaTest: 0, shadow: false }, true);

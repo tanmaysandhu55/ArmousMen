@@ -112,6 +112,12 @@ vec3 air(vec3 rgb, vec3 worldPoint){
     vec3 emberB = mix(vec3(.80,.47,.60),vec3(1.06,.68,.55),haloB);
     burntB = mix(washedB,emberB,.66*burnB*shadedB*(1.-min(1.,preserveB)));
   }
+#ifdef ARC_CITY
+  // Match the skyline to the air before even the shortest camera far plane.
+  float horizonFade = smoothstep(640., 1670., reachB);
+  vec3 distanceTint = mix(vec3(.50,.42,.61),vec3(.88,.53,.39),sunsetB);
+  burntB = mix(burntB,mix(distanceTint,vec3(.08,.07,.20),night),horizonFade);
+#endif
   return burntB;
 }
 `

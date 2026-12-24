@@ -2,9 +2,9 @@ import {buildPromenade} from './promenade.js';
 import {railZ} from './mobility.js';
 import * as THREE from 'three';
 import { NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS, PLAZA_BOUNDS } from './layout.js';
-import { tileUV, FACADE_TILE } from './atlas.js';
-import { emitTexturedWallBelt } from './spire.js';
-import { makeRng, matStyle, glassStyle, glowStyle, STEEL_TONES, PATINA_TONES } from './palette.js';
+import { tileUV } from './atlas.js';
+import { buildDistricts } from './districts.js';
+import { makeRng, matStyle, glowStyle, STEEL_TONES } from './palette.js';
 
 function addRoadQuad(roads, x0, z0, x1, z1, y, uv, style = matStyle(0xffffff, 'asphalt', 1.0)) {
   roads.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], style, uv);
@@ -16,13 +16,10 @@ function addRoadQuad(roads, x0, z0, x1, z1, y, uv, style = matStyle(0xffffff, 'a
  * station platforms, traffic masts and steam. Moving actors are in transit.js.
  */
 export function buildDowntownStreetscape(ctx, batches, atlases) {
-  const { structure, facade, roads, neon, leaves, steamAnchors } = batches;
+  const { structure, roads, neon, leaves, steamAnchors } = batches;
   const rand = makeRng(51903);
 
-  // 1) Continuous Bedrock Street Floor Collider & Dark Tar Underlay
-  const baseAsphalt = matStyle(0x3a3948, 'asphalt', 0.98);
-  structure.box(0, -1.5, -24, 540, 3.0, 440, baseAsphalt);
-  ctx.solid(0, -1.5, -24, 540, 3.0, 440, { tag: 'ground', grip: true, roof: false });
+  buildDistricts(ctx, batches);
 
   // 2) Textured Asphalt Avenues, Cross-Streets & Intersections
   const yRoad = 0.015;
@@ -53,7 +50,12 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     for (let i = 0; i < NS_AVENUES.length - 1; i++) {
       const xA = NS_AVENUES[i].x + NS_AVENUES[i].roadW * 0.5;
       const xB = NS_AVENUES[i + 1].x - NS_AVENUES[i + 1].roadW * 0.5;
-      if (st.interruptedByPlaza && Math.abs((xA + xB) * 0.5) < 42) continue;
+      if (st.interruptedByPlaza && Math.abs((xA + xB) * 0.5) < 42) {
+        for (const [start, end] of [[xA, -36], [36, xB]]) {
+          addRoadQuad(roads, start, st.z - 13, end, st.z + 13, yRoad, rotLaneUV);
+        }
+        continue;
+      }
       const splits = Math.max(1, Math.round((xB - xA) / 24));
       for (let s = 0; s < splits; s++) {
         const xa = xA + ((xB - xA) * s) / splits;
@@ -61,10 +63,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
         addRoadQuad(roads, xa, st.z - st.roadW * 0.5, xb, st.z + st.roadW * 0.5, yRoad, rotLaneUV);
       }
     }
-    addRoadQuad(roads, -205, st.z - st.roadW * 0.5, NS_AVENUES[0].x - 8, st.z + st.roadW * 0.5, yRoad, rotLaneUV);
-    addRoadQuad(roads, NS_AVENUES[NS_AVENUES.length - 1].x + 8, st.z - st.roadW * 0.5, 205, st.z + st.roadW * 0.5, yRoad, rotLaneUV);
   }
-  addRoadQuad(roads, 36, 1, 160, 27, yRoad, rotLaneUV);
 
   // 3) Raised Sidewalk Aprons (y = 0..0.22m, <= autoStep 0.42m)
   const walkMat = matStyle(0x635d73, 'stone', 0.94);
@@ -183,8 +182,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
       for(const [cx,cz] of [[x+sign*3.4,az],[ax,z+sign*3.4]])structure.box(cx,5.19,cz,.47,1.28,.47,poleMat)
     }
   }
-  // Waterfront basin beyond the south esplanade.
-  structure.box(0,.055,168,387,.089,51,glassStyle(0x23627c,.12))
+  // Stone edging along the original promenade.
   structure.box(0,.26,142,388,.39,.59,viaTrim)
   buildPromenade(ctx,batches);
 
@@ -239,39 +237,6 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
         sprayMat,
         fullUV
       );
-    }
-  }
-
-  // 7) Grounded Multi-Tier Distant Skyline Silhouette Ring (textured windows, setbacks & spires — ZERO floating plain boxes!)
-  const farPatina = matStyle(PATINA_TONES[1], 'stone', 0.94);
-  const farSteel = matStyle(STEEL_TONES[1], 'iron', 0.92);
-  const farTiles = [FACADE_TILE.STONE_DECO, FACADE_TILE.CURTAIN_HOLO, FACADE_TILE.OBSIDIAN_EXEC, FACADE_TILE.COPPER_RIBBON];
-  for (let i = 0; i < 46; i++) {
-    const ang = (i / 46) * Math.PI * 2;
-    const dist = 265 + (i % 3) * 52 + rand() * 44;
-    const fx = Math.cos(ang) * dist;
-    const fz = Math.sin(ang) * dist - 20;
-    if (fz > 175 && Math.abs(fx) < 180) continue; // Keep south Bay view open for Step 4
-
-    const fw = 24 + rand() * 24;
-    const fd = 22 + rand() * 22;
-    const fh1 = 48 + rand() * 68;
-    const fh2 = fh1 + 18 + rand() * 42;
-    const tile = farTiles[i % farTiles.length];
-    const farGlass = glassStyle(i % 2 === 0 ? 0xdbeafe : 0xffe4c4, 0.72);
-
-    // Tier 1 grounded firmly below y = 0
-    emitTexturedWallBelt(facade, fx, -2, fz, fw, fh1 + 2, fd, tile, farGlass, 18, 28);
-    structure.box(fx, fh1 - 0.5, fz, fw + 1.0, 1.0, fd + 1.0, farSteel);
-
-    // Tier 2 contiguous setback tower + tapered spire crown
-    const w2 = fw * 0.66;
-    const d2 = fd * 0.66;
-    emitTexturedWallBelt(facade, fx, fh1, fz, w2, fh2 - fh1, d2, tile, farGlass, 16, 26);
-    structure.box(fx, fh2 - 0.4, fz, w2 + 0.8, 0.9, d2 + 0.8, farPatina);
-    if (i % 3 === 0) {
-      structure.rod([fx, fh2, fz], [fx, fh2 + 22, fz], w2 * 0.24, farPatina, 6, 0.18);
-      neon.sphere(fx, fh2 + 22.5, fz, 0.85, 0.85, 0.85, glowStyle(0xff7a6e, 1.8), 6, 4);
     }
   }
 

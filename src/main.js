@@ -1,3 +1,4 @@
+import { frameFlight } from './game/flightCamera.js';
 import { rivalStatus } from './game/obsidian.js';
 import { RivalScenes } from './game/rivalScenes.js';
 import { COMBAT, METEOR, WEAPON_MODES, SCENES } from './game/combatConfig.js';
@@ -1413,48 +1414,50 @@ function animate() {
       city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
     }
 
-    // Smooth velocity-based camera lag behind rapid lateral/vertical movement
-    const desiredLag = player.velocity.clone().multiplyScalar(-0.016);
-    desiredLag.clampLength(0, 1.35);
-    camLagVec.lerp(desiredLag, 1 - Math.exp(-10.5 * dt));
+    // Smooth velocity-based camera lag
+    if (!player.grounded || player.jetFlight || player.meteor.phase) {
+      frameFlight(camera, player, physics, camLagVec, dt, elapsed, ultCamWeight);
+    } else {
+      const desiredLag = player.velocity.clone().multiplyScalar(-0.016);
+      desiredLag.clampLength(0, 1.35);
+      camLagVec.lerp(desiredLag, 1 - Math.exp(-10.5 * dt));
 
-    const pivotPos = player.position
-      .clone()
-      .add(new THREE.Vector3(0, CHARACTER_PHYSICS_CONFIG.cameraPivotHeight, 0));
-    const distBack = player.jetFlight
-      ? CHARACTER_PHYSICS_CONFIG.cameraDistFlight
-      : CHARACTER_PHYSICS_CONFIG.cameraDistGround;
-    const slamWeight = player.meteor.cameraWeight;
-    const viewPitch = THREE.MathUtils.lerp(player.pitch + player.skyDomePitchKick, player.meteor.cameraPitch, slamWeight);
-    const camOffset = new THREE.Vector3(
-      CHARACTER_PHYSICS_CONFIG.cameraSideOffset,
-      CHARACTER_PHYSICS_CONFIG.cameraUpOffset + 0.55 * ultCamWeight,
-      distBack + 3.5 * slamWeight + 1.85 * ultCamWeight + player.dashFovPulse * 0.75
-    ).applyEuler(new THREE.Euler(viewPitch * (0.72 + 0.28 * slamWeight), player.yaw, 0, 'YXZ'));
-    const rawCamPos = pivotPos.clone().add(camOffset).add(camLagVec);
-    rawCamPos.y = Math.max(-21.0, rawCamPos.y);
+      const pivotPos = player.position
+        .clone()
+        .add(new THREE.Vector3(0, CHARACTER_PHYSICS_CONFIG.cameraPivotHeight, 0));
+      const distBack = CHARACTER_PHYSICS_CONFIG.cameraDistGround;
+      const slamWeight = player.meteor.cameraWeight;
+      const viewPitch = THREE.MathUtils.lerp(player.pitch + player.skyDomePitchKick, player.meteor.cameraPitch, slamWeight);
+      const camOffset = new THREE.Vector3(
+        CHARACTER_PHYSICS_CONFIG.cameraSideOffset,
+        CHARACTER_PHYSICS_CONFIG.cameraUpOffset + 0.55 * ultCamWeight,
+        distBack + 3.5 * slamWeight + 1.85 * ultCamWeight + player.dashFovPulse * 0.75
+      ).applyEuler(new THREE.Euler(viewPitch * (0.72 + 0.28 * slamWeight), player.yaw, 0, 'YXZ'));
+      const rawCamPos = pivotPos.clone().add(camOffset).add(camLagVec);
+      rawCamPos.y = Math.max(-21.0, rawCamPos.y);
 
-    // Sphere-cast follow camera prevents clipping into buildings/floors/bridges
-    const safeCamPos = physics
-      ? physics.castCameraSphere(pivotPos, rawCamPos)
-      : rawCamPos;
+      // Sphere-cast follow camera prevents clipping into buildings/floors/bridges
+      const safeCamPos = physics
+        ? physics.castCameraSphere(pivotPos, rawCamPos)
+        : rawCamPos;
 
-    if (player.cameraShake > 0) {
-      const pulse = Math.sin(elapsed * 58) * 0.55 + 0.45;
-      safeCamPos.addScaledVector(player.cameraShakeDir, player.cameraShake * pulse * 0.65);
-      safeCamPos.x += (Math.random() - 0.5) * player.cameraShake * 0.72;
-      safeCamPos.y += (Math.random() - 0.5) * player.cameraShake * 0.72;
+      if (player.cameraShake > 0) {
+        const pulse = Math.sin(elapsed * 58) * 0.55 + 0.45;
+        safeCamPos.addScaledVector(player.cameraShakeDir, player.cameraShake * pulse * 0.65);
+        safeCamPos.x += (Math.random() - 0.5) * player.cameraShake * 0.72;
+        safeCamPos.y += (Math.random() - 0.5) * player.cameraShake * 0.72;
+      }
+
+      camera.position.lerp(safeCamPos, 1 - Math.exp(-18 * dt));
+      const lookTarget = pivotPos
+        .clone()
+        .addScaledVector(
+          new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(viewPitch, player.yaw, 0, 'YXZ')),
+          14
+        );
+      camera.lookAt(lookTarget);
+      camera.rotateZ(player.cameraBankRoll);
     }
-
-    camera.position.lerp(safeCamPos, 1 - Math.exp(-18 * dt));
-    const lookTarget = pivotPos
-      .clone()
-      .addScaledVector(
-        new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(viewPitch, player.yaw, 0, 'YXZ')),
-        14
-      );
-    camera.lookAt(lookTarget);
-    camera.rotateZ(player.cameraBankRoll);
 
     if (player.hp <= 0 && !player.isDying) {
       player.startDeathSequence();

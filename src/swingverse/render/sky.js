@@ -3,6 +3,7 @@ import * as T from 'three'
 export function firmament(ctx,sky){
   const mat=new T.ShaderMaterial({
     name:'Hour of the swifts',
+    defines:ctx.arcCity?{ARC_CITY:1}:{},
     uniforms:{...ctx.u,night:ctx.u.dusk,dye:{value:sky},leeward:{value:ctx.art.east??sky}},
     vertexShader:`
       varying vec3 direction;
@@ -120,6 +121,12 @@ export function firmament(ctx,sky){
           canSky=mix(rock,canSky,smoothstep(mesa-.002,mesa+.002,height));
           air=mix(air,canSky,canyonW);
         }
+        #ifdef ARC_CITY
+          float haze=1.-smoothstep(-.06,.06,height);
+          float westGlow=pow(clamp(.5+.5*dot(normalize(ray.xz+vec2(.0001)),normalize(sun.xz)),0.,1.),4.);
+          vec3 distant=mix(vec3(.50,.42,.61),vec3(.88,.53,.39),westGlow);
+          air=mix(air,mix(distant,vec3(.08,.07,.20),night),haze);
+        #endif
         gl_FragColor=vec4(air,1.);
       }`,
     side:T.BackSide,depthWrite:false

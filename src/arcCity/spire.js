@@ -129,7 +129,7 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   ctx.light(spireX, 6.0, spireZ + 15.5, 22, 0xffe0a3, 1.1);
   // Tier 1 Cornice & Observation Balcony Parapet (y = 34m)
   structure.box(spireX, 34.4, spireZ, 30.8, 1.4, 26.8, darkMetal);
-  ctx.solid(spireX, 17.2, spireZ, 29.8, 34.4, 25.8, { tag: 'building', grip: true, roof: true });
+  ctx.solid(spireX, 17.55, spireZ, 29.8, 35.1, 25.8, { tag: 'building', grip: true, roof: true });
 
   // Tier 2: Tapered Main Shaft (34 -> 86m), 22x19m setback tower
   emitTexturedWallBelt(facade, spireX, 34.5, spireZ, 21.4, 51.5, 18.4, FACADE_TILE.OBSIDIAN_EXEC, glassTintExec, 12, 22);
