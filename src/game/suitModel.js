@@ -1184,7 +1184,7 @@ export function getSuitVfxProfile(armor) {
   const glow = armor?.colors?.glow || '#5ce1ff';
   const secondary = armor?.colors?.secondary || '#ffd166';
 
-  if (id === 'mk5-nighthawk' || sil === 'stealth') {
+  if (id === 'mk5-nighthawk' || (sil === 'stealth' || sil === 'nighthawk')) {
     return {
       key: 'stealth',
       label: 'STEALTH SHADOW TECH',
@@ -1197,15 +1197,14 @@ export function getSuitVfxProfile(armor) {
     };
   }
 
-  if (id === 'mk7-interceptor' || id === 'mk9-starburst' || id === 'mk12-emerald' || sil === 'interceptor') {
-    const isCrimson = id === 'mk7-interceptor';
+  if (id === 'mk7-interceptor' || id === 'mk9-starburst' || id === 'mk12-emerald' || ['interceptor', 'starburst', 'sentinel'].includes(sil)) {
     return {
       key: 'nanotech',
       label: 'NANOTECH MORPH ARRAY',
-      blastColor: isCrimson ? '#ff3366' : glow,
+      blastColor: '#ff3366',
       secondaryColor: '#fff1f2',
-      ribbonColor: isCrimson ? '#ff2e54' : glow,
-      bladeColor: isCrimson ? '#ff2e54' : glow,
+      ribbonColor: '#ff2e54',
+      bladeColor: '#ff2e54',
       smokeTint: '#241422',
       morphWings: true,
     };
@@ -1258,6 +1257,6 @@ export function applySuitAppearance(rig, materials, parts, colors, frame = {}) {
     }
   }
   if (parts.nanoWings) {
-    parts.nanoWings.visible = f.silhouette === 'interceptor' || f.silhouette === 'solar' || f.silhouette === 'sentinel';
+    parts.nanoWings.visible = f.silhouette === 'interceptor' || f.silhouette === 'starburst' || f.silhouette === 'sentinel';
   }
 }

@@ -297,16 +297,20 @@ void main(){
     vec2 cellUv=abs(fract(g)-.5);
     float diamond=cellUv.x+cellUv.y;
     float jitter=hash(cellId)*.16;
-    float radius=prog*2.15-.12;
+    vec2 reach=max(curtainFx.xy,1.-curtainFx.xy)*vec2(aspectC,1.);
+    float radius=prog*(length(reach)+.32)-.12;
     float edgeDist=(distC+jitter*(1.-smoothstep(.88,1.,prog)))-radius;
-    float band=exp(-abs(edgeDist)*22.)*curtainFx.w;
-    float flame=band*(.68+.62*sin(g.x*1.7-time*18.+g.y*1.3));
+    float rise=p.y*35.-time*15.;
+    float tongues=sin(dp.x*83.+sin(rise))+sin(dp.x*147.-rise*.6);
+    float tip=edgeDist-.034*tongues-.025*sin(rise);
+    float band=exp(-abs(tip)*18.)*curtainFx.w;
+    float flame=band*(.78+.28*sin(rise+g.x))+.48*exp(-abs(edgeDist)*55.)*curtainFx.w;
     float lattice=(1.-smoothstep(.02,.11,abs(diamond-.48)))*exp(-abs(edgeDist)*11.)*curtainFx.w;
     float dissolve=step(0.,-edgeDist)*step(-.14,edgeDist)*curtainFx.w*(1.-actorMask);
     vec3 plasma=mix(vec3(.08,.78,1.55),vec3(1.55,1.65,1.72),clamp(flame*1.15,0.,1.));
     plasma+=vec3(.65,.18,1.4)*lattice*.7;
-    work=mix(work,plasma*.72,dissolve*.48*(.4+.6*hash(cellId+floor(time*24.))));
-    work+=plasma*(flame*.9+lattice*.85);
+    work=mix(work,plasma*.72,clamp(dissolve*(.55+.45*hash(cellId)),0.,1.));
+    work+=plasma*(flame*.9+lattice*.85)*(1.-actorMask);
   }
   col=mix(col,work,paint);
   gl_FragColor=vec4(filmic(max(col,vec3(0.))),1.);

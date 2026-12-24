@@ -85,6 +85,8 @@ export class MultiverseController {
     this.transitionTimer = 0;
     this.transitionDuration = 1.15;
     this.portalCooldown = 0;
+    this.previous = new THREE.Vector3();
+    this.hasPrevious = false;
     this.anchorWorld = new THREE.Vector3();
 
     this.group = new THREE.Group();
@@ -149,7 +151,8 @@ export class MultiverseController {
         coreDisc,
         pos: cfg.pos,
         themeIndex: (i + 1) % MULTIVERSE_THEMES.length,
-        radius: 10.5,
+        radius: 7.9,
+        normal: new THREE.Vector3(Math.sin(cfg.yaw), 0, Math.cos(cfg.yaw)),
       });
     }
   }
@@ -181,6 +184,10 @@ export class MultiverseController {
   }
 
   reset() {
+    this.hasPrevious = false;
+    this.themeIndex = 0;
+    this.currWeights.copy(this.currentTheme.weights);
+    this.currDusk = this.currentTheme.dusk;
     this.transitionTimer = 0;
     this.portalCooldown = 0;
     this.curtainShell.visible = false;
@@ -188,7 +195,7 @@ export class MultiverseController {
   }
 
   triggerShift(worldPos, nextIndex = null, source = 'manual') {
-    if (this.transitionTimer > 0.12 && this.transitionTimer < this.transitionDuration * 0.45) {
+    if (this.transitionTimer > 0) {
       return null;
     }
     this.prevWeights.copy(this.currWeights);
@@ -215,18 +222,21 @@ export class MultiverseController {
   update(dt, elapsed, playerPos, camera, onPortalShift) {
     this.portalCooldown = Math.max(0, this.portalCooldown - dt);
 
-    // Animate city portals & detect proximity fly-through
+    // Sweep the chest across the portal plane, even on a long frame.
     for (let i = 0; i < this.portals.length; i++) {
       const p = this.portals[i];
       p.outerRing.rotation.z = elapsed * 0.9 + i;
       p.innerDiamond.rotation.z = -elapsed * 1.45 + i * 0.7;
       p.coreDisc.scale.setScalar(1 + Math.sin(elapsed * 3.1 + i) * 0.06);
 
-      if (this.portalCooldown <= 0 && playerPos) {
-        const dx = playerPos.x - p.pos.x;
-        const dy = (playerPos.y + 1.2) - p.pos.y;
-        const dz = playerPos.z - p.pos.z;
-        if (dx * dx + dy * dy + dz * dz <= p.radius * p.radius) {
+      if (this.portalCooldown <= 0 && playerPos && this.hasPrevious) {
+        const plane = p.pos.dot(p.normal);
+        const a = this.previous.dot(p.normal) - plane;
+        const b = playerPos.dot(p.normal) - plane;
+        if (a === 0 || a * b > 0) continue;
+        this._projVec.lerpVectors(this.previous, playerPos, a / (a - b));
+        this._projVec.y += 1.2;
+        if (this._projVec.distanceToSquared(p.pos) <= p.radius * p.radius) {
           const targetIdx =
             p.themeIndex === this.themeIndex ? cycleThemeIndex(this.themeIndex) : p.themeIndex;
           const res = this.triggerShift(playerPos, targetIdx, 'portal');
@@ -234,6 +244,9 @@ export class MultiverseController {
         }
       }
     }
+
+    this.hasPrevious = !!playerPos;
+    if (playerPos) this.previous.copy(playerPos);
 
     const targetTheme = this.currentTheme;
     if (this.transitionTimer > 0) {

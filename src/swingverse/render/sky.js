@@ -103,6 +103,8 @@ export function firmament(ctx,sky){
           vec3 cyberSky=mix(cyberHor,cyberZen,smoothstep(-.02,.64,height));
           cyberSky+=vec3(.92,.14,.62)*(.24*exp(-abs(height-.08)*9.)+.35*pow(max(0.,starward),18.));
           cyberSky+=twilight(ray,max(.12,height))*(.85+.35*sin(time*2.2));
+          float veil=.28+.07*sin(ray.x*9.+time*.55)+.05*sin(ray.z*12.-time*.3);
+          cyberSky+=vec3(.01,.34,.5)*exp(-abs(height-veil)*17.)*(.65+.35*sin(ray.x*88.));
           air=mix(air,cyberSky,cyberW);
         }
         float canyonW=clamp(themeWeights.z,0.,1.);
@@ -112,6 +114,10 @@ export function firmament(ctx,sky){
           vec3 canSky=mix(canHor,canZen,smoothstep(-.04,.72,height));
           canSky+=vec3(1.15,.66,.28)*(exp((starward-1.)*18.)*.55+disc*.95);
           canSky+=vec3(.35,.09,.03)*(1.-smoothstep(-.06,.22,height));
+          float ridge=sin(ray.x*16.+ray.z*9.)+.48*sin(ray.z*35.-ray.x*14.);
+          float mesa=.028+.09*smoothstep(-.5,.6,ridge)+.018*smoothstep(.6,.68,ridge);
+          vec3 rock=vec3(.46,.145,.065)*(.89+.11*sin(height*315.+ridge));
+          canSky=mix(rock,canSky,smoothstep(mesa-.002,mesa+.002,height));
           air=mix(air,canSky,canyonW);
         }
         gl_FragColor=vec4(air,1.);

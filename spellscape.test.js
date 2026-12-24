@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 import { ARMOR_PRESETS } from './src/game/armors.js';
 import { getSuitVfxProfile } from './src/game/suitModel.js';
-import { MULTIVERSE_THEMES, cycleThemeIndex } from './src/game/multiverse.js';
+import { MultiverseController, MULTIVERSE_THEMES, cycleThemeIndex } from './src/game/multiverse.js';
 import { DestructibleManager } from './src/game/destructibles.js';
 import { IronManPlayer } from './src/game/player.js';
 import { VFXManager } from './src/game/vfx.js';
@@ -199,4 +199,25 @@ test('singularity clamps above street level when aimed down & barrage missiles r
   const liveMissiles = combat.playerProjectiles.filter((p) => p.kind === 'missile');
   assert.ok(liveMissiles.length > 0);
   assert.equal(liveMissiles[0].target, aliveTarget);
+});
+
+test('portal requires a crossing, catches fast passes and resets without a phantom shift', () => {
+  const mv = new MultiverseController(new THREE.Scene(), null, {});
+  const pass = (x, z, dt = 0.016) => mv.update(dt, 0, new THREE.Vector3(x, 43, z));
+  pass(0, -89);
+  pass(0, -89, 3);
+  assert.equal(mv.themeIndex, 0);
+  pass(10, -89);
+  pass(10, -95);
+  assert.equal(mv.themeIndex, 0);
+  pass(0, -110);
+  pass(0, -70);
+  assert.equal(mv.themeIndex, 1);
+  assert.equal(mv.triggerShift(null), null);
+  pass(0, -90, 3);
+  assert.equal(mv.themeIndex, 1);
+  mv.reset();
+  pass(0, -96);
+  assert.equal(mv.themeIndex, 0);
+  assert.deepEqual(mv.currWeights, MULTIVERSE_THEMES[0].weights);
 });

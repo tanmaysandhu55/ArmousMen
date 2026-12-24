@@ -442,7 +442,7 @@ function setStatePlaying(startFresh = false) {
   if (!city || !player || !combat || !vfx) return;
   sound.ensureContext();
   if (startFresh || !hasActiveRun) {
-    hitStopTimer = 0;
+    hitStopTimer = landingFreeze = 0;
     swingChainCount = 0;
     swingChainTimer = 0;
     app.classList.remove('in-scene');
@@ -754,6 +754,10 @@ window.addEventListener('keydown', (e) => {
       tryFireUnibeam();
       break;
     case 'KeyE':
+      if (!e.repeat && e.shiftKey && !player.grounded && !weaponWheelOpen) {
+        player.triggerMelee({ down: true });
+        break;
+      }
       if (!e.repeat) {
         eHeld = true;
         eDownAt = performance.now();
@@ -927,14 +931,14 @@ function processPlayerCombatEvents() {
   const suitFxColor = player.vfxProfile?.blastColor || player.armor.colors.glow;
 
   for (const ev of events) {
+    if (ev.hitstop) landingFreeze = Math.max(landingFreeze, ev.hitstop);
     if (ev.type === 'meteor') {
       combat.startShockwave(ev.origin, suitFxColor);
       vfx.spawnShockwaveDome(ev.origin, suitFxColor, 16.5, 0.54);
       vfx.spawnAnamorphicFlare(ev.origin.clone().add(new THREE.Vector3(0, 1.0, 0)), suitFxColor, 16.0, 0.28, camera.position);
       destructibles?.shatterAt?.(ev.origin, 22, new THREE.Vector3(0, 1, 0), vfx, sound);
-      hitStopTimer = Math.max(hitStopTimer, 0.085);
+      landingFreeze = 0.085;
     } else if (ev.type === 'hero_landing') {
-      hitStopTimer = Math.max(hitStopTimer, ev.hitstop || 0.075);
       destructibles?.shatterAt?.(ev.origin, 14, new THREE.Vector3(0, 1, 0), vfx, sound);
       pushStylePopup('SUPERHERO SLAM', suitFxColor);
     } else if (ev.type === 'medium_landing') {
@@ -992,8 +996,6 @@ function processPlayerCombatEvents() {
           0.22,
           vfxPos.clone().add(strikeDir)
         );
-      } else {
-        hitStopTimer = Math.max(hitStopTimer, ev.hitstop || 0.075);
       }
 
       if (isHeavy || isSlam) {
@@ -1228,6 +1230,7 @@ let fpsFrames = 0;
 let fpsTimer = 0;
 let currentFps = 60;
 let hitStopTimer = 0;
+let landingFreeze = 0;
 let boostDashWeight = 0;
 let ultCamWeight = 0;
 const camLagVec = new THREE.Vector3();
@@ -1285,6 +1288,11 @@ function animate() {
   // or the fixed physics accumulator while the shot owns the camera.
   if (gameState === 'playing' && renderRivalScene(dt)) return;
 
+  if (gameState === 'playing' && landingFreeze > 0) {
+    landingFreeze = Math.max(0, landingFreeze - rawDt);
+    if (landingFreeze > 0) return;
+  }
+
   if (tabHeld && !weaponWheelOpen && gameState === 'playing' && performance.now() - tabDownAt >= 145) {
     openWeaponWheel();
   }
@@ -1323,7 +1331,7 @@ function animate() {
 
   city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
   hallOfArmor.update(simDt, elapsed, selectedId);
-  multiverse?.update(dt, elapsed, player.position, camera, (theme) => {
+  multiverse?.update(simDt, elapsed, gameState === "playing" ? player.position : null, camera, (theme) => {
     player.triggerMultiversePose();
     pushStylePopup(`PORTAL SHIFT: ${theme.label}`, theme.curtainColor);
     sound.playEquip();

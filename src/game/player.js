@@ -191,7 +191,7 @@ export class IronManPlayer {
     this.microJetDirX = 0;
     this.microJetBraking = false;
     this.microJetSparkTimer = 0;
-    this.prevMoveX = 0;
+    this.prevMoveX = this.microJetHold = this.brakeHold = 0;
     this.cameraBankRoll = 0;
     this.boostChainTimer = 0;
     this.airTime = 0;
@@ -341,6 +341,7 @@ export class IronManPlayer {
     this.mediumLandingTimer = 0;
     this.cameraBankRoll = 0;
     this.boostChainTimer = 0;
+    this.microJetDirX = this.microJetHold = this.brakeHold = this.prevMoveX = 0;
     this.airTime = 0;
     this.combatEvents.length = 0;
     this.rig.rotation.set(0, Math.PI, 0);
@@ -559,7 +560,7 @@ export class IronManPlayer {
       type: 'singularity',
       origin,
       dir,
-      color: this.vfxProfile?.key === 'classic' ? '#a855f7' : this.vfxProfile?.blastColor || '#a855f7',
+      color: '#9254ff',
     });
     return true;
   }
@@ -755,10 +756,13 @@ export class IronManPlayer {
       this.visorDropTimer = Math.max(0, this.visorDropTimer - dt);
       if (!this.visorLockedEmitted && this.visorDropTimer <= this.visorDropDuration * 0.22) {
         this.visorLockedEmitted = true;
-        const headPos = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 2.25, 0));
+        const headPos = this.parts.head.getWorldPosition(new THREE.Vector3());
         const eyeCol = this.vfxProfile?.blastColor || this.armor.colors.glow;
         this.vfx.spawnSpark(headPos, eyeCol, 6);
-        this.vfx.spawnAnamorphicFlare(headPos, eyeCol, 4.4, 0.14);
+        this.vfx.spawnAnamorphicFlare(headPos, eyeCol, 4.4, 0.14, camera.position);
+        const reactor = this.getMuzzleWorldPos(true);
+        this.vfx.spawnAnamorphicFlare(reactor, this.armor.colors.glow, 5.6, 0.22, camera.position);
+        this.vfx.spawnRing?.(reactor, eyeCol, 1.65, 0.24, camera.position);
       }
     }
     if (this.mediumLandingTimer > 0) {
@@ -866,6 +870,7 @@ export class IronManPlayer {
     const moveX = activeInput ? (input.right ? 1 : 0) - (input.left ? 1 : 0) : 0;
     const moveZ = activeInput ? (input.forward ? 1 : 0) - (input.backward ? 1 : 0) : 0;
     const moveY = activeInput ? (input.up ? 1 : 0) - (input.down ? 1 : 0) : 0;
+    const weightless = this.multiversePoseTimer > 0 && !this.aerialSlamActive && !this.meteor.phase;
     const hasInput = moveX !== 0 || moveZ !== 0 || moveY !== 0;
 
     this.guard.sync(this);
@@ -933,7 +938,7 @@ export class IronManPlayer {
         this.velocity.addScaledVector(wishDir, accel * dt);
       } else {
         // Gentle hover gravity when coasting
-        this.velocity.y -= cfg.flightHoverGravity * dt;
+        if (!weightless) this.velocity.y -= cfg.flightHoverGravity * dt;
       }
 
       // Aerodynamic energy exchange: gain speed in dives, bleed speed in steep climbs
@@ -981,7 +986,7 @@ export class IronManPlayer {
       } else if (this.grounded && this.mediumLandingTimer > 0) {
         // Preserve horizontal landing roll/slide momentum across touchdown without deceleration snap
         const prog = 1 - this.mediumLandingTimer / Math.max(0.1, this.mediumLandingDuration);
-        const keep = 0.96 - prog * 0.24;
+        const keep = 1 - 0.18 * prog * prog;
         this.velocity.x = this.mediumLandingVel.x * keep + wishDir.x * 2.5;
         this.velocity.z = this.mediumLandingVel.z * keep + wishDir.z * 2.5;
         if (this.mediumLandingMode === 'slide' && Math.random() < 0.65) {
@@ -1001,7 +1006,7 @@ export class IronManPlayer {
       if (this.grounded && this.velocity.y <= 0) {
         this.velocity.y = -2.0;
       } else {
-        this.velocity.y -= cfg.gravity * dt;
+        if (!weightless) this.velocity.y -= cfg.gravity * dt;
       }
 
       if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
@@ -1064,7 +1069,7 @@ export class IronManPlayer {
     // Slamming down fast into a solid surface from flight or aerial ground slam auto-transitions to Hero Landing
     const meteorImpact = this.meteor.phase === 'dive' && result.grounded;
     const diveGroundSlam = meteorImpact ||
-      (this.jetFlight && !this.takeoffPendingLift && result.grounded && this.prevVel.y < -cfg.hardLandingSpeed) ||
+      (this.jetFlight && !this.meteor.phase && !this.takeoffPendingLift && result.grounded && this.prevVel.y < -2) ||
       (this.aerialSlamActive && result.grounded);
     if (diveGroundSlam) {
       this.jetFlight = false;
@@ -1080,9 +1085,14 @@ export class IronManPlayer {
     }
 
     // Mid-Air Micro-Jets (tapping A/D strafe or braking S mid-air)
-    this.microJetDirX = !this.grounded && !this.isDying ? moveX : 0;
-    this.microJetBraking = !this.grounded && !this.isDying && (braking || (moveZ < 0 && this.velocity.length() > 14));
-    const microTap = !this.grounded && moveX !== 0 && moveX !== this.prevMoveX;
+    // Keep even a one-tick tap visible for the full ignition pulse.
+    const airborne = !this.grounded && !this.isDying;
+    const microTap = airborne && moveX !== 0 && moveX !== this.prevMoveX;
+    this.microJetHold = airborne && moveX ? 0.16 : Math.max(0, this.microJetHold - dt);
+    this.brakeHold = airborne && (braking || (moveZ < 0 && this.velocity.lengthSq() > 196))
+      ? 0.2 : Math.max(0, this.brakeHold - dt);
+    this.microJetDirX = airborne && this.microJetHold > 0 ? moveX || this.microJetDirX : 0;
+    this.microJetBraking = airborne && this.brakeHold > 0;
     this.prevMoveX = moveX;
     if (!this.grounded && (this.microJetDirX !== 0 || this.microJetBraking)) {
       this.microJetSparkTimer -= dt;
@@ -1099,7 +1109,7 @@ export class IronManPlayer {
     // Soft vs Momentum-Roll/Slide vs High-Speed Three-Point Hero Landing (3-Tier Landing System)
     if (
       meteorImpact ||
-      (this.grounded && !this.wasGrounded && this.prevVel.y < -4 && !this.isDying) ||
+      (this.grounded && !this.wasGrounded && this.prevVel.y < -1 && !this.isDying) ||
       (this.aerialSlamActive && this.grounded && !this.isDying)
     ) {
       const wasAerialSlam = this.aerialSlamActive;
@@ -1118,7 +1128,7 @@ export class IronManPlayer {
         const intensity = meteorImpact ? 1.8 : Math.min(1.8, (impactSpeed - cfg.hardLandingSpeed) / 20 + 0.78);
         this.superheroCrouch = 0.95;
         this.landingSquatVel = Math.max(this.landingSquatVel, 5.2);
-        this.triggerCameraShake(cfg.hardLandingShake * intensity, new THREE.Vector3(0, -1, 0));
+        this.triggerCameraShake(cfg.hardLandingShake * intensity, this.prevVel);
         this.vfx.spawnHeroLanding(this.currPhysicsPos, this.vfxProfile?.blastColor || this.armor.colors.glow, intensity);
         this.physics?.applyRadialImpulse(this.currPhysicsPos, 18, 65 * intensity);
         this.sound.playExplosion(meteorImpact || wasAerialSlam);
@@ -1144,13 +1154,13 @@ export class IronManPlayer {
         }
       } else if (isMediumLanding) {
         // Momentum-preserving roll or heel-spark slide on medium speed touchdown
-        const slideMode = touchHoriz >= 18.5 && Math.random() < 0.55 ? 'slide' : 'roll';
+        const slideMode = touchHoriz >= 18.5 ? 'slide' : 'roll';
         this.mediumLandingMode = slideMode;
         this.mediumLandingDuration = slideMode === 'slide' ? LANDING_TIERS.slideDuration : LANDING_TIERS.rollDuration;
         this.mediumLandingTimer = this.mediumLandingDuration;
         this.mediumLandingVel.set(actualVx, 0, actualVz);
-        if (touchHoriz < 11) {
-          this.mediumLandingVel.set(-Math.sin(this.facingYaw) * 14, 0, -Math.cos(this.facingYaw) * 14);
+        if (touchHoriz < 0.5) {
+          this.mediumLandingVel.set(-Math.sin(this.facingYaw) * 5, 0, -Math.cos(this.facingYaw) * 5);
         }
         this.velocity.x = this.mediumLandingVel.x;
         this.velocity.z = this.mediumLandingVel.z;
@@ -1161,7 +1171,12 @@ export class IronManPlayer {
       } else {
         // Low-speed hover touchdown: subtle boot-thruster puff
         this.vfx.spawnLandingDust(this.currPhysicsPos, 6, 0.42);
-        this.vfx.spawnSpark(this.currPhysicsPos, this.vfxProfile?.ribbonColor || '#5ce1ff', 4);
+        for (const foot of [this.parts.legL, this.parts.legR]) {
+          const at = foot.foot.getWorldPosition(new THREE.Vector3());
+          at.y = this.currPhysicsPos.y + 0.09;
+          this.vfx.spawnRing?.(at, this.vfxProfile.ribbonColor, 0.58, 0.2, null, true);
+          this.vfx.spawnSpark(at, this.vfxProfile.ribbonColor, 2);
+        }
       }
       this.airTime = 0;
     } else if (this.grounded) {
@@ -1220,16 +1235,14 @@ export class IronManPlayer {
     const aimYawOffset = wrapAngle(this.yaw - this.facingYaw);
 
     const curSpeed = this.velocity.length();
-    if (this.boosting || curSpeed > 28 || this.dodgeTimer > 0) {
+    if (this.boosting || (!this.grounded && curSpeed > 28 && Math.abs(this.turnRate) > 0.8) || this.dodgeTimer > 0) {
       this.boostChainTimer = 1.45;
     }
 
     // Smooth 3 to 8 deg camera banking leaning into high-speed aerial turns & strafes
     const airFactor = !this.grounded && !this.isDying ? Math.min(1, Math.max(0, (curSpeed - 12) / 36)) : 0;
-    const targetBank =
-      airFactor > 0.05
-        ? THREE.MathUtils.clamp((-this.turnRate * 0.036 + moveX * 0.065) * (0.45 + 0.55 * airFactor), -0.14, 0.14)
-        : 0;
+    const bend = THREE.MathUtils.clamp(-this.turnRate * 0.21 + moveX * 0.55, -1, 1);
+    const targetBank = airFactor * THREE.MathUtils.degToRad(8) * bend;
     this.cameraBankRoll = THREE.MathUtils.lerp(
       this.cameraBankRoll,
       targetBank,
@@ -1310,6 +1323,7 @@ export class IronManPlayer {
             ? 1 - this.mediumLandingTimer / this.mediumLandingDuration
             : 0,
         multiversePoseActive: this.multiversePoseTimer > 0,
+        shiftProgress: 1 - Math.min(1, this.multiversePoseTimer / MULTIVERSE.poseDuration),
         skyDomeLockActive: this.skyDomeLockActive,
         visorDropProgress:
           this.visorDropTimer > 0 && this.visorDropDuration > 0
