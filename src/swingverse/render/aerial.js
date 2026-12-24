@@ -11,8 +11,13 @@ vec3 air(vec3 rgb, vec3 worldPoint){
   float forwardB = clamp(westB*.5+.5,0.,1.);
   float sunsetB = pow(forwardB,4.);
   float haloB = pow(max(0.,dot(rayB,normalize(vec3(sun.x,.115,sun.z)))),9.);
+#ifdef ARC_CITY
+  float roofB = smoothstep(-2.,52.,min(worldPoint.y,(worldPoint.y+cameraPosition.y)*.5));
+  float lowerB = 1.-smoothstep(-4.,24.,worldPoint.y);
+#else
   float roofB = smoothstep(-21.,34.,min(worldPoint.y,(worldPoint.y+cameraPosition.y)*.5));
   float lowerB = 1.-smoothstep(-25.,5.,worldPoint.y);
+#endif
   // A vertical drop through a canyon sees a thinner column of dusty
   // air than a horizontal view spanning the same distance.
   float deckB = smoothstep(24.,287.,cameraPosition.y);

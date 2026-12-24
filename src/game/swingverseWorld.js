@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeStage, makeRenderer } from '../swingverse/render/index.js';
 import { sheetBudget } from '../swingverse/render/budget.js';
 import { createQuality } from '../swingverse/quality.js';
-import { city as buildSwingverseCity } from '../swingverse/world.js';
+import { buildArcDowntown } from '../arcCity/downtown.js';
 import { QUALITY_PRESETS, getInitialQualityKey } from './qualitySettings.js';
 import sundownUrl from '../swingverse/art/sundown.webp?url';
 import eastUrl from '../swingverse/art/east.webp?url';
@@ -126,6 +126,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
     art: { east, flight },
     low: false,
     portions: false,
+    arcCity: true,
     sheets,
     quality,
   });
@@ -156,7 +157,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
 
   applyQuality(activePreset.key);
 
-  await buildSwingverseCity(stage, onProgress);
+  const builtArc = await buildArcDowntown(stage, onProgress);
   // Re-apply preset after build in case finish/freeze expects initial quality
   applyQuality(activePreset.key);
 
@@ -182,48 +183,8 @@ export async function createSwingverseWorld(canvas, onProgress) {
   warmBounce.position.set(-70, 38, -120);
   scene.add(warmBounce);
 
-  // Grounded Arc Spire Pylon & Defended Core anchored on Roof 2 (x = -1, z = -20.5)
-  const spireBase = new THREE.Vector3(-1.0, 0.0, -20.5);
-  const spireCenter = new THREE.Vector3(spireBase.x, 16.5, spireBase.z);
-
-  const spireTowerGroup = new THREE.Group();
-  spireTowerGroup.position.copy(spireBase);
-  const pylonMetalMat = new THREE.MeshStandardMaterial({
-    color: '#4c5b7a',
-    roughness: 0.34,
-    metalness: 0.6,
-    envMapIntensity: 1.5,
-  });
-  const pylonAccentMat = new THREE.MeshStandardMaterial({
-    color: '#b8945e',
-    roughness: 0.3,
-    metalness: 0.65,
-    envMapIntensity: 1.6,
-  });
-
-  const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 1.3, 8), pylonMetalMat);
-  basePlinth.position.y = 0.65;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.65, 12.6, 8), pylonMetalMat);
-  shaft.position.y = 7.4;
-  const upperCollar = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 1.2, 1.1, 8), pylonAccentMat);
-  upperCollar.position.y = 13.7;
-  spireTowerGroup.add(basePlinth, shaft, upperCollar);
-
-  for (let i = 0; i < 3; i++) {
-    const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 14.5, 0.72), pylonAccentMat);
-    rib.position.set(Math.cos(angle) * 1.95, 7.6, Math.sin(angle) * 1.95);
-    rib.rotation.y = -angle;
-    rib.rotation.z = 0.06;
-    spireTowerGroup.add(rib);
-  }
-  scene.add(spireTowerGroup);
-
-  // Add Pylon static collider to stage.shapes for PhysicsWorld Stage 2 builder
-  stage.shapes.push(
-    { x: spireBase.x, y: 0.65, z: spireBase.z, w: 6.0, h: 1.3, d: 6.0, r: 3.0, yaw: 0, slope: 0, tag: 'building', grip: true, roof: true, camera: true, player: true },
-    { x: spireBase.x, y: 7.4, z: spireBase.z, w: 3.4, h: 12.8, d: 3.4, r: 1.7, yaw: 0, slope: 0, tag: 'building', grip: true, roof: true, camera: true, player: true }
-  );
+  // Defended Arc Spire Core cradled atop Arc Plaza Nexus Pylon at (0, 19.5, -12)
+  const spireCenter = new THREE.Vector3(0.0, 19.5, -12.0);
 
   const coreGroup = new THREE.Group();
   coreGroup.position.copy(spireCenter);
@@ -254,20 +215,15 @@ export async function createSwingverseWorld(canvas, onProgress) {
   coreGroup.add(coreOrb, coreHalo, spireLight);
   scene.add(coreGroup);
 
-  const spawnPad = new THREE.Vector3(0, 0.38, 16.0);
+  const spawnPad = new THREE.Vector3(0, 0.35, 16.0);
 
   const rooftopPads = [
-    new THREE.Vector3(0, 0.2, 16.0),
-    new THREE.Vector3(-1.0, 0.2, -16.5),
-    new THREE.Vector3(31, -2.35, -2),
+    new THREE.Vector3(0, 0.35, 16.0),
+    ...(builtArc?.rooftopPads ?? []),
   ];
 
-  // Stage 1 temporary landing colliders; Stage 2 replaces these with all ctx.shapes colliders
-  const colliders = [
-    { minX: -16, maxX: 16, minZ: 2, maxZ: 25, height: 20, topY: 0, bottomY: -20 },
-    { minX: -16, maxX: 16, minZ: -29, maxZ: -9, height: 20, topY: 0, bottomY: -20 },
-    { minX: 22, maxX: 40, minZ: -29, maxZ: 25, height: 18, topY: -2.55, bottomY: -20.55 },
-  ];
+  // Legacy fallback list (actual collisions built from stage.shapes via PhysicsWorld)
+  const colliders = [];
 
   const healthyTint = new THREE.Color('#5ce1ff');
   const criticalTint = new THREE.Color('#ff3b3b');

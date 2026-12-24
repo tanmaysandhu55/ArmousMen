@@ -121,7 +121,11 @@ void main(){
   float sunDot=dot(n,sun);
   float face=dot(N,sun);
   float openSky = clamp(n.y*.51+.49,0.,1.);
+#ifdef ARC_CITY
+  float above = smoothstep(0.,26.,p.y);
+#else
   float above = smoothstep(-19.,7.,p.y);
+#endif
   float pen = (b.a-.5)*.11*paint;
   float solid=smoothstep(-.03,.12,face+pen);
   float peak=max(0.,dot(eye,sun));
@@ -139,7 +143,11 @@ void main(){
   irradiance=mix(irradiance,vec3(.212,.246,.505)+vec3(.086,.106,.19)*openSky,night);
   irradiance*=mix(vec3(.768,.779,.897),vec3(1.),above);
   float bounced=clamp(-sunDot*.35+.38,0.,1.);
+#ifdef ARC_CITY
+  vec3 bounce=mix(vec3(.046,.019,.042),vec3(.013,.098,.158),smoothstep(13.,26.,p.y)*bounced);
+#else
   vec3 bounce=mix(vec3(.046,.019,.042),vec3(.013,.098,.158),smoothstep(-6.,7.,p.y)*bounced);
+#endif
   vec3 ambient=base*irradiance+bounce*(.48+base*.7);
   ambient+=vec3(.064,.009,.026)*max(0.,n.x)*(.52+.48*above)*(1.-night);
   vec3 sunColor=mix(vec3(.902,.617,.39),vec3(.917,.52,.221),paint);

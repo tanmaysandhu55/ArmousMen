@@ -52,8 +52,10 @@ export function film(ctx){
   const rays=new T.WebGLRenderTarget(1,1,{depthBuffer:false,count:2})
   const lens={...u,depths:value(hdr.depthTexture),nearZ:value(camera.near),farZ:value(camera.far),
     invProj:value(camera.projectionMatrixInverse),world:value(camera.matrixWorld)}
-  const scatter=new T.ShaderMaterial({vertexShader:quad,defines:{SOLAR_SHAFT_TAPS:low?7:14,LIGHT_SAMPLES:low?5:10,
-    LIGHT_ORIGIN:'vec2(12.,84.)','PLAN(q)':'.5+(q)*(1./5600.)'},
+  const scatterDefines={SOLAR_SHAFT_TAPS:low?7:14,LIGHT_SAMPLES:low?5:10,
+    LIGHT_ORIGIN:ctx.arcCity?'vec2(0.,0.)':'vec2(12.,84.)','PLAN(q)':'.5+(q)*(1./5600.)'}
+  if(ctx.arcCity)scatterDefines.ARC_CITY=1
+  const scatter=new T.ShaderMaterial({vertexShader:quad,defines:scatterDefines,
     fragmentShader:dust.replace('/* shadows */',()=>shadowCode),
     depthTest:false,depthWrite:false,uniforms:{...lens,streetLight:streetLight()}})
   const blit=new T.ShaderMaterial({vertexShader:quad,fragmentShader:filter,depthTest:false,depthWrite:false,
@@ -80,8 +82,11 @@ export function film(ctx){
   const surface=frag.replace('/* actor */',()=>edgeActor).replace('/* water */',()=>wet)
     .replace('/* gesture */',()=>gestureLayer.pigment)
     .replace('/* contact */',()=>contactInk)
+  const outDefines={}
+  if(low)outDefines.SHORT_TRACE=1
+  if(ctx.arcCity)outDefines.ARC_CITY=1
   const output=new T.ShaderMaterial({vertexShader:quad,fragmentShader:surface,depthTest:false,depthWrite:false,
-    defines:low?{SHORT_TRACE:1}:{},
+    defines:outDefines,
     uniforms:{...lens,...gestureLayer.uniforms,...climbing.uniforms,film:value(hdr.texture),stepSize:value(new T.Vector2()),
       rain:ctx.rain,rainy:value(false),scatterEnabled:value(1.0),
       shafts:value(rays.texture),reflected:value(rays.textures[1]),shaftPx:value(new T.Vector2()),
@@ -224,8 +229,11 @@ export function film(ctx){
     gestureLayer.draw(plane,frame)
     climbing.update(actor,camera)
     plane.material=output
-    output.uniforms.rainy.value=!!ctx.rain.value&&Math.abs(camera.position.x-12)<66&&
-      Math.abs(camera.position.z)<64&&camera.position.y> -2.51&&camera.position.y<29
+    output.uniforms.rainy.value=!!ctx.rain.value&&(
+      ctx.arcCity
+        ? (Math.abs(camera.position.x)<260&&Math.abs(camera.position.z)<260&&camera.position.y>-0.5&&camera.position.y<45)
+        : (Math.abs(camera.position.x-12)<66&&Math.abs(camera.position.z)<64&&camera.position.y>-2.51&&camera.position.y<29)
+    )
     r.setRenderTarget(null)
     r.render(plane,frame)
   }

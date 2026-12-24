@@ -51,6 +51,7 @@ export function paintStudio(ctx) {
   ctx.material=({side=T.DoubleSide,map,transparent=false,depthWrite=!transparent,aerial:override,
     alphaTest=.42,opacity=1,bendDecl='',bend='',finish='',dynamic=false,uniforms={},name=''}={})=>{
     const defines={FACETS:1}
+    if (ctx.arcCity)defines.ARC_CITY=1
     if (dynamic)defines.IN_MOTION=1
     if(map){
       defines.CARD=1

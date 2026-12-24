@@ -31,8 +31,9 @@ export function radiance(ctx){
   map.magFilter=map.minFilter=LinearFilter
   map.needsUpdate=true
   ctx.u.boroughLight={value:map}
-  let X=axis(w,304,12),Z=axis(h,384,84)
-  const Y=Float32Array.from({length:d},(_,i)=>17*Math.expm1((i+.5)*29/(8.25*d))-27)
+  let X=axis(w,304,ctx.arcCity?0:12),Z=axis(h,384,ctx.arcCity?0:84)
+  const yFloor=ctx.arcCity?-8:-27
+  const Y=Float32Array.from({length:d},(_,i)=>17*Math.expm1((i+.5)*29/(8.25*d))+yFloor)
   const sq=x=>x*x
   ctx.glow=(x,y,z,r,color,power=1)=>{
     const pixels=map.image.data

@@ -52,9 +52,15 @@ vec3 poolRay(vec3 q,vec3 dir,vec3 env,float jitter){
 vec3 wetPaper(vec3 color,vec2 p,float z){
   vec3 q=(invProj*vec4(p*2.-1.,0.,1.)).xyz*z;
   vec3 wp=(world*vec4(q,1.)).xyz;
+#ifdef ARC_CITY
+  bool onRoad=abs(wp.y)<0.045;
+  bool onPlaza=abs(wp.y-0.35)<0.045&&abs(wp.x)<38.&&wp.z>-48.&&wp.z<30.;
+  if((!onRoad&&!onPlaza)||abs(wp.x)>230.||abs(wp.z)>230.||actorMask>.03)return color;
+#else
   bool annex=(wp.x>22. && wp.x<40.);
   bool studio=(abs(wp.x)<16.&&(wp.z>2.||wp.z< -9.));
   if(abs(wp.y+(annex?2.55:0.))>.024||(!annex&&!studio)||wp.z< -29.||wp.z>25.||actorMask>.03)return color;
+#endif
   vec2 site=wp.xz;
   vec4 bristle=textureLod(strokeSheet,site*vec2(.234,1.088),.81);
   vec4 wet=textureLod(rain,(site+vec2(18.,31.))/60.+(bristle.rg-.5)*.0031,.21);

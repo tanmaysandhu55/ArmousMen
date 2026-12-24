@@ -18,7 +18,11 @@ layout(location=1) out vec4 lamp;
 vec3 bounce(vec3 p){
   vec2 a=p.xz-LIGHT_ORIGIN;
   vec2 pos=.5+(.1*a+.2125*clamp(a,-224.,224.))/vec2(304.,384.);
+#ifdef ARC_CITY
+  float y=log(1.+max(0.,p.y+8.)/17.)*(8.25/29.);
+#else
   float y=log(1.+max(0.,p.y+27.)/17.)*(8.25/29.);
+#endif
   return texture(boroughLight,vec3(pos,y)).rgb;
 }
 float meters(vec2 p){
