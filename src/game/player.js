@@ -888,7 +888,7 @@ export class IronManPlayer {
 
     // Airborne Shift engages supersonic jet boost; grounded Shift sprints
     const wantsAirBoost =
-      activeInput && !this.guard.active && !this.grounded && input.boost && this.energy > 6 && (moveZ > 0 || this.jetFlight);
+      activeInput && !this.aerialSlamActive && !this.guard.active && !this.grounded && input.boost && this.energy > 6 && (moveZ > 0 || this.jetFlight);
     if (wantsAirBoost && !this.boosting) {
       this.vfx.spawnRing(
         this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.4, 0)),
@@ -1031,6 +1031,7 @@ export class IronManPlayer {
     }
 
     // Solve movement with Rapier KinematicCharacterController
+    const incomingY = this.velocity.y;
     const desiredMove = {
       x: this.velocity.x * dt,
       y: this.velocity.y * dt,
@@ -1049,7 +1050,7 @@ export class IronManPlayer {
           grounded: this.grounded,
         };
 
-    if (!this.physics && this.meteor.phase === 'dive' && result.nextFeetY <= 0) {
+    if (!this.physics && (this.aerialSlamActive || this.meteor.phase === 'dive') && result.nextFeetY <= 0) {
       result.nextFeetY = 0;
       result.grounded = true;
     }
@@ -1077,23 +1078,19 @@ export class IronManPlayer {
       this.velocity.y = actualVy;
     }
 
-    // Slamming down fast into a solid surface from flight or aerial ground slam auto-transitions to Hero Landing
+    // Transfer downward flight to the landing solver at actual ground contact.
     const meteorImpact = this.meteor.phase === 'dive' && result.grounded;
-    const diveGroundSlam = meteorImpact ||
-      (this.jetFlight && !this.meteor.phase && !this.takeoffPendingLift && result.grounded && this.prevVel.y < -2) ||
+    const flightContact = meteorImpact ||
+      (this.jetFlight && !this.meteor.phase && !this.takeoffPendingLift && result.grounded && incomingY < -2) ||
       (this.aerialSlamActive && result.grounded);
-    if (diveGroundSlam) {
+    if (flightContact) {
       this.jetFlight = false;
       this.boosting = false;
     }
 
     this.grounded = this.jetFlight && !this.takeoffPendingLift ? false : result.grounded;
 
-    if (this.grounded) {
-      // Wait to clear airTime until after landing transition runs below
-    } else {
-      this.airTime += dt;
-    }
+    if (!this.grounded) this.airTime += dt;
 
     // Mid-Air Micro-Jets (tapping A/D strafe or braking S mid-air)
     // Keep even a one-tick tap visible for the full ignition pulse.
@@ -1117,16 +1114,17 @@ export class IronManPlayer {
       }
     }
 
+    let heroContact = false;
     // Soft vs Momentum-Roll/Slide vs High-Speed Three-Point Hero Landing (3-Tier Landing System)
     if (
       meteorImpact ||
-      (this.grounded && !this.wasGrounded && this.prevVel.y < -1 && !this.isDying) ||
+      (this.grounded && !this.wasGrounded && incomingY < -1 && !this.isDying) ||
       (this.aerialSlamActive && this.grounded && !this.isDying)
     ) {
       const wasAerialSlam = this.aerialSlamActive;
       this.aerialSlamActive = false;
       if (wasAerialSlam) this.meleeMode = 'none';
-      const impactSpeed = wasAerialSlam ? Math.max(32, Math.abs(this.prevVel.y)) : Math.abs(this.prevVel.y);
+      const impactSpeed = Math.max(wasAerialSlam ? 32 : 0, -incomingY);
       const touchHoriz = Math.hypot(actualVx, actualVz);
       const isHeroLanding = meteorImpact || wasAerialSlam || impactSpeed > cfg.hardLandingSpeed;
       const isMediumLanding =
@@ -1138,8 +1136,9 @@ export class IronManPlayer {
       if (isHeroLanding) {
         const intensity = meteorImpact ? 1.8 : Math.min(1.8, (impactSpeed - cfg.hardLandingSpeed) / 20 + 0.78);
         this.superheroCrouch = 0.95;
+        heroContact = true;
         this.landingSquatVel = Math.max(this.landingSquatVel, 5.2);
-        this.triggerCameraShake(cfg.hardLandingShake * intensity, this.prevVel);
+        this.triggerCameraShake(cfg.hardLandingShake * intensity, new THREE.Vector3(actualVx, incomingY, actualVz));
         this.vfx.spawnHeroLanding(this.currPhysicsPos, this.vfxProfile?.blastColor || this.armor.colors.glow, intensity);
         this.physics?.applyRadialImpulse(this.currPhysicsPos, 18, 65 * intensity);
         this.sound.playExplosion(meteorImpact || wasAerialSlam);
@@ -1184,6 +1183,7 @@ export class IronManPlayer {
         this.vfx.spawnLandingDust(this.currPhysicsPos, 6, 0.42);
         for (const foot of [this.parts.legL, this.parts.legR]) {
           const at = foot.foot.getWorldPosition(new THREE.Vector3());
+          at.sub(this.position).add(this.currPhysicsPos);
           at.y = this.currPhysicsPos.y + 0.09;
           this.vfx.spawnRing?.(at, this.vfxProfile.ribbonColor, 0.58, 0.2, null, true);
           this.vfx.spawnSpark(at, this.vfxProfile.ribbonColor, 2);
@@ -1299,6 +1299,7 @@ export class IronManPlayer {
         lateralMove: moveX,
         landingSquat: this.landingSquat,
         superheroCrouch: this.superheroCrouch,
+        heroContact,
         stumbleTimer: this.stumbleTimer,
         hitLocalX: this.hitImpulseLocal.x,
         hitLocalZ: this.hitImpulseLocal.z,

@@ -287,6 +287,9 @@ test('gravity trap anchors to roofs, draws a stunned drone and a kiosk into orbi
     const physics = {surfaceBelow: () => 4};
     vfx.spawnSingularity(center, new THREE.Vector3(0, -1, 0));
     const s = vfx.singularities[0];
+    vfx.update(0.75, physics, combat.enemies, combat, false);
+    assert.equal(s.life, 0);
+    assert.equal(prop.intact, true);
     const tick = () => vfx.update(1/hz, physics, combat.enemies, combat);
     for (let i = 0; i < hz; i++) tick();
     assert.ok(Math.abs(s.groundVortex.position.y + s.root.position.y - 4.12) < 0.001);
@@ -322,4 +325,92 @@ test('a distant facade breaks on the beam path and restores without a new wall c
   assert.equal(mgr.rebuildAll(), 0);
   mgr.update(1);
   assert.ok(facade.mesh.visible && facade.mesh.scale.y === 1);
+});
+
+test('suit rig closes the visor, spreads both arms, blooms wings and holds a tapped micro-jet', () => {
+  const scene = new THREE.Scene();
+  const vfx = new VFXManager(scene);
+  const player = new IronManPlayer(scene, vfx, mockSound());
+  player.applyArmor(ARMOR_PRESETS.find(a => a.id === 'mk9-starburst'), false, true);
+  player.reset(new THREE.Vector3(0, 80, 0));
+  player.respawnAnimTimer = 0;
+  player.grounded = player.wasGrounded = false;
+  player.jetFlight = true;
+  player.velocity.set(0, 0, -52);
+  const camera = new THREE.PerspectiveCamera();
+  const step = (input = {}) => player.fixedStep(1 / 60, input, camera, []);
+  const parts = player.parts;
+  player.triggerMultiversePose();
+  step({right: true});
+  assert.ok(parts.faceplatePivot.rotation.x < -0.8);
+  assert.equal(parts.eyeL.parent, parts.faceplatePivot);
+  assert.ok(parts.nanoWings.visible && parts.orbitalRingGroup.visible);
+  step();
+  assert.ok(parts.microJets.shoulderL.grp.visible && !parts.microJets.shoulderR.grp.visible);
+  for (let i = 0; i < 17; i++) step();
+  assert.ok(parts.armL.shoulder.rotation.z < -0.9 && parts.armR.shoulder.rotation.z > 0.9);
+  assert.ok(!parts.microJets.calfL.grp.visible);
+  for (let i = 0; i < 25; i++) step({right: true, boost: true});
+  assert.ok(Math.abs(parts.faceplatePivot.rotation.x) < 0.001 && player.visorLockedEmitted);
+  assert.ok(!parts.orbitalRingGroup.visible);
+  assert.ok(player.cameraBankRoll > 0.01 && player.cameraBankRoll <= THREE.MathUtils.degToRad(8));
+  step({backward: true});
+  assert.ok(parts.microJets.calfL.grp.visible && parts.microJets.calfR.grp.visible);
+  player.rig.updateMatrixWorld(true);
+  player.rig.traverse(node => assert.ok(node.matrixWorld.elements.every(Number.isFinite)));
+});
+
+test('holding forward and boost cannot undo a dive and hitstop starts on the contact pose', () => {
+  const scene = new THREE.Scene();
+  const player = new IronManPlayer(scene, new VFXManager(scene), mockSound());
+  player.applyArmor(ARMOR_PRESETS[0]);
+  player.reset(new THREE.Vector3(0, 8, 0));
+  player.respawnAnimTimer = 0;
+  player.grounded = player.wasGrounded = false;
+  player.jetFlight = true;
+  player.velocity.z = -35;
+  assert.ok(player.triggerMelee({down:true}));
+  const camera = new THREE.PerspectiveCamera();
+  for (let i = 0; i < 30 && !player.grounded; i++) {
+    player.fixedStep(1/60, {forward: true, boost: true}, camera, []);
+    assert.equal(player.jetFlight, false);
+  }
+  const slam = player.consumeCombatEvents().find(e => e.type === 'melee_slam');
+  assert.equal(slam?.hitstop, LANDING_TIERS.heroHitstop);
+  assert.ok(player.parts.pelvisPivot.position.y < 0.7);
+  assert.ok(player.parts.legL.knee.rotation.x > 1);
+});
+
+test('gentle touchdown puffs at both boots and a medium roll turns around the hips', () => {
+  for (const impact of [4, 12]) {
+    const fx = mockVfx();
+    const rings = [];
+    fx.spawnRing = (pos) => rings.push(pos);
+    const player = new IronManPlayer(new THREE.Scene(), fx, mockSound());
+    player.applyArmor(ARMOR_PRESETS[0]);
+    player.grounded = player.wasGrounded = false;
+    player.respawnAnimTimer = 0;
+    player.airTime = 0.8;
+    player.velocity.set(0, -impact, -8);
+    player.physics = {
+      moveCharacter: d => ({...d, nextFeetX: 0, nextFeetY: 0, nextFeetZ: player.currPhysicsPos.z + d.z, grounded: true}),
+      setPlayerFeetPosition() {},
+    };
+    const cam = new THREE.PerspectiveCamera();
+    const step = () => player.fixedStep(1/60, {}, cam, []);
+    step();
+    if (impact < LANDING_TIERS.mediumSpeed) {
+      assert.equal(rings.length, 2);
+      assert.ok(rings[0].distanceTo(rings[1]) > 0.1);
+      assert.equal(player.mediumLandingMode, 'none');
+    } else {
+      assert.equal(player.mediumLandingMode, 'roll');
+      for (let n = 0; n < 13; n++) step();
+      assert.ok(player.parts.pelvisPivot.rotation.x > Math.PI * 0.8);
+      assert.ok(Math.abs(player.rig.rotation.x) < Math.PI / 2);
+      assert.ok(player.velocity.z < -5);
+      for (let n = 0; n < 18; n++) step();
+      assert.equal(player.parts.pelvisPivot.rotation.x, 0);
+    }
+  }
 });

@@ -453,7 +453,8 @@ function setStatePlaying(startFresh = false) {
   if (startFresh || !hasActiveRun) {
     hitStopTimer = landingFreeze = 0;
     swingChainCount = 0;
-    swingChainTimer = 0;
+    swingChainTimer = chargeFlashTimer = 0;
+    supersonicAnnounced = false;
     app.classList.remove('in-scene');
     combat.clear();
     vfx.clear();
@@ -541,7 +542,7 @@ function triggerMultiverseShiftManual() {
 }
 
 function cycleSuitLive() {
-  if (!player || gameState !== 'playing') return;
+  if (!player || player.isDying || gameState !== 'playing') return;
   const all = getAllArmors();
   if (all.length === 0) return;
   const idx = Math.max(0, all.findIndex((a) => a.id === selectedId));
@@ -1292,7 +1293,7 @@ function animate() {
   if (tabHeld && !weaponWheelOpen && gameState === 'playing' && performance.now() - tabDownAt >= 145) {
     openWeaponWheel();
   }
-  if (swingChainTimer > 0 && !weaponWheelOpen && gameState === "playing") {
+  if (swingChainTimer > 0 && !weaponWheelOpen && gameState === 'playing') {
     swingChainTimer = Math.max(0, swingChainTimer - dt);
     if (swingChainTimer <= 0) swingChainCount = 0;
   }
@@ -1327,13 +1328,14 @@ function animate() {
 
   city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
   hallOfArmor.update(simDt, elapsed, selectedId);
-  multiverse?.update(simDt, elapsed, gameState === "playing" ? player.position : null, camera, (theme) => {
+  multiverse?.update(simDt, elapsed, gameState === 'playing' ? player.position : null, camera, (theme) => {
     player.triggerMultiversePose();
     pushStylePopup(`PORTAL SHIFT: ${theme.label}`, theme.curtainColor);
     sound.playEquip();
   });
   destructibles?.update(simDt);
-  vfx.update(simDt, physics, combat.enemies, combat);
+  // Menu particles can fade while a live gravity trap stays suspended.
+  vfx.update(simDt, physics, combat.enemies, combat, gameState === 'playing');
 
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;
 

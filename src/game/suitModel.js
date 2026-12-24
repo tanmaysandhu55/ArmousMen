@@ -624,7 +624,6 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
   const eyeR = new THREE.Mesh(eyeGeo, glow);
   eyeR.position.set(0.056, 0.022, 0.176);
   eyeR.rotation.z = 0.14;
-  head.add(eyeL, eyeR);
 
   const crest = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.1, 0.24), secondary);
   crest.position.set(0, 0.22, -0.02);
@@ -636,7 +635,9 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
   faceplatePivot.position.set(0, 0.08, 0.145);
   faceplate.position.set(0, -0.1, 0);
   head.remove(faceplate);
-  faceplatePivot.add(faceplate);
+  eyeL.position.sub(faceplatePivot.position);
+  eyeR.position.sub(faceplatePivot.position);
+  faceplatePivot.add(faceplate, eyeL, eyeR);
   head.add(faceplatePivot);
   parts.faceplatePivot = faceplatePivot;
   parts.faceplate = faceplate;
@@ -1181,7 +1182,6 @@ export function updateArmorAssembly(parts, materials, progress) {
 export function getSuitVfxProfile(armor) {
   const id = armor?.id || '';
   const sil = armor?.frame?.silhouette || 'vanguard';
-  const glow = armor?.colors?.glow || '#5ce1ff';
   const secondary = armor?.colors?.secondary || '#ffd166';
 
   if (id === 'mk5-nighthawk' || (sil === 'stealth' || sil === 'nighthawk')) {
@@ -1217,7 +1217,7 @@ export function getSuitVfxProfile(armor) {
     blastColor: '#fbbf24',
     secondaryColor: '#5ce1ff',
     ribbonColor: '#5ce1ff',
-    bladeColor: secondary || '#ffd166',
+    bladeColor: secondary,
     smokeTint: '#28202c',
     morphWings: false,
   };

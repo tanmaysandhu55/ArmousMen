@@ -859,7 +859,7 @@ export class VFXManager {
     this.spawnAnamorphicFlare(originPos, accentColor, 8.0, 0.22);
   }
 
-  update(dt, physics = null, enemies = null, combat = null) {
+  update(dt, physics = null, enemies = null, combat = null, simulateTraps = true) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life += dt;
@@ -976,6 +976,7 @@ export class VFXManager {
       d.slot.mat.opacity = d.baseOpacity * (1 - t);
     }
 
+    if (!simulateTraps) return;
     for (let i = this.singularities.length - 1; i >= 0; i--) {
       const s = this.singularities[i];
       const flightStep = Math.min(dt, s.flightTime - s.life);

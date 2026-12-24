@@ -198,6 +198,7 @@ export class ProceduralAnimator {
       lateralMove = 0,
       landingSquat = 0,
       superheroCrouch = 0,
+      heroContact = false,
       stumbleTimer = 0,
       hitLocalX = 0,
       hitLocalZ = 0,
@@ -265,6 +266,10 @@ export class ProceduralAnimator {
       isHeroLanding ? smoothstep(0.0, 0.42, superheroCrouch) : 0,
       fastBlend
     );
+    if (heroContact) {
+      this.landHeroWeight = 1;
+      this.flightWeight = this.airWeight = this.takeoffWeight = 0;
+    }
     this.landSoftWeight = THREE.MathUtils.lerp(
       this.landSoftWeight,
       isSoftLanding ? clamp01(landingSquat * 2.2) : 0,
@@ -1052,6 +1057,20 @@ export class ProceduralAnimator {
     // 9. UNIFIED SPRING-DAMPED SOLVER (smooth zero-snap integration)
     // -------------------------------------------------------------------------
     const s = this.springs;
+    // Hold the contact pose during hitstop, then let the springs carry the recovery.
+    if (heroContact) {
+      const contact = {
+        rigPitch: tRigPitch, rigRoll: tRigRoll, pelvisY: tPelvisY, pelvisYaw: tPelvisYaw,
+        spinePitch: tSpinePitch, spineYaw: tSpineYaw, chestPitch: tChestPitch, headX: tHeadX,
+        hipL: tHipL, hipR: tHipR, kneeL: tKneeL, kneeR: tKneeR,
+        armLX: tArmLX, armLZ: tArmLZ, armRX: tArmRX, armRZ: tArmRZ,
+        elbowL: tElbowL, elbowR: tElbowR,
+      };
+      for (const [key, value] of Object.entries(contact)) {
+        s[key].val = value;
+        s[key].vel = 0;
+      }
+    }
     const isGroundCrisp = this.flightWeight < 0.25 && this.deadWeight < 0.2;
     const bodyOmega = isGroundCrisp ? 19.0 : 12.0;
     const limbOmega = isGroundCrisp ? 22.0 : 13.5;
