@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RIVAL } from './combatConfig.js';
+import { RIVAL, SCENES } from './combatConfig.js';
 import { buildObsidian, poseObsidian } from './obsidianModel.js';
 
 // A single rival owns its rig and scratch vectors for the entire encounter.
@@ -50,6 +50,15 @@ export function stunObsidian(e) {
   poseObsidian(e);
 }
 
+export function repelObsidian(e, away, physics) {
+  const b = e.brain;
+  b.origin.copy(e.mesh.position);
+  b.end.copy(b.origin).addScaledVector(away, SCENES.rivalPush);
+  b.end.y += 2.5;
+  if (physics) b.end.copy(physics.castCameraSphere(b.origin, b.end));
+  enter(e, 'repelled', SCENES.rivalPushTime);
+}
+
 export function rivalStatus(e) {
   const b = e.brain;
   return statusLabels[b.state === 'charge' ? b.attack : b.state];
@@ -61,6 +70,7 @@ const statusLabels = {
   orbit: 'TRACKING',
   stunned: 'STUNNED',
   recover: 'RECOVERING',
+  repelled: 'KNOCKBACK',
   block: 'BLOCKING',
   dash: 'DASH STRIKE',
   dodge: 'EVADING',
@@ -73,7 +83,7 @@ function recover(e) {
 // Keep melee and beam in the same contact-time queue as incoming projectiles.
 function strike(combat, e, damage, contactTime) {
   const b = e.brain;
-  combat.pendingHits.push({ source: e, damage, point: b.target, vel: b.direction, contactTime });
+  combat.pendingHits.push({ attack: b.attack, source: e, damage, point: b.target, vel: b.direction, contactTime });
 }
 
 function fire(combat, e, contactTime) {
@@ -135,6 +145,10 @@ export function updateObsidian(combat, e, player, dt) {
   if (b.state === 'stunned') {
     e.stunTimer = b.time;
     if (!b.time) enter(e, 'orbit', e.cfg.fireInterval / speed);
+  } else if (b.state === 'repelled') {
+    pos.lerpVectors(b.origin, b.end, 1 - (b.time / b.duration) ** 3);
+    e.mesh.lookAt(b.target);
+    if (!b.time) recover(e);
   } else if (b.state === 'orbit') {
     // Circle the player's current altitude and close the gap before winding up.
     b.direction.subVectors(pos, b.target);
@@ -170,7 +184,6 @@ export function updateObsidian(combat, e, player, dt) {
   } else if (b.state === 'dash') {
     pos.lerpVectors(b.origin, b.end, 1 - b.time / b.duration);
     if (!b.time) {
-      combat.sound.playMelee(true);
       if (
         pos.distanceTo(b.target) <= RIVAL.dash.reach &&
         (!combat.physics ||
@@ -178,6 +191,8 @@ export function updateObsidian(combat, e, player, dt) {
         b.goal.subVectors(b.target, pos).dot(b.direction) > 0
       ) {
         strike(combat, e, RIVAL.dash.damage, contactTime);
+      } else {
+        combat.sound.playMelee(true);
       }
       recover(e);
     }

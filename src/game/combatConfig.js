@@ -132,6 +132,18 @@ export const SUIT_STATS = {
   },
 };
 
+export const SCENES = {
+  entrance: 3.6,
+  clash: 4.6,
+  finisher: 4.2,
+  tapStart: 0.62,
+  tapEnd: 3.55,
+  tapsToWin: 8,
+  rivalPush: 11,
+  rivalPushTime: 0.46,
+  playerPushSpeed: 27,
+};
+
 // Obsidian's windups stay readable even at the faster second-phase cadence.
 export const RIVAL = {
   waveInterval: 5,

@@ -22,6 +22,7 @@ export class CombatManager {
 
     this.enemies = [];
     this.rival = null;
+    this.cinematics = null;
     this.playerProjectiles = [];
     this.enemyProjectiles = [];
     this.pendingHits = [];
@@ -393,7 +394,7 @@ export class CombatManager {
   }
 
   damageEnemy(enemy, amount, hitPoint, colorHex, knockVel = null, earnsCharge = true) {
-    if (enemy.hp <= 0 || amount <= 0) return;
+    if (this.cinematics?.active || enemy.hp <= 0 || amount <= 0) return;
     if (earnsCharge) this.meteor?.gain(METEOR.perHit);
     if (enemy.brain?.state === 'block') {
       amount *= 1 - RIVAL.blockedFraction;
@@ -410,6 +411,7 @@ export class CombatManager {
   }
 
   update(dt, player, spireCenter, camera, callbacks) {
+    if (this.cinematics?.active) return;
     if (this.shockwave) this._advanceShockwave(dt);
     // Update player projectiles
     for (let i = this.playerProjectiles.length - 1; i >= 0; i--) {
@@ -483,6 +485,9 @@ export class CombatManager {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.hp <= 0) {
+        // Hold the original rig until the last shot ends. The normal death path
+        // owns score, loot and disposal, including after an Enter skip.
+        if (this.cinematics && e === this.rival && !e.finished && player.hp > 0 && !player.isDying) continue;
         const isBig = e === this.rival || e.type === 'gunship' || e.type === 'dreadnought';
         this.vfx.spawnExplosion(e.mesh.position, e.cfg.color, isBig ? 1.9 : 1.05, isBig ? 28 : 16);
         this.vfx.spawnDebrisBreakup(
@@ -617,7 +622,10 @@ export class CombatManager {
     if (this.pendingHits.length > 1) this.pendingHits.sort((a, b) => a.contactTime - b.contactTime);
     for (const shot of this.pendingHits) {
       if (shot.point && shot.source.stunTimer > 0) continue;
-      this.resolveEnemyHit(player, shot.source, shot.damage, shot.point ?? shot.mesh.position, shot.vel, shot.contactTime);
+      const outcome = this.resolveEnemyHit(
+        player, shot.source, shot.damage, shot.point ?? shot.mesh.position, shot.vel, shot.contactTime, shot.attack
+      );
+      if (shot.attack === 'dash' && outcome !== 'clash') this.sound.playMelee(true);
     }
     this.pendingHits.length = 0;
     player.guard?.advance(dt);
@@ -648,7 +656,8 @@ export class CombatManager {
     }
   }
 
-  resolveEnemyHit(player, source, damage, point, direction, contactTime = 0) {
+  resolveEnemyHit(player, source, damage, point, direction, contactTime = 0, attack = null) {
+    if (this.cinematics?.active) return 'paused';
     const glow = player.armor?.colors?.glow || '#5ce1ff';
     if (player.dodgeInvulnTimer > 0) {
       this.vfx.spawnSpark(point, glow, 5);
@@ -672,6 +681,11 @@ export class CombatManager {
       this.vfx.spawnRing(point, glow, 3.4, 0.21, player.position);
     } else if (outcome === 'block') {
       this.vfx.spawnSpark(point, glow, 7);
+    } else if (this.cinematics && attack === 'dash' && source === this.rival &&
+               !source.clashed && !player.meteor?.phase && !player.aerialSlamActive &&
+               player.hp > 0 && !player.isDying) {
+      source.clashPending = true;
+      return 'clash';
     } else {
       player.takeDamage(damage, direction.clone().normalize());
       this.vfx.spawnSpark(point, '#ff5252', 8);
@@ -752,6 +766,7 @@ export class CombatManager {
   }
 
   clear() {
+    this.cinematics?.cancel();
     this.shockwave = null;
     for (const enemy of this.enemies) this._disposeEnemy(enemy);
     for (const p of this.playerProjectiles) {
