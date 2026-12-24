@@ -15,6 +15,19 @@
     <div id="app">
       <canvas id="game-canvas"></canvas>
 
+      <section id="rival-scene" aria-label="Obsidian encounter">
+        <div class="scene-title">
+          <span>RIVAL DETECTED</span>
+          <strong>OBSIDIAN</strong>
+        </div>
+        <div class="scene-clash">
+          <div class="clash-label"><strong id="clash-text">FIST CLASH</strong><span id="clash-count"></span></div>
+          <div class="clash-track"><div id="clash-fill"></div></div>
+          <div id="clash-clock"></div>
+        </div>
+        <div class="scene-skip"><kbd>ENTER</kbd> SKIP</div>
+      </section>
+
       <!-- Aim Crosshair & Lock-on Reticle -->
       <div id="hud-reticle" class="hidden">
         <div class="reticle-charge-arc" id="reticle-charge-arc"></div>

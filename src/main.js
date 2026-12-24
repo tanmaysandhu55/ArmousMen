@@ -1,5 +1,6 @@
 import { rivalStatus } from './game/obsidian.js';
-import { COMBAT, METEOR, WEAPON_MODES } from './game/combatConfig.js';
+import { RivalScenes } from './game/rivalScenes.js';
+import { COMBAT, METEOR, WEAPON_MODES, SCENES } from './game/combatConfig.js';
 import {createTransit} from './arcCity/transit.js';
 import { createControls } from './game/controls.js';
 import { MultiverseController } from './game/multiverse.js';
@@ -109,6 +110,14 @@ let hallOfArmor = null;
 let vfx = null;
 let player = null;
 let combat = null;
+let scenes = null;
+let savedCurtain = false;
+const app = document.getElementById('app');
+const sceneOverlay = document.getElementById('rival-scene');
+const clashText = document.getElementById('clash-text');
+const clashCount = document.getElementById('clash-count');
+const clashClock = document.getElementById('clash-clock');
+const clashFill = document.getElementById('clash-fill');
 let physics = null;
 let multiverse = null;
 let destructibles = null;
@@ -436,6 +445,7 @@ function setStatePlaying(startFresh = false) {
     hitStopTimer = 0;
     swingChainCount = 0;
     swingChainTimer = 0;
+    app.classList.remove('in-scene');
     combat.clear();
     vfx.clear();
     multiverse?.reset();
@@ -662,6 +672,11 @@ function fireActiveWeaponMode() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (scenes?.active) {
+    if (['Enter', 'NumpadEnter', 'Tab', 'Space', 'KeyV'].includes(e.code)) e.preventDefault();
+    scenes.key(e.code, e.repeat);
+    return;
+  }
   if (e.code === 'Tab') {
     e.preventDefault();
     if (e.repeat) return;
@@ -750,6 +765,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if (scenes?.active) return;
   if (e.code === 'Tab') {
     e.preventDefault();
     if (tabHeld) {
@@ -763,6 +779,7 @@ window.addEventListener('keyup', (e) => {
     return;
   }
   if (e.code === 'KeyE') {
+    if (!eHeld) return;
     const heldMs = performance.now() - eDownAt;
     eHeld = false;
     if (skyDomeHolding) {
@@ -776,6 +793,7 @@ window.addEventListener('keyup', (e) => {
 });
 
 canvas.addEventListener('mousedown', (e) => {
+  if (scenes?.active) return;
   if (gameState !== 'playing') return;
   sound.ensureContext();
   if (weaponWheelOpen) {
@@ -796,6 +814,7 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
+  if (scenes?.active) return;
   if (e.button === 0) {
     input.firing = false;
     if (skyDomeHolding && !eHeld) {
@@ -807,6 +826,7 @@ window.addEventListener('mouseup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('mousemove', (e) => {
+  if (scenes?.active) return;
   if (gameState !== 'playing') return;
   const locked = document.pointerLockElement === canvas;
   const dragging = (e.buttons & 1) !== 0 || (e.buttons & 2) !== 0;
@@ -1125,7 +1145,7 @@ function updateRivalHud(rival) {
 }
 
 function updateHUD() {
-  updateRivalHud(combat.rival);
+  updateRivalHud(combat.rival?.hp > 0 ? combat.rival : null);
   hudHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
   hudHpBar.style.width = `${(player.hp / player.maxHp) * 100}%`;
 
@@ -1212,11 +1232,58 @@ let boostDashWeight = 0;
 let ultCamWeight = 0;
 const camLagVec = new THREE.Vector3();
 
+function renderRivalScene(dt) {
+  if (scenes.beginIfNeeded()) {
+    pendingLmbBuffer = false;
+    const restoreLock = weaponWheelOpen;
+    resetInput();
+    if (restoreLock) tryRequestPointerLock();
+    app.classList.add('in-scene');
+    city.stage.cut?.();
+    sceneOverlay.dataset.kind = scenes.kind;
+    // These screen-space passes are driven again on the first gameplay frame.
+    if (city.stage.u.extra) city.stage.u.extra.value.x = 0;
+    city.stage.u.curtainFx?.value.set(0.5, 0.5, 0, 0);
+    savedCurtain = multiverse.curtainShell.visible;
+    multiverse.curtainShell.visible = false;
+    sound.setThrusterLevel(0, false);
+  }
+  if (!scenes.active) return false;
+  scenes.step(dt);
+  if (!scenes.active) {
+    app.classList.remove('in-scene');
+    multiverse.curtainShell.visible = savedCurtain;
+    city.stage.cut?.();
+    return false;
+  }
+  const { kind, time, taps, result } = scenes;
+  const fade = Math.min(1, time / 0.18, (SCENES[kind] - time) / 0.22);
+  sceneOverlay.style.setProperty('--caption', String(fade));
+  if (kind === 'clash') {
+    const text = result ? (result === 'player' ? 'BREAKTHROUGH' : 'OVERPOWERED') :
+      scenes.acceptingTaps ? (taps === SCENES.tapsToWin ? 'LOCK BROKEN' : 'TAP V RAPIDLY') : 'FIST CLASH';
+    if (clashText.textContent !== text) clashText.textContent = text;
+    const count = taps + ' / ' + SCENES.tapsToWin;
+    if (clashCount.textContent !== count) clashCount.textContent = count;
+    clashFill.style.transform = `scaleX(${taps / SCENES.tapsToWin})`;
+    const left = THREE.MathUtils.clamp((SCENES.tapEnd-time)/(SCENES.tapEnd-SCENES.tapStart), 0, 1);
+    clashClock.style.transform = `scaleX(${left})`;
+  }
+  swingActor.root = player.rig;
+  swingActorAction.mode = 'air';
+  city.render(elapsed, 0, scenes.shot.focus, swingActor);
+  return true;
+}
+
 function animate() {
   requestAnimationFrame(animate);
   if (!city || !player) return;
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
+
+  // Do not advance even passive damage sources (singularities, shockwaves)
+  // or the fixed physics accumulator while the shot owns the camera.
+  if (gameState === 'playing' && renderRivalScene(dt)) return;
 
   if (tabHeld && !weaponWheelOpen && gameState === 'playing' && performance.now() - tabDownAt >= 145) {
     openWeaponWheel();
@@ -1481,6 +1548,7 @@ async function boot() {
   player = new IronManPlayer(scene, vfx, sound);
   combat = new CombatManager(scene, vfx, sound, null, player.meteor);
   waves.combat = combat;
+  scenes = new RivalScenes(combat, player, camera);
 
   try {
     physics = await PhysicsWorld.create(city, hallOfArmor, scene, vfx, sound);

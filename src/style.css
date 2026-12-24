@@ -38,6 +38,59 @@ body,
   display: none !important;
 }
 
+/* Cinematic overlays share the live WebGL canvas. */
+#rival-scene, .in-scene > :not(#rival-scene, #game-canvas) { display: none !important; }
+.in-scene #rival-scene {
+  display: block !important;
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  border-block: 7vh solid #080810;
+  background: linear-gradient(0deg, #09081399, transparent 34%);
+  font-family: 'Barlow Condensed', sans-serif;
+}
+.scene-skip {
+  position: absolute;
+  right: 3vw;
+  bottom: -5vh;
+  font-size: clamp(10px, 1.7vh, 16px);
+  letter-spacing: .14em;
+}
+.scene-skip kbd {
+  font: inherit;
+  border: 1px solid #ffffff77;
+  padding: 1px 6px;
+  border-radius: 3px;
+  margin-right: .35em;
+}
+.scene-title, .scene-clash { display: none; position: absolute; opacity: var(--caption); }
+[data-kind="entrance"] .scene-title {
+  display: grid;
+  bottom: 9%;
+  left: 7%;
+  padding-left: 1.5vw;
+  border-left: 4px solid #fa204c;
+  text-shadow: 0 3px 16px #18051b;
+}
+.scene-title span { color: #ffa0a9; letter-spacing: .32em; font-weight: 700; }
+.scene-title strong { font-size: clamp(44px, 8vw, 118px); letter-spacing: .045em; line-height: 1; }
+[data-kind="clash"] .scene-clash {
+  display: block;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, 85vw);
+  padding: 12px 22px;
+  background: #090a17da;
+  border-inline: 2px solid #88ecff;
+}
+.clash-label { display: flex; justify-content: space-between; font-size: 24px; letter-spacing: .07em; }
+#clash-count { font-variant-numeric: tabular-nums; color: #96eeff; }
+.clash-track { margin: 8px 0 5px; height: 9px; background: #912039; }
+#clash-fill { height: 100%; background: #69e1ff; transform-origin: left; }
+#clash-clock { height: 2px; background: #ffca7d; transform-origin: left; }
+
 /* HUD Reticle */
 #hud-reticle {
   position: fixed;
