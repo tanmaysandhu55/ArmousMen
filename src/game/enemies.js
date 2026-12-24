@@ -68,10 +68,16 @@ export class CombatManager {
     this.enemyProjectiles = [];
     this.pickups = [];
 
+    // Pooled projectile slots keep per-shot allocations & WebGL draw churn at zero
+    this._boltPool = [];
+    this._missilePool = [];
+    this._enemyBoltPool = [];
+
     this.boltGeo = new THREE.SphereGeometry(0.32, 8, 8);
     this.missileGeo = new THREE.ConeGeometry(0.24, 1.1, 6);
     this.missileGeo.rotateX(Math.PI / 2);
     this.pickupGeo = new THREE.OctahedronGeometry(0.95, 0);
+    this.warnGeo = new THREE.RingGeometry(0.45, 0.72, 16);
 
     // Shared materials prevent per-shot material allocation & WebGL program churn
     this.sharedTrimMat = new THREE.MeshStandardMaterial({
@@ -83,9 +89,27 @@ export class CombatManager {
     this.sharedBarBgMat = new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide });
     this.sharedMissileMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
     this.sharedPickupMat = new THREE.MeshBasicMaterial({ color: '#34d399' });
+    this.sharedWarnMat = new THREE.MeshBasicMaterial({
+      color: '#ffedd5',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+    });
     this._boltMats = new Map();
     this._barFillMats = new Map();
     this._eyeMats = new Map();
+  }
+
+  _acquireProjMesh(pool, geo, mat) {
+    if (pool.length > 0) {
+      const mesh = pool.pop();
+      mesh.material = mat;
+      mesh.visible = true;
+      return mesh;
+    }
+    const mesh = new THREE.Mesh(geo, mat);
+    this.group.add(mesh);
+    return mesh;
   }
 
   _getSharedMat(map, key, factory) {
@@ -195,12 +219,18 @@ export class CombatManager {
     barBg.add(barFill);
     group.add(barBg);
 
-    return { group, barBg, barFill, hullMat };
+    // Attack warning telegraph reticle mounted forward of enemy nose/visor
+    const warnMesh = new THREE.Mesh(this.warnGeo, this.sharedWarnMat);
+    warnMesh.position.set(0, 0.2, cfg.radius + 0.9);
+    warnMesh.visible = false;
+    group.add(warnMesh);
+
+    return { group, barBg, barFill, hullMat, warnMesh };
   }
 
   spawnEnemy(typeKey, pos, hpMult = 1) {
     const cfg = ENEMY_TYPES[typeKey];
-    const { group, barBg, barFill, hullMat } = this._buildEnemyMesh(typeKey);
+    const { group, barBg, barFill, hullMat, warnMesh } = this._buildEnemyMesh(typeKey);
     group.position.copy(pos);
     this.group.add(group);
 
@@ -212,26 +242,30 @@ export class CombatManager {
       barBg,
       barFill,
       hullMat,
+      warnMesh,
       hp: maxHp,
       maxHp,
       vel: new THREE.Vector3(),
       fireTimer: 0.8 + Math.random() * cfg.fireInterval,
+      warningActive: false,
+      warningTimer: 0,
       orbitAngle: Math.random() * Math.PI * 2,
       targetMode: Math.random() > 0.42 ? 'spire' : 'player',
       hitFlash: 0,
+      hitRecoil: 0,
     });
   }
 
   fireRepulsor(origin, dir, colorHex, damage) {
     const mat = this._getSharedMat(this._boltMats, colorHex, () => new THREE.MeshBasicMaterial({ color: colorHex }));
-    const mesh = new THREE.Mesh(this.boltGeo, mat);
+    const mesh = this._acquireProjMesh(this._boltPool, this.boltGeo, mat);
     mesh.position.copy(origin);
     mesh.scale.set(0.85, 0.85, 2.8);
     mesh.lookAt(origin.clone().add(dir));
-    this.group.add(mesh);
 
     this.playerProjectiles.push({
       kind: 'repulsor',
+      pool: this._boltPool,
       mesh,
       vel: dir.clone().multiplyScalar(215),
       damage,
@@ -240,14 +274,16 @@ export class CombatManager {
       maxLife: 1.45,
       target: null,
     });
+    this.vfx.spawnMuzzleFlash(origin, colorHex, 0.9);
     this.sound.playRepulsor();
   }
 
   fireUnibeam(origin, dir, colorHex, damage) {
     const range = 260;
     const end = origin.clone().addScaledVector(dir, range);
-    this.vfx.spawnBeam(origin, end, colorHex, 0.85, 0.36);
-    this.vfx.spawnRing(origin.clone().addScaledVector(dir, 1.5), colorHex, 5.5, 0.3, end);
+    this.vfx.spawnBeam(origin, end, colorHex, 0.95, 0.36);
+    this.vfx.spawnMuzzleFlash(origin, colorHex, 1.5);
+    this.vfx.spawnRing(origin.clone().addScaledVector(dir, 1.5), colorHex, 6.2, 0.32, end);
     this.sound.playUnibeam();
 
     const hits = [];
@@ -263,34 +299,40 @@ export class CombatManager {
     }
 
     for (const h of hits) {
-      this.damageEnemy(h.enemy, damage, h.point, colorHex);
+      this.damageEnemy(h.enemy, damage, h.point, colorHex, dir.clone().multiplyScalar(26));
       this.physics?.applyRadialImpulse(h.point, 20, 70);
     }
+    return hits.length;
   }
 
-  fireMissileSalvo(origin, forwardDir, count, colorHex, damage) {
+  fireMissileSalvo(originOrList, forwardDir, count, colorHex, damage) {
     this.sound.playMissile();
+    const origins = Array.isArray(originOrList) ? originOrList : [originOrList];
+    const refOrigin = origins[0];
     const sorted = [...this.enemies].sort(
-      (a, b) => a.mesh.position.distanceToSquared(origin) - b.mesh.position.distanceToSquared(origin)
+      (a, b) => a.mesh.position.distanceToSquared(refOrigin) - b.mesh.position.distanceToSquared(refOrigin)
     );
 
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.missileGeo, this.sharedMissileMat);
+      const podOrigin = origins[i % origins.length];
+      const mesh = this._acquireProjMesh(this._missilePool, this.missileGeo, this.sharedMissileMat);
+      mesh.scale.setScalar(1);
       const spread = new THREE.Vector3(
-        (i - (count - 1) / 2) * 1.4,
-        0.8 + (i % 2) * 0.7,
+        ((i % 2 === 0 ? -1 : 1) * 0.28) + (Math.random() - 0.5) * 0.35,
+        0.22 + Math.floor(i / 2) * 0.25,
         0
       );
-      mesh.position.copy(origin).add(spread);
+      mesh.position.copy(podOrigin).add(spread);
+      this.vfx.spawnMissileSmoke(mesh.position, 0.52);
       const initDir = forwardDir
         .clone()
-        .add(new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.28, (Math.random() - 0.5) * 0.45))
+        .add(new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.34, (Math.random() - 0.5) * 0.45))
         .normalize();
       mesh.lookAt(mesh.position.clone().add(initDir));
-      this.group.add(mesh);
 
       this.playerProjectiles.push({
         kind: 'missile',
+        pool: this._missilePool,
         mesh,
         vel: initDir.multiplyScalar(92),
         damage,
@@ -302,10 +344,33 @@ export class CombatManager {
     }
   }
 
-  damageEnemy(enemy, amount, hitPoint, colorHex) {
+  performMeleeStrike(origin, forwardDir, range, radius, damage, knockbackImpulse, colorHex, camera = null) {
+    const center = origin.clone().addScaledVector(forwardDir, range * 0.55);
+    let hitCount = 0;
+    let killedCount = 0;
+    for (const e of this.enemies) {
+      const dist = e.mesh.position.distanceTo(center);
+      if (dist <= e.cfg.radius + radius) {
+        const hitPt = e.mesh.position.clone().lerp(center, 0.35);
+        const knockDir = e.mesh.position.clone().sub(origin).normalize();
+        const impulse = knockDir.multiplyScalar(knockbackImpulse).add(new THREE.Vector3(0, 6, 0));
+        this.damageEnemy(e, damage, hitPt, colorHex, impulse);
+        this.vfx.spawnHeavyImpact(hitPt, colorHex, 1.15, camera?.position || null);
+        hitCount += 1;
+        if (e.hp <= 0) killedCount += 1;
+      }
+    }
+    return { hitCount, killedCount };
+  }
+
+  damageEnemy(enemy, amount, hitPoint, colorHex, knockVel = null) {
     enemy.hp -= amount;
-    enemy.hitFlash = 0.14;
-    this.vfx.spawnSpark(hitPoint, colorHex, 6);
+    enemy.hitFlash = 0.16;
+    enemy.hitRecoil = 1.0;
+    if (knockVel) {
+      enemy.vel.addScaledVector(knockVel, enemy.type === 'dreadnought' ? 0.25 : 0.75);
+    }
+    this.vfx.spawnHeavyImpact(hitPoint, colorHex, 0.85);
     this.sound.playHit();
   }
 
@@ -329,8 +394,9 @@ export class CombatManager {
           p.vel.lerp(desired, 1 - Math.exp(-5.5 * dt));
         }
         p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
-        if (Math.random() < 0.65) {
-          this.vfx.spawnTrail(p.mesh.position, '#fbbf24', 0.24);
+        if (Math.random() < 0.75) {
+          this.vfx.spawnTrail(p.mesh.position, '#fbbf24', 0.24, p.vel);
+          if (Math.random() < 0.55) this.vfx.spawnMissileSmoke(p.mesh.position, 0.36);
         }
       }
 
@@ -341,9 +407,10 @@ export class CombatManager {
       for (const e of this.enemies) {
         const hitRadius = e.cfg.radius + (p.kind === 'missile' ? 1.8 : 1.15);
         if (p.mesh.position.distanceToSquared(e.mesh.position) <= hitRadius * hitRadius) {
-          this.damageEnemy(e, p.damage, p.mesh.position.clone(), p.colorHex);
+          const push = p.vel.clone().normalize().multiplyScalar(p.kind === 'missile' ? 18 : 7);
+          this.damageEnemy(e, p.damage, p.mesh.position.clone(), p.colorHex, push);
           if (p.kind === 'missile') {
-            this.vfx.spawnExplosion(p.mesh.position, '#fbbf24', 0.65, 10);
+            this.vfx.spawnExplosion(p.mesh.position, '#fbbf24', 0.72, 12);
             this.physics?.applyRadialImpulse(p.mesh.position, 16, 55);
           }
           hit = true;
@@ -361,9 +428,17 @@ export class CombatManager {
       if (e.hp <= 0) {
         const isBig = e.type === 'gunship' || e.type === 'dreadnought';
         this.vfx.spawnExplosion(e.mesh.position, e.cfg.color, isBig ? 1.9 : 1.05, isBig ? 28 : 16);
+        this.vfx.spawnDebrisBreakup(
+          e.mesh.position,
+          e.cfg.bodyColor,
+          '#9aaec7',
+          isBig ? 14 : 7,
+          e.vel
+        );
         this.sound.playExplosion(isBig);
         this.physics?.spawnCrashingWreckage(e.mesh.position, e.vel, e.cfg.radius, e.cfg.color);
         this.physics?.applyRadialImpulse(e.mesh.position, 22, isBig ? 110 : 65);
+        callbacks.onEnemyBroken?.(e, isBig);
 
         // Drop Energy / Armor repair orb
         if (Math.random() < (isBig ? 0.95 : 0.42)) {
@@ -374,7 +449,12 @@ export class CombatManager {
         this.group.remove(e.mesh);
         e.hullMat.dispose();
         e.mesh.traverse((child) => {
-          if (child.isMesh && child.geometry !== this.boltGeo && child.geometry !== this.missileGeo) {
+          if (
+            child.isMesh &&
+            child.geometry !== this.boltGeo &&
+            child.geometry !== this.missileGeo &&
+            child.geometry !== this.warnGeo
+          ) {
             child.geometry.dispose();
           }
         });
@@ -382,11 +462,15 @@ export class CombatManager {
         continue;
       }
 
-      // Flash feedback
+      // Flash & warning telegraph feedback
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
         e.hullMat.emissive.set('#ffffff');
-        e.hullMat.emissiveIntensity = 0.95;
+        e.hullMat.emissiveIntensity = 1.35;
+      } else if (e.warningActive) {
+        const pulse = 0.5 + 0.5 * Math.sin(e.warningTimer * 38);
+        e.hullMat.emissive.set('#ff5522');
+        e.hullMat.emissiveIntensity = 0.45 + pulse * 0.65;
       } else {
         e.hullMat.emissive.set('#2a1d3d');
         e.hullMat.emissiveIntensity = 0.38;
@@ -411,19 +495,38 @@ export class CombatManager {
       e.mesh.position.addScaledVector(e.vel, dt);
       e.mesh.lookAt(focusPos);
 
+      if (e.hitRecoil > 0) {
+        e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5);
+        e.mesh.rotateX(-e.hitRecoil * 0.32);
+      }
+
       // Update floating HP bar facing camera
       e.barBg.lookAt(camera.position);
       const hpRatio = Math.max(0.01, e.hp / e.maxHp);
       e.barFill.scale.x = hpRatio;
       e.barFill.position.x = -(1 - hpRatio) * (e.cfg.radius * 0.92);
 
-      // Enemy firing
-      e.fireTimer -= dt;
-      if (e.fireTimer <= 0) {
-        e.fireTimer = e.cfg.fireInterval * (0.85 + Math.random() * 0.3);
-        const targetPos =
-          e.mesh.position.distanceTo(player.position) < 95 ? player.position : spireCenter;
-        this._fireEnemyBolt(e, targetPos);
+      // Enemy attack warning telegraph -> fire
+      if (e.warningActive) {
+        e.warningTimer -= dt;
+        const warnScale = 0.8 + (1 - Math.max(0, e.warningTimer) / 0.5) * 1.4;
+        e.warnMesh.visible = true;
+        e.warnMesh.scale.setScalar(warnScale);
+        e.warnMesh.rotation.z += dt * 9;
+        if (e.warningTimer <= 0) {
+          e.warningActive = false;
+          e.warnMesh.visible = false;
+          e.fireTimer = e.cfg.fireInterval * (0.85 + Math.random() * 0.3);
+          const targetPos =
+            e.mesh.position.distanceTo(player.position) < 95 ? player.position : spireCenter;
+          this._fireEnemyBolt(e, targetPos);
+        }
+      } else {
+        e.fireTimer -= dt;
+        if (e.fireTimer <= 0) {
+          e.warningActive = true;
+          e.warningTimer = e.type === 'gunship' || e.type === 'dreadnought' ? 0.55 : 0.42;
+        }
       }
     }
 
@@ -437,11 +540,15 @@ export class CombatManager {
       }
       p.mesh.position.addScaledVector(p.vel, dt);
 
-      // Hit player?
+      // Hit player? (Dodging grants brief evasive grace window)
       const playerCenter = player.position.clone().add(new THREE.Vector3(0, 1.3, 0));
       if (p.mesh.position.distanceTo(playerCenter) < 2.2) {
-        player.takeDamage(p.damage, p.vel.clone().normalize());
-        this.vfx.spawnSpark(p.mesh.position, '#ff5252', 8);
+        if (player.dodgeInvulnTimer > 0) {
+          this.vfx.spawnSpark(p.mesh.position, player.armor?.colors?.glow || '#5ce1ff', 5);
+        } else {
+          player.takeDamage(p.damage, p.vel.clone().normalize());
+          this.vfx.spawnSpark(p.mesh.position, '#ff5252', 8);
+        }
         this._removeProj(this.enemyProjectiles, i);
         continue;
       }
@@ -491,13 +598,13 @@ export class CombatManager {
     const mat = this._getSharedMat(this._boltMats, enemy.cfg.color, () =>
       new THREE.MeshBasicMaterial({ color: enemy.cfg.color })
     );
-    const mesh = new THREE.Mesh(this.boltGeo, mat);
+    const mesh = this._acquireProjMesh(this._enemyBoltPool, this.boltGeo, mat);
     mesh.position.copy(enemy.mesh.position);
     mesh.scale.set(0.95, 0.95, 2.2);
     mesh.lookAt(mesh.position.clone().add(dir));
-    this.group.add(mesh);
 
     this.enemyProjectiles.push({
+      pool: this._enemyBoltPool,
       mesh,
       vel: dir.multiplyScalar(78),
       damage: enemy.cfg.damage,
@@ -515,7 +622,9 @@ export class CombatManager {
 
   _removeProj(list, index) {
     const item = list[index];
-    this.group.remove(item.mesh);
+    item.mesh.visible = false;
+    if (item.pool) item.pool.push(item.mesh);
+    else this.group.remove(item.mesh);
     list.splice(index, 1);
   }
 
@@ -524,8 +633,14 @@ export class CombatManager {
       this.group.remove(e.mesh);
       e.hullMat.dispose();
     }
-    for (const p of this.playerProjectiles) this.group.remove(p.mesh);
-    for (const p of this.enemyProjectiles) this.group.remove(p.mesh);
+    for (const p of this.playerProjectiles) {
+      p.mesh.visible = false;
+      if (p.pool) p.pool.push(p.mesh);
+    }
+    for (const p of this.enemyProjectiles) {
+      p.mesh.visible = false;
+      if (p.pool) p.pool.push(p.mesh);
+    }
     for (const pk of this.pickups) this.group.remove(pk.mesh);
     this.enemies.length = 0;
     this.playerProjectiles.length = 0;

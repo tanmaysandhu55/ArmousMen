@@ -209,6 +209,38 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.15);
   }
+
+  playMelee(heavy = false) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = heavy ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(heavy ? 185 : 320, now);
+    osc.frequency.exponentialRampToValueAtTime(heavy ? 48 : 90, now + (heavy ? 0.22 : 0.12));
+    gain.gain.setValueAtTime(heavy ? 0.34 : 0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.24 : 0.13));
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  playDodge() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  }
 }
 
 export const sound = new SoundEngine();

@@ -12,11 +12,14 @@ export class VFXManager {
     this.particles = [];
     this.beams = [];
     this.rings = [];
+    this.cracks = [];
 
     this._spherePool = [];
     this._trailPool = [];
     this._streakPool = [];
     this._ringPool = [];
+    this._crackPool = [];
+    this._debrisPool = [];
 
     this.sphereGeo = new THREE.SphereGeometry(1, 8, 8);
     this.ringGeo = new THREE.RingGeometry(0.75, 1.0, 28);
@@ -24,6 +27,55 @@ export class VFXManager {
     this.streakGeo.rotateX(Math.PI / 2);
     this.trailGeo = new THREE.CylinderGeometry(0.015, 0.095, 1, 6, 1, true);
     this.trailGeo.rotateX(Math.PI / 2);
+    this.debrisGeo = new THREE.BoxGeometry(0.62, 0.22, 0.88);
+    this.crackGeo = this._createGroundCrackGeo();
+  }
+
+  _createGroundCrackGeo() {
+    // Pooled multi-segment jagged crack fissure lines in the XZ plane for hero landings
+    const positions = [];
+    const pushSeg = (x0, z0, x1, z1, w0, w1) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz) || 1;
+      const px = -dz / len;
+      const pz = dx / len;
+      const aL = [x0 + px * w0, z0 + pz * w0];
+      const aR = [x0 - px * w0, z0 - pz * w0];
+      const bL = [x1 + px * w1, z1 + pz * w1];
+      const bR = [x1 - px * w1, z1 - pz * w1];
+      positions.push(aL[0], 0, aL[1], bL[0], 0, bL[1], bR[0], 0, bR[1]);
+      positions.push(aL[0], 0, aL[1], bR[0], 0, bR[1], aR[0], 0, aR[1]);
+    };
+
+    const rays = 10;
+    for (let i = 0; i < rays; i++) {
+      const a0 = (i / rays) * Math.PI * 2 + (i % 2 === 0 ? 0.12 : -0.14);
+      const len = 0.72 + ((i * 37) % 9) * 0.03;
+      const a1 = a0 + (i % 2 === 0 ? 0.18 : -0.16);
+      const a2 = a1 + (i % 3 === 0 ? -0.22 : 0.19);
+      const p1x = Math.cos(a1) * (len * 0.36);
+      const p1z = Math.sin(a1) * (len * 0.36);
+      const p2x = Math.cos(a2) * (len * 0.7);
+      const p2z = Math.sin(a2) * (len * 0.7);
+      const p3x = Math.cos(a0 + (i % 2 === 0 ? -0.08 : 0.08)) * len;
+      const p3z = Math.sin(a0 + (i % 2 === 0 ? -0.08 : 0.08)) * len;
+
+      pushSeg(Math.cos(a0) * 0.08, Math.sin(a0) * 0.08, p1x, p1z, 0.015, 0.012);
+      pushSeg(p1x, p1z, p2x, p2z, 0.012, 0.008);
+      pushSeg(p2x, p2z, p3x, p3z, 0.008, 0.002);
+
+      if (i % 2 === 0) {
+        const ba = a1 + (i % 4 === 0 ? 0.45 : -0.48);
+        const bx = p1x + Math.cos(ba) * (len * 0.34);
+        const bz = p1z + Math.sin(ba) * (len * 0.34);
+        pushSeg(p1x, p1z, bx, bz, 0.009, 0.002);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.computeVertexNormals();
+    return geo;
   }
 
   _acquire(pool, geo, doubleSided = false, additive = false) {
@@ -173,20 +225,20 @@ export class VFXManager {
     for (let i = 0; i < count; i++) {
       const slot = this._acquire(this._spherePool, this.sphereGeo);
       slot.mat.color.set(i % 2 === 0 ? '#cbb6a6' : '#8d7f8f');
-      slot.mat.opacity = 0.65;
+      slot.mat.opacity = 0.42;
       const mesh = slot.mesh;
-      const size = (0.45 + Math.random() * 0.65) * intensity;
+      const size = (0.35 + Math.random() * 0.45) * intensity;
       mesh.scale.setScalar(size);
       const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       mesh.position.set(
-        feetPos.x + Math.cos(angle) * 0.8,
-        feetPos.y + 0.35,
-        feetPos.z + Math.sin(angle) * 0.8
+        feetPos.x + Math.cos(angle) * 0.85,
+        feetPos.y + 0.3,
+        feetPos.z + Math.sin(angle) * 0.85
       );
-      const speed = (6 + Math.random() * 12) * intensity;
+      const speed = (7 + Math.random() * 11) * intensity;
       const vel = new THREE.Vector3(
         Math.cos(angle) * speed,
-        1.5 + Math.random() * 3.8,
+        1.2 + Math.random() * 3.0,
         Math.sin(angle) * speed
       );
       this.particles.push({
@@ -194,21 +246,23 @@ export class VFXManager {
         mesh,
         vel,
         life: 0,
-        maxLife: 0.45 + Math.random() * 0.3,
+        maxLife: 0.4 + Math.random() * 0.25,
         startScale: size,
-        baseOpacity: 0.65,
+        baseOpacity: 0.42,
         gravity: 5.5,
       });
     }
   }
 
-  spawnRing(pos, colorHex = '#5ce1ff', maxRadius = 8, duration = 0.35, lookAt = null) {
+  spawnRing(pos, colorHex = '#5ce1ff', maxRadius = 8, duration = 0.35, lookAt = null, flatGround = false) {
     const slot = this._acquire(this._ringPool, this.ringGeo, true, true);
     slot.mat.color.set(colorHex);
     slot.mat.opacity = 0.9;
     const mesh = slot.mesh;
     mesh.position.copy(pos);
-    if (lookAt) {
+    if (flatGround) {
+      mesh.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+    } else if (lookAt) {
       mesh.lookAt(lookAt);
     } else {
       mesh.rotation.x = Math.random() * Math.PI;
@@ -216,6 +270,149 @@ export class VFXManager {
     }
     mesh.scale.setScalar(0.5);
     this.rings.push({ slot, mesh, life: 0, maxLife: duration, maxRadius });
+  }
+
+  spawnGroundCracks(feetPos, radius = 4.6, glowHex = '#ff9a44', duration = 2.6) {
+    // Dark charred crack layer + glowing inner fissure layer (pooled)
+    const layers = [
+      { color: '#1b141b', scale: radius, op: 0.92, y: 0.04, additive: false },
+      { color: glowHex, scale: radius * 0.72, op: 0.65, y: 0.048, additive: true },
+    ];
+    const yaw = Math.random() * Math.PI * 2;
+    for (const cfg of layers) {
+      const slot = this._acquire(this._crackPool, this.crackGeo, true, cfg.additive);
+      slot.mat.color.set(cfg.color);
+      slot.mat.opacity = cfg.op;
+      slot.mesh.position.set(feetPos.x, feetPos.y + cfg.y, feetPos.z);
+      slot.mesh.rotation.set(0, yaw, 0);
+      slot.mesh.scale.setScalar(0.2);
+      this.cracks.push({
+        slot,
+        mesh: slot.mesh,
+        life: 0,
+        maxLife: duration,
+        targetScale: cfg.scale,
+        baseOpacity: cfg.op,
+      });
+    }
+  }
+
+  spawnHeroLanding(feetPos, glowHex = '#5ce1ff', intensity = 1.0) {
+    const clamped = Math.max(0.8, Math.min(1.6, intensity));
+    const groundPos = new THREE.Vector3(feetPos.x, feetPos.y + 0.14, feetPos.z);
+    this.spawnLandingDust(feetPos, Math.round(16 * clamped), clamped);
+    this.spawnRing(groundPos, glowHex, 7.5 * clamped, 0.44, null, true);
+    this.spawnRing(
+      new THREE.Vector3(feetPos.x, feetPos.y + 0.18, feetPos.z),
+      '#ffe5c4',
+      4.5 * clamped,
+      0.3,
+      null,
+      true
+    );
+    this.spawnGroundCracks(feetPos, 2.35 * clamped, glowHex, 2.6);
+    this.spawnSpark(groundPos, glowHex, 12);
+  }
+
+  spawnMuzzleFlash(pos, colorHex = '#5ce1ff', scale = 1.0) {
+    const core = this._acquire(this._spherePool, this.sphereGeo, false, true);
+    core.mat.color.set('#ffffff');
+    core.mat.opacity = 1.0;
+    const coreSize = 0.42 * scale;
+    core.mesh.scale.setScalar(coreSize);
+    core.mesh.position.copy(pos);
+    this.particles.push({
+      slot: core,
+      mesh: core.mesh,
+      vel: new THREE.Vector3(),
+      life: 0,
+      maxLife: 0.08,
+      startScale: coreSize,
+      gravity: 0,
+    });
+
+    const halo = this._acquire(this._spherePool, this.sphereGeo, false, true);
+    halo.mat.color.set(colorHex);
+    halo.mat.opacity = 0.78;
+    const haloSize = 0.72 * scale;
+    halo.mesh.scale.setScalar(haloSize);
+    halo.mesh.position.copy(pos);
+    this.particles.push({
+      slot: halo,
+      mesh: halo.mesh,
+      vel: new THREE.Vector3(),
+      life: 0,
+      maxLife: 0.11,
+      startScale: haloSize,
+      baseOpacity: 0.78,
+      gravity: 0,
+    });
+  }
+
+  spawnMissileSmoke(pos, size = 0.42) {
+    const slot = this._acquire(this._spherePool, this.sphereGeo, false, false);
+    slot.mat.color.set('#cbd5e1');
+    slot.mat.opacity = 0.38;
+    slot.mesh.scale.setScalar(size);
+    slot.mesh.position.copy(pos);
+    this.particles.push({
+      slot,
+      mesh: slot.mesh,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 2.4,
+        0.6 + Math.random() * 1.4,
+        (Math.random() - 0.5) * 2.4
+      ),
+      life: 0,
+      maxLife: 0.42 + Math.random() * 0.22,
+      startScale: size,
+      growRate: 1.45,
+      baseOpacity: 0.38,
+      gravity: -0.6,
+    });
+  }
+
+  spawnHeavyImpact(pos, colorHex = '#5ce1ff', scale = 1.0, lookAt = null) {
+    this.spawnMuzzleFlash(pos, colorHex, 1.35 * scale);
+    this.spawnRing(pos, colorHex, 5.8 * scale, 0.28, lookAt);
+    this.spawnSpark(pos, colorHex, Math.round(14 * scale));
+  }
+
+  spawnDebrisBreakup(pos, hullColorHex = '#3f3f46', trimColorHex = '#9aaec7', count = 8, baseVel = null) {
+    for (let i = 0; i < count; i++) {
+      const slot = this._acquire(this._debrisPool, this.debrisGeo, false, false);
+      slot.mat.color.set(i % 2 === 0 ? hullColorHex : trimColorHex);
+      slot.mat.opacity = 1.0;
+      const sx = 0.7 + Math.random() * 1.1;
+      const sy = 0.7 + Math.random() * 0.9;
+      const sz = 0.7 + Math.random() * 1.1;
+      slot.mesh.scale.set(sx, sy, sz);
+      slot.mesh.position.copy(pos);
+      slot.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      const outDir = new THREE.Vector3(
+        Math.random() - 0.5,
+        0.2 + Math.random() * 0.85,
+        Math.random() - 0.5
+      ).normalize();
+      const vel = outDir.multiplyScalar(14 + Math.random() * 22);
+      if (baseVel) vel.addScaledVector(baseVel, 0.45);
+      this.particles.push({
+        slot,
+        mesh: slot.mesh,
+        vel,
+        angVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14
+        ),
+        life: 0,
+        maxLife: 1.1 + Math.random() * 0.7,
+        startScale: 1,
+        debrisScale: [sx, sy, sz],
+        baseOpacity: 1.0,
+        gravity: 24,
+      });
+    }
   }
 
   spawnBeam(start, end, colorHex = '#5ce1ff', radius = 0.55, duration = 0.28) {
@@ -276,9 +473,23 @@ export class VFXManager {
       const t = p.life / p.maxLife;
       p.vel.y -= p.gravity * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
+      if (p.angVel) {
+        p.mesh.rotation.x += p.angVel.x * dt;
+        p.mesh.rotation.y += p.angVel.y * dt;
+        p.mesh.rotation.z += p.angVel.z * dt;
+      }
       if (p.isStreak) {
         const w = (p.startScale || 1) * (1 - t * 0.75);
         p.mesh.scale.set(w, w, p.streakLen * (1 - t * 0.45));
+      } else if (p.debrisScale) {
+        const shrink = t > 0.7 ? Math.max(0.02, 1 - (t - 0.7) / 0.3) : 1;
+        p.mesh.scale.set(
+          p.debrisScale[0] * shrink,
+          p.debrisScale[1] * shrink,
+          p.debrisScale[2] * shrink
+        );
+      } else if (p.growRate) {
+        p.mesh.scale.setScalar(p.startScale * (1 + t * p.growRate));
       } else {
         p.mesh.scale.setScalar(Math.max(0.01, p.startScale * (1 - t)));
       }
@@ -296,6 +507,21 @@ export class VFXManager {
       const t = r.life / r.maxLife;
       r.mesh.scale.setScalar(0.5 + r.maxRadius * t);
       r.slot.mat.opacity = (1 - t) * 0.85;
+    }
+
+    for (let i = this.cracks.length - 1; i >= 0; i--) {
+      const c = this.cracks[i];
+      c.life += dt;
+      if (c.life >= c.maxLife) {
+        this._release(c.slot);
+        this.cracks.splice(i, 1);
+        continue;
+      }
+      const t = c.life / c.maxLife;
+      const expandT = Math.min(1, c.life / 0.08);
+      c.mesh.scale.setScalar(c.targetScale * (0.3 + 0.7 * expandT));
+      const fade = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
+      c.slot.mat.opacity = c.baseOpacity * fade;
     }
 
     for (let i = this.beams.length - 1; i >= 0; i--) {
@@ -321,6 +547,7 @@ export class VFXManager {
   clear() {
     for (const p of this.particles) this._release(p.slot);
     for (const r of this.rings) this._release(r.slot);
+    for (const c of this.cracks) this._release(c.slot);
     for (const b of this.beams) {
       this.group.remove(b.mesh);
       b.mesh.geometry.dispose();
@@ -330,6 +557,7 @@ export class VFXManager {
     }
     this.particles.length = 0;
     this.rings.length = 0;
+    this.cracks.length = 0;
     this.beams.length = 0;
   }
 }

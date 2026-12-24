@@ -112,7 +112,7 @@ export function buildHallOfArmor(scene, basePos) {
 
     armPivot.add(pillar, boom, laserTip);
     group.add(armPivot);
-    assemblyArms.push({ pivot: armPivot, baseRot: -angle, index: i });
+    assemblyArms.push({ pivot: armPivot, boom, laserTip, baseRot: -angle, index: i });
   }
 
   // Semicircle Hall of Armor Display Alcoves behind the pad
@@ -203,10 +203,14 @@ export function buildHallOfArmor(scene, basePos) {
     });
   }
 
-  // Overhead gantry spotlight
-  const bayLight = new THREE.PointLight('#93e5ff', 3.2, 28, 1.5);
-  bayLight.position.set(0, 6.2, -2);
+  // Overhead studio key light + rear rim light so gantry suits pop cleanly with true metallic color
+  const bayLight = new THREE.PointLight('#fff8f0', 4.4, 34, 1.4);
+  bayLight.position.set(0, 6.2, 3.2);
   group.add(bayLight);
+
+  const bayRimLight = new THREE.PointLight('#ffd6aa', 3.6, 26, 1.4);
+  bayRimLight.position.set(0, 4.4, -4.8);
+  group.add(bayRimLight);
 
   let equipPulse = 0;
 
@@ -214,6 +218,9 @@ export function buildHallOfArmor(scene, basePos) {
     equipPulse = 1.0;
     scanRing.material.color.set(colorHex);
     gantryGlowRing.material.color.set(colorHex);
+    for (const arm of assemblyArms) {
+      arm.laserTip.material.color.set(colorHex);
+    }
   }
 
   function update(dt, elapsed, selectedArmorId) {
@@ -221,18 +228,26 @@ export function buildHallOfArmor(scene, basePos) {
     gantryInnerRing.rotation.z -= dt * 0.7;
 
     if (equipPulse > 0) {
-      equipPulse = Math.max(0, equipPulse - dt * 1.4);
-      scanRing.position.y = 0.5 + (1 - equipPulse) * 3.1;
-      scanRing.scale.setScalar(1 + Math.sin(equipPulse * Math.PI) * 0.14);
+      equipPulse = Math.max(0, equipPulse - dt * 1.18);
+      const t = 1 - equipPulse;
+      scanRing.position.y = 0.4 + t * 2.45;
+      scanRing.scale.setScalar(1 + Math.sin(equipPulse * Math.PI) * 0.18);
       scanRing.material.opacity = 0.95;
+      for (const arm of assemblyArms) {
+        const converge = Math.sin(t * Math.PI);
+        arm.pivot.rotation.y = arm.baseRot + Math.sin(elapsed * 8 + arm.index) * 0.06 * converge;
+        arm.boom.rotation.z = 0.32 - converge * 0.42;
+        arm.laserTip.scale.setScalar(1 + converge * 1.6);
+      }
     } else {
       scanRing.position.y = 1.55 + Math.sin(elapsed * 2.1) * 0.95;
       scanRing.scale.setScalar(1);
       scanRing.material.opacity = 0.55;
-    }
-
-    for (const arm of assemblyArms) {
-      arm.pivot.rotation.y = arm.baseRot + Math.sin(elapsed * 1.2 + arm.index) * 0.08;
+      for (const arm of assemblyArms) {
+        arm.pivot.rotation.y = arm.baseRot + Math.sin(elapsed * 1.2 + arm.index) * 0.08;
+        arm.boom.rotation.z = 0.32;
+        arm.laserTip.scale.setScalar(1);
+      }
     }
 
     for (const b of bayMeshes) {

@@ -143,14 +143,14 @@ function getAllArmors() {
   return [...ARMOR_PRESETS, ...customArmors];
 }
 
-function selectArmorById(id) {
+function selectArmorById(id, playAssembly = true) {
   const all = getAllArmors();
   const found = all.find((a) => a.id === id) || ARMOR_PRESETS[0];
   selectedId = found.id;
   saveSelectedArmorId(selectedId);
   workingArmor = cloneArmor(found);
   syncArmorUI();
-  player.applyArmor(workingArmor);
+  player.applyArmor(workingArmor, playAssembly);
   hallOfArmor.triggerSwapPulse(workingArmor.colors.glow);
 }
 
@@ -404,8 +404,14 @@ window.addEventListener('keydown', (e) => {
         );
       }
       break;
-    case 'KeyV':
+    case 'KeyP':
       if (!e.repeat) cycleQualityPreset();
+      break;
+    case 'KeyV':
+      if (!e.repeat) player.triggerMelee(input, getNearestMeleeTarget());
+      break;
+    case 'KeyR':
+      if (!e.repeat) player.triggerDodge(input);
       break;
     case 'KeyQ':
       tryFireUnibeam();
@@ -508,10 +514,31 @@ function getAssistedAimPoint() {
   return camOrigin.addScaledVector(camDir, 220);
 }
 
+function getNearestMeleeTarget() {
+  if (!combat || !player) return null;
+  const pPos = player.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+  const camDir = player.getAimDirection(camera);
+  let best = null;
+  let bestScore = -Infinity;
+  for (const e of combat.enemies) {
+    const toE = e.mesh.position.clone().sub(pPos);
+    const dist = toE.length();
+    if (dist > 22 + e.cfg.radius) continue;
+    const dot = dist > 0.01 ? toE.divideScalar(dist).dot(camDir) : 1;
+    if (dot < 0.2 && dist > 9) continue;
+    const score = dot * 14 - dist * 0.45;
+    if (score > bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  return best;
+}
+
 function tryFireRepulsor() {
-  if (player.repulsorCooldown > 0 || !player.armor) return;
+  if (player.repulsorCooldown > 0 || !player.armor || player.isDying) return;
   player.repulsorCooldown = player.armor.stats.fireRate;
-  player.aimArmTimer = 0.25;
+  player.aimArmTimer = 0.28;
   const muzzle = player.getMuzzleWorldPos(false);
   const aimPoint = getAssistedAimPoint();
   const dir = aimPoint.sub(muzzle).normalize();
@@ -519,29 +546,81 @@ function tryFireRepulsor() {
 }
 
 function tryFireUnibeam() {
-  if (player.unibeamCooldown > 0 || !player.armor) return;
-  player.unibeamCooldown = player.unibeamMaxCd;
-  player.aimArmTimer = 0.32;
-  player.cameraShake = Math.max(player.cameraShake, 0.45);
-  const muzzle = player.getMuzzleWorldPos(true);
-  const aimPoint = getAssistedAimPoint();
-  const dir = aimPoint.sub(muzzle).normalize();
-  combat.fireUnibeam(muzzle, dir, player.armor.colors.glow, player.armor.stats.unibeamDamage);
+  if (!player.armor) return;
+  player.triggerUnibeam();
 }
 
 function tryFireMissiles() {
-  if (player.missileCooldown > 0 || !player.armor) return;
-  player.missileCooldown = player.missileMaxCd;
-  player.aimArmTimer = 0.25;
-  const muzzle = player.position.clone().add(new THREE.Vector3(0, 2.2, 0));
-  const dir = player.getAimDirection(camera);
-  combat.fireMissileSalvo(
-    muzzle,
-    dir,
-    player.armor.stats.missiles,
-    player.armor.colors.glow,
-    Math.round(player.armor.stats.damage * 2.1)
-  );
+  if (!player.armor) return;
+  player.triggerMissiles();
+}
+
+function processPlayerCombatEvents() {
+  const events = player.consumeCombatEvents();
+  if (events.length === 0 || !player.armor) return;
+
+  for (const ev of events) {
+    if (ev.type === 'unibeam') {
+      const aimPoint = getAssistedAimPoint();
+      const dir = aimPoint.sub(ev.muzzle).normalize();
+      const hits = combat.fireUnibeam(
+        ev.muzzle,
+        dir,
+        player.armor.colors.glow,
+        player.armor.stats.unibeamDamage
+      );
+      if (hits > 0) hitStopTimer = Math.max(hitStopTimer, 0.055);
+    } else if (ev.type === 'missiles') {
+      const dir = player.getAimDirection(camera);
+      combat.fireMissileSalvo(
+        ev.origins,
+        dir,
+        player.armor.stats.missiles,
+        player.armor.colors.glow,
+        Math.round(player.armor.stats.damage * 2.1)
+      );
+    } else if (ev.type.startsWith('melee_')) {
+      const aimFwd = new THREE.Vector3(-Math.sin(player.facingYaw), 0, -Math.cos(player.facingYaw));
+      const isSlam = ev.type === 'melee_slam';
+      const isHeavy = ev.type === 'melee_heavy' || isSlam;
+      const isKick = ev.type === 'melee_kick';
+      const dmg = isSlam ? 105 : ev.type === 'melee_heavy' ? 74 : isKick ? 62 : ev.type === 'melee_cross' ? 46 : 36;
+      const range = isSlam ? 2.0 : isKick ? 7.2 : 5.8;
+      const radius = isSlam ? 13.0 : isHeavy ? 6.2 : 5.0;
+      const knock = isSlam ? 56 : isHeavy ? 48 : isKick ? 42 : 26;
+      const strikeDir = isKick ? player.getAimDirection(camera) : aimFwd;
+      const vfxPos = ev.limbPos || ev.origin.clone().addScaledVector(strikeDir, 1.3);
+
+      if (!isSlam) {
+        vfx.spawnMuzzleFlash(vfxPos, player.armor.colors.glow, isHeavy || isKick ? 1.3 : 0.85);
+        vfx.spawnRing(
+          vfxPos,
+          player.armor.colors.glow,
+          isHeavy || isKick ? 4.4 : 2.6,
+          0.22,
+          vfxPos.clone().add(strikeDir)
+        );
+      }
+
+      const { hitCount } = combat.performMeleeStrike(
+        ev.origin,
+        strikeDir,
+        range,
+        radius,
+        dmg,
+        knock,
+        player.armor.colors.glow,
+        camera
+      );
+      if (hitCount > 0) {
+        hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
+        player.cameraShake = Math.max(player.cameraShake, isHeavy || isKick ? 0.52 : 0.28);
+        sound.playExplosion(isSlam || isHeavy);
+      } else if (!isSlam) {
+        vfx.spawnSpark(vfxPos, player.armor.colors.glow, isHeavy ? 9 : 5);
+      }
+    }
+  }
 }
 
 function drawRadar() {
@@ -680,13 +759,20 @@ let accumulator = 0;
 let fpsFrames = 0;
 let fpsTimer = 0;
 let currentFps = 60;
+let hitStopTimer = 0;
+let boostDashWeight = 0;
 
 function animate() {
   requestAnimationFrame(animate);
   if (!city || !player) return;
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
-  elapsed += dt;
+  let simDt = dt;
+  if (hitStopTimer > 0) {
+    hitStopTimer = Math.max(0, hitStopTimer - dt);
+    simDt = dt * 0.08;
+  }
+  elapsed += simDt;
 
   fpsFrames += 1;
   fpsTimer += rawDt;
@@ -702,20 +788,26 @@ function animate() {
     if (bannerTimer <= 0) waveBanner.classList.add('hidden');
   }
 
-  city.update(dt, elapsed, waves.coreHp / waves.coreMaxHp);
-  hallOfArmor.update(dt, elapsed, selectedId);
-  vfx.update(dt);
+  city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
+  hallOfArmor.update(simDt, elapsed, selectedId);
+  vfx.update(simDt);
 
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;
 
   if (gameState === 'playing') {
-    if (input.firing) {
-      tryFireRepulsor();
-    } else {
-      getAssistedAimPoint();
+    if (player.armorAssemblyTimer > 0) {
+      player.armorAssemblyTimer = 0;
+      player.stepArmorAssembly(0);
+    }
+    if (!player.isDying) {
+      if (input.firing) {
+        tryFireRepulsor();
+      } else {
+        getAssistedAimPoint();
+      }
     }
 
-    accumulator += dt;
+    accumulator += simDt;
     while (accumulator >= fixedDt) {
       player.fixedStep(fixedDt, input, camera);
       if (physics) {
@@ -724,25 +816,42 @@ function animate() {
       accumulator -= fixedDt;
     }
 
+    processPlayerCombatEvents();
+
     const alpha = accumulator / fixedDt;
     player.applyInterpolation(alpha);
 
-    combat.update(dt, player, city.spireCenter, camera, {
+    combat.update(simDt, player, city.spireCenter, camera, {
       onEnemyKilled: (enemy) => waves.registerKill(enemy),
+      onEnemyBroken: (_enemy, isBig) => {
+        hitStopTimer = Math.max(hitStopTimer, isBig ? 0.065 : 0.032);
+        player.cameraShake = Math.max(player.cameraShake, isBig ? 0.55 : 0.22);
+      },
       onSpireHit: (dmg) => waves.damageCore(dmg),
     });
-    waves.update(dt, player, city.spireCenter);
+    waves.update(simDt, player, city.spireCenter);
     updateHUD();
 
     const speed = player.velocity.length();
     const speedFovRatio = Math.min(1, speed / CHARACTER_PHYSICS_CONFIG.cameraFovSpeedRef);
-    const targetFov = THREE.MathUtils.lerp(
-      CHARACTER_PHYSICS_CONFIG.cameraFovBase,
+    const boostBonus = player.boosting ? 9.5 : 0;
+    const targetFov = Math.min(
       CHARACTER_PHYSICS_CONFIG.cameraFovMax,
-      speedFovRatio
+      THREE.MathUtils.lerp(58, 67, speedFovRatio) + boostBonus
     );
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-6 * dt));
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * dt));
     camera.updateProjectionMatrix();
+
+    // Drive Swingverse radial screen-edge speed lines smoothly during supersonic boost
+    boostDashWeight = THREE.MathUtils.lerp(
+      boostDashWeight,
+      player.boosting ? 0.95 : speed > 72 ? 0.35 : 0.0,
+      1 - Math.exp(-9 * dt)
+    );
+    if (city.stage?.u?.extra && city.stage?.u?.dash) {
+      city.stage.u.extra.value.x = boostDashWeight > 0.02 ? 1.0 : 0.0;
+      city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
+    }
 
     const pivotPos = player.position
       .clone()
@@ -777,7 +886,17 @@ function animate() {
       );
     camera.lookAt(lookTarget);
 
-    if (player.hp <= 0) {
+    if (player.hp <= 0 && !player.isDying) {
+      player.startDeathSequence();
+      vfx.spawnSpark(
+        player.position.clone().add(new THREE.Vector3(0, 1.35, 0)),
+        '#ff6b4a',
+        14
+      );
+    }
+
+    if (player.isDying && player.dyingTimer <= 0 && !player.ragdollSpawned) {
+      player.ragdollSpawned = true;
       player.rig.visible = false;
       physics?.spawnPlayerRagdoll(player.position, player.velocity, player.armor.colors);
       triggerGameOver('ARMOR INTEGRITY CRITICAL');
@@ -791,6 +910,15 @@ function animate() {
         physics.step(fixedDt);
         accumulator -= fixedDt;
       }
+    }
+    if (gameState === 'menu') {
+      player.animator.updateIdle(dt, player.parts, player.rig, player.materials);
+      player.stepArmorAssembly(dt);
+    }
+    boostDashWeight = THREE.MathUtils.lerp(boostDashWeight, 0, 1 - Math.exp(-10 * dt));
+    if (city.stage?.u?.extra && city.stage?.u?.dash) {
+      city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
+      if (boostDashWeight <= 0.02) city.stage.u.extra.value.x = 0.0;
     }
     // Hall of Armor Showroom Camera framing hero + Swingverse skyline behind
     const sway = Math.sin(elapsed * 0.42) * 1.45;
@@ -846,7 +974,7 @@ async function boot() {
   } catch (err) {
     console.warn('Rapier3D init failed, using fallback collision solver:', err);
   }
-  selectArmorById(selectedId);
+  selectArmorById(selectedId, false);
   player.reset(city.spawnPad);
   menuBestScore.textContent = waves.bestScore.toLocaleString();
   menuBestWave.textContent = String(waves.bestWave);

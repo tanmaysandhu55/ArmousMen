@@ -34,17 +34,19 @@ function generateSwingverseEnvironment(renderer, sunDir) {
         float y = clamp(d.y, -1.0, 1.0);
         float sunAmt = pow(max(0.0, dot(d, uSunDir)), 4.0);
         float sunHot = pow(max(0.0, dot(d, uSunDir)), 28.0);
-        vec3 zenith = vec3(0.24, 0.34, 0.72);
-        vec3 horizon = vec3(0.76, 0.44, 0.62);
-        vec3 ground = vec3(0.28, 0.18, 0.38);
+        vec3 zenith = vec3(0.68, 0.74, 0.88);
+        vec3 horizon = vec3(0.94, 0.86, 0.90);
+        vec3 ground = vec3(0.42, 0.34, 0.44);
         vec3 col = y >= 0.0
-          ? mix(horizon, zenith, smoothstep(0.0, 0.65, y))
-          : mix(horizon * 0.75, ground, smoothstep(0.0, 0.55, -y));
-        col += vec3(1.15, 0.62, 0.36) * sunAmt;
-        col += vec3(1.8, 1.25, 0.85) * sunHot;
-        // South/east sky reflection so armor backs and front bays gleam warmly
-        float southFill = smoothstep(-0.2, 0.8, d.z);
-        col += vec3(0.32, 0.44, 0.72) * southFill * smoothstep(-0.2, 0.5, y);
+          ? mix(horizon, zenith, smoothstep(0.0, 0.68, y))
+          : mix(horizon * 0.78, ground, smoothstep(0.0, 0.55, -y));
+        // Overhead & front studio reflection strips for crisp PBR metallic sheen without blue crush
+        float topStudio = smoothstep(0.35, 0.88, y);
+        float frontStudio = smoothstep(0.1, 0.85, d.z) * smoothstep(-0.2, 0.65, y);
+        col += vec3(0.62, 0.62, 0.64) * topStudio;
+        col += vec3(0.58, 0.56, 0.55) * frontStudio;
+        col += vec3(1.15, 0.72, 0.44) * sunAmt;
+        col += vec3(2.1, 1.75, 1.4) * sunHot;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -163,21 +165,21 @@ export async function createSwingverseWorld(canvas, onProgress) {
   scene.environment = generateSwingverseEnvironment(renderer, sunDir);
 
   // Key sunset directional light (from Swingverse sun toward city)
-  const sunLight = new THREE.DirectionalLight('#ffb57e', 3.15);
+  const sunLight = new THREE.DirectionalLight('#ffd4a8', 3.35);
   sunLight.position.copy(sunDir).multiplyScalar(220);
   scene.add(sunLight);
 
-  // Open-sky + violet-plum street irradiance matching wash.frag (lines 138-145)
-  const fillLight = new THREE.HemisphereLight('#96b2ff', '#70446a', 2.05);
+  // Neutral-balanced sky + street irradiance so white & tinted PBR plates stay color-true
+  const fillLight = new THREE.HemisphereLight('#f2f4ff', '#785a6f', 1.95);
   scene.add(fillLight);
 
-  // Camera-side avenue sky & brick bounce fill so south-facing (+Z) armor & Armory never crush to black
-  const avenueFill = new THREE.DirectionalLight('#a4beff', 1.85);
+  // Camera-side front key fill so armor faces & Armory bays read crisp and color-accurate
+  const avenueFill = new THREE.DirectionalLight('#fff5eb', 2.45);
   avenueFill.position.set(-sunDir.x * 80, 95, -sunDir.z * 160);
   scene.add(avenueFill);
 
-  const warmBounce = new THREE.DirectionalLight('#eb8a72', 0.95);
-  warmBounce.position.set(-70, 28, 120);
+  const warmBounce = new THREE.DirectionalLight('#ffe0ba', 1.45);
+  warmBounce.position.set(-70, 38, -120);
   scene.add(warmBounce);
 
   // Grounded Arc Spire Pylon & Defended Core anchored on Roof 2 (x = -1, z = -20.5)

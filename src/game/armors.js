@@ -12,7 +12,7 @@ export const ARMOR_PRESETS = [
       accent: '#2a2f3d',
       glow: '#5ce1ff',
     },
-    frame: { bulk: 1.0, shoulderScale: 1.0, wingFins: true, crest: false },
+    frame: { bulk: 1.0, shoulderScale: 1.0, wingFins: true, crest: false, silhouette: 'vanguard' },
     stats: {
       maxHp: 120,
       speed: 62,
@@ -34,7 +34,7 @@ export const ARMOR_PRESETS = [
       accent: '#1e293b',
       glow: '#38bdf8',
     },
-    frame: { bulk: 0.92, shoulderScale: 0.95, wingFins: true, crest: true },
+    frame: { bulk: 0.92, shoulderScale: 0.95, wingFins: true, crest: true, silhouette: 'interceptor' },
     stats: {
       maxHp: 100,
       speed: 78,
@@ -56,7 +56,7 @@ export const ARMOR_PRESETS = [
       accent: '#374151',
       glow: '#fbbf24',
     },
-    frame: { bulk: 1.24, shoulderScale: 1.38, wingFins: false, crest: false },
+    frame: { bulk: 1.24, shoulderScale: 1.38, wingFins: false, crest: false, silhouette: 'titan' },
     stats: {
       maxHp: 195,
       speed: 50,
@@ -78,7 +78,7 @@ export const ARMOR_PRESETS = [
       accent: '#0f172a',
       glow: '#c084fc',
     },
-    frame: { bulk: 0.95, shoulderScale: 1.05, wingFins: true, crest: true },
+    frame: { bulk: 0.95, shoulderScale: 1.05, wingFins: true, crest: true, silhouette: 'nighthawk' },
     stats: {
       maxHp: 110,
       speed: 72,
@@ -100,7 +100,7 @@ export const ARMOR_PRESETS = [
       accent: '#451a03',
       glow: '#fff3a1',
     },
-    frame: { bulk: 1.02, shoulderScale: 1.1, wingFins: true, crest: false },
+    frame: { bulk: 1.02, shoulderScale: 1.1, wingFins: true, crest: false, silhouette: 'starburst' },
     stats: {
       maxHp: 125,
       speed: 68,
@@ -122,7 +122,7 @@ export const ARMOR_PRESETS = [
       accent: '#1e293b',
       glow: '#34d399',
     },
-    frame: { bulk: 1.08, shoulderScale: 1.18, wingFins: true, crest: true },
+    frame: { bulk: 1.08, shoulderScale: 1.18, wingFins: true, crest: true, silhouette: 'sentinel' },
     stats: {
       maxHp: 145,
       speed: 64,
