@@ -248,6 +248,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
     scene,
     camera,
     stage,
+    lights: { sunLight, fillLight, avenueFill, warmBounce },
     shapes: stage.shapes,
     spawnPad,
     spireCenter,

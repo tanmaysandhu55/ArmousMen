@@ -5,8 +5,8 @@ uniform mat4 invProj;
 uniform vec2 shaftPx;
 uniform vec2 stepSize;
 uniform float nearZ,farZ,focus,paint,night,vision,inkLoad,scatterEnabled;
-uniform vec3 sunRay;
-uniform vec4 press,extra,burst,dash,panel;
+uniform vec3 sunRay,themeWeights;
+uniform vec4 press,extra,burst,dash,panel,curtainFx;
 varying vec2 point;
 vec4 filmDepths;
 float actorMask;
@@ -273,6 +273,41 @@ void main(){
   work=edgeActor(work,p,z);
   work=impressionInk(work,p,q,dots,grain);
   if(extra.x>.001)work=flourishes(work,p,grain);
+  float openScene=1.-actorMask*.65;
+  float cyberG=clamp(themeWeights.y,0.,1.);
+  if(cyberG>.001){
+    float lum=gray(work);
+    vec3 neonTint=work*vec3(.78,.86,1.22)+vec3(.012,.042,.088)*(1.-lum)+vec3(.14,.02,.18)*smoothstep(.15,.72,work.r-work.b);
+    work=mix(work,neonTint,cyberG*openScene*(1.-step(3200.,z)*.5));
+  }
+  float canyonG=clamp(themeWeights.z,0.,1.);
+  if(canyonG>.001){
+    float lum=gray(work);
+    vec3 mesaTint=work*vec3(1.16,.84,.68)+vec3(.07,.018,-.022)*(1.-smoothstep(.3,.9,lum));
+    work=mix(work,mesaTint,canyonG*openScene*(1.-step(3200.,z)*.5));
+  }
+  if(curtainFx.w>.001){
+    float aspectC=stepSize.y/max(1e-5,stepSize.x);
+    vec2 dp=(p-curtainFx.xy)*vec2(aspectC,1.);
+    float distC=length(dp);
+    float prog=curtainFx.z;
+    // Diamond-tessellated holographic wavefront across city buildings and sky
+    vec2 g=vec2(p.x*aspectC+p.y, p.x*aspectC-p.y)*17.5;
+    vec2 cellId=floor(g);
+    vec2 cellUv=abs(fract(g)-.5);
+    float diamond=cellUv.x+cellUv.y;
+    float jitter=hash(cellId)*.16;
+    float radius=prog*2.15-.12;
+    float edgeDist=(distC+jitter*(1.-smoothstep(.88,1.,prog)))-radius;
+    float band=exp(-abs(edgeDist)*22.)*curtainFx.w;
+    float flame=band*(.68+.62*sin(g.x*1.7-time*18.+g.y*1.3));
+    float lattice=(1.-smoothstep(.02,.11,abs(diamond-.48)))*exp(-abs(edgeDist)*11.)*curtainFx.w;
+    float dissolve=step(0.,-edgeDist)*step(-.14,edgeDist)*curtainFx.w*(1.-actorMask);
+    vec3 plasma=mix(vec3(.08,.78,1.55),vec3(1.55,1.65,1.72),clamp(flame*1.15,0.,1.));
+    plasma+=vec3(.65,.18,1.4)*lattice*.7;
+    work=mix(work,plasma*.72,dissolve*.48*(.4+.6*hash(cellId+floor(time*24.))));
+    work+=plasma*(flame*.9+lattice*.85);
+  }
   col=mix(col,work,paint);
   gl_FragColor=vec4(filmic(max(col,vec3(0.))),1.);
 }

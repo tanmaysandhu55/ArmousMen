@@ -13,6 +13,7 @@ export class CombatManager {
     this.vfx = vfx;
     this.sound = sound;
     this.physics = physics;
+    this.destructibles = null;
 
     // Container keeps dynamic combat spawns out of scene.children
     this.group = new THREE.Group();
@@ -291,44 +292,58 @@ export class CombatManager {
     for (const h of hits) {
       this.damageEnemy(h.enemy, damage, h.point, colorHex, dir.clone().multiplyScalar(26));
       this.physics?.applyRadialImpulse(h.point, 20, 70);
+      this.destructibles?.shatterAt?.(h.point, 14, dir, this.vfx, this.sound);
     }
+    this.destructibles?.shatterAt?.(origin.clone().addScaledVector(dir, 26), 18, dir, this.vfx, this.sound);
     return hits.length;
   }
 
-  fireMissileSalvo(originOrList, forwardDir, count, colorHex, damage) {
+  fireMissileSalvo(originOrList, forwardDir, count, colorHex, damage, explicitTargets = null, skyDome = false) {
     this.sound.playMissile();
     const origins = Array.isArray(originOrList) ? originOrList : [originOrList];
     const refOrigin = origins[0];
-    const sorted = [...this.enemies].sort(
-      (a, b) => a.mesh.position.distanceToSquared(refOrigin) - b.mesh.position.distanceToSquared(refOrigin)
-    );
+    const sorted =
+      Array.isArray(explicitTargets) && explicitTargets.length > 0
+        ? explicitTargets
+        : [...this.enemies].sort(
+            (a, b) => a.mesh.position.distanceToSquared(refOrigin) - b.mesh.position.distanceToSquared(refOrigin)
+          );
 
-    for (let i = 0; i < count; i++) {
+    const total = skyDome && sorted.length > 0 ? Math.max(count, Math.min(12, sorted.length * 2)) : count;
+    for (let i = 0; i < total; i++) {
       const podOrigin = origins[i % origins.length];
       const mesh = this._acquireProjMesh(this._missilePool, this.missileGeo, this.sharedMissileMat);
-      mesh.scale.setScalar(1);
+      mesh.scale.setScalar(skyDome ? 1.25 : 1);
       const spread = new THREE.Vector3(
-        ((i % 2 === 0 ? -1 : 1) * 0.28) + (Math.random() - 0.5) * 0.35,
-        0.22 + Math.floor(i / 2) * 0.25,
+        ((i % 2 === 0 ? -1 : 1) * (skyDome ? 0.55 : 0.28)) + (Math.random() - 0.5) * 0.4,
+        (skyDome ? 0.58 : 0.22) + Math.floor(i / 2) * 0.22,
         0
       );
       mesh.position.copy(podOrigin).add(spread);
-      this.vfx.spawnMissileSmoke(mesh.position, 0.52);
+      this.vfx.spawnMissileSmoke(mesh.position, skyDome ? 0.7 : 0.52);
       const initDir = forwardDir
         .clone()
-        .add(new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.34, (Math.random() - 0.5) * 0.45))
+        .add(
+          new THREE.Vector3(
+            (Math.random() - 0.5) * (skyDome ? 1.35 : 0.45),
+            skyDome ? 1.25 + (i % 3) * 0.25 : 0.34,
+            (Math.random() - 0.5) * (skyDome ? 1.35 : 0.45)
+          )
+        )
         .normalize();
       mesh.lookAt(mesh.position.clone().add(initDir));
 
       this.playerProjectiles.push({
         kind: 'missile',
+        skyDome,
         pool: this._missilePool,
         mesh,
-        vel: initDir.multiplyScalar(92),
-        damage,
+        vel: initDir.multiplyScalar(skyDome ? 78 : 92),
+        damage: skyDome ? Math.round(damage * 1.15) : damage,
         colorHex,
         life: 0,
-        maxLife: 3.4,
+        maxLife: skyDome ? 4.4 : 3.4,
+        staggerDelay: skyDome ? 0.14 + i * 0.045 : 0,
         target: sorted.length > 0 ? sorted[i % sorted.length] : null,
       });
     }
@@ -406,18 +421,34 @@ export class CombatManager {
       }
 
       if (p.kind === 'missile') {
-        if (p.target && p.target.hp > 0) {
-          const desired = p.target.mesh.position
-            .clone()
-            .sub(p.mesh.position)
-            .normalize()
-            .multiplyScalar(118);
-          p.vel.lerp(desired, 1 - Math.exp(-5.5 * dt));
+        if (p.life >= (p.staggerDelay || 0)) {
+          if ((!p.target || p.target.hp <= 0) && this.enemies.length > 0) {
+            // Re-acquire nearest living target so staggered Sky-Dome missiles don't fly blind if primary target drops
+            let best = null;
+            let bestDist = Infinity;
+            for (const cand of this.enemies) {
+              if (cand.hp <= 0) continue;
+              const dSq = cand.mesh.position.distanceToSquared(p.mesh.position);
+              if (dSq < bestDist) {
+                bestDist = dSq;
+                best = cand;
+              }
+            }
+            p.target = best;
+          }
+          if (p.target && p.target.hp > 0) {
+            const desired = p.target.mesh.position
+              .clone()
+              .sub(p.mesh.position)
+              .normalize()
+              .multiplyScalar(p.skyDome ? 136 : 118);
+            p.vel.lerp(desired, 1 - Math.exp(-(p.skyDome ? 8.2 : 5.5) * dt));
+          }
         }
         p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
-        if (Math.random() < 0.75) {
-          this.vfx.spawnTrail(p.mesh.position, '#fbbf24', 0.24, p.vel);
-          if (Math.random() < 0.55) this.vfx.spawnMissileSmoke(p.mesh.position, 0.36);
+        if (Math.random() < (p.skyDome ? 0.95 : 0.75)) {
+          this.vfx.spawnTrail(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.3 : 0.24, p.vel);
+          if (Math.random() < 0.6) this.vfx.spawnMissileSmoke(p.mesh.position, p.skyDome ? 0.44 : 0.36);
         }
       }
 
@@ -438,8 +469,12 @@ export class CombatManager {
       const push = p.vel.clone().normalize().multiplyScalar(missile ? 18 : 7);
       this.damageEnemy(target, p.damage, p.mesh.position.clone(), p.colorHex, push);
       if (missile) {
-        this.vfx.spawnExplosion(p.mesh.position, '#fbbf24', 0.72, 12);
+        this.vfx.spawnExplosion(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.95 : 0.72, 12);
+        if (p.skyDome) {
+          this.vfx.spawnAnamorphicFlare(p.mesh.position, p.colorHex || '#5ce1ff', 10.5, 0.22, camera?.position || null);
+        }
         this.physics?.applyRadialImpulse(p.mesh.position, 16, 55);
+        this.destructibles?.shatterAt?.(p.mesh.position, p.skyDome ? 12 : 8, push, this.vfx, this.sound);
       }
       this._removeProj(this.playerProjectiles, i);
     }

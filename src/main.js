@@ -1,7 +1,9 @@
 import { rivalStatus } from './game/obsidian.js';
-import { COMBAT, METEOR } from './game/combatConfig.js';
+import { COMBAT, METEOR, WEAPON_MODES } from './game/combatConfig.js';
 import {createTransit} from './arcCity/transit.js';
 import { createControls } from './game/controls.js';
+import { MultiverseController } from './game/multiverse.js';
+import { DestructibleManager } from './game/destructibles.js';
 import * as THREE from 'three';
 import './style.css';
 import {
@@ -64,6 +66,18 @@ const hudFpsVal = document.getElementById('hud-fps-val');
 const hudQualityBtn = document.getElementById('hud-quality-btn');
 const cdUnibeam = document.getElementById('cd-unibeam');
 const cdMissiles = document.getElementById('cd-missiles');
+const cdSingularity = document.getElementById('cd-singularity');
+const hudThemePill = document.getElementById('hud-theme-pill');
+const hudDamagedPill = document.getElementById('hud-damaged-pill');
+const styleFeedEl = document.getElementById('style-feed');
+const reticleChargeArc = document.getElementById('reticle-charge-arc');
+const reticleModeTag = document.getElementById('reticle-mode-tag');
+const skydomeHud = document.getElementById('skydome-hud');
+const skydomeLocksEl = document.getElementById('skydome-locks');
+const weaponWheelOverlay = document.getElementById('weapon-wheel-overlay');
+const wheelSlicesEl = document.getElementById('wheel-slices');
+const wheelActiveName = document.getElementById('wheel-active-name');
+const wheelActiveSub = document.getElementById('wheel-active-sub');
 const radarCtx = document.getElementById('radar-canvas').getContext('2d');
 
 const armorPresetsEl = document.getElementById('armor-presets');
@@ -96,6 +110,125 @@ let vfx = null;
 let player = null;
 let combat = null;
 let physics = null;
+let multiverse = null;
+let destructibles = null;
+
+// Radial Weapon Wheel (Hold Tab -> 0.2x Slow-Mo), Sky-Dome Multi-Lock & Style Telemetry State
+let activeWeaponMode = 'repulsor';
+let hoveredWheelMode = 'repulsor';
+let tabHeld = false;
+let tabDownAt = 0;
+let weaponWheelOpen = false;
+let eHeld = false;
+let eDownAt = 0;
+let skyDomeHolding = false;
+let swingChainCount = 0;
+let swingChainTimer = 0;
+let supersonicAnnounced = false;
+let chargeFlashTimer = 0;
+let pendingLmbBuffer = false;
+const skyDomeLockPool = [];
+const _tmpLockToE = new THREE.Vector3();
+const _tmpLockProj = new THREE.Vector3();
+
+function pushStylePopup(text, color = '#5ce1ff') {
+  if (!styleFeedEl) return;
+  const el = document.createElement('div');
+  el.className = 'style-popup';
+  el.textContent = text;
+  el.style.borderRightColor = color;
+  el.style.color = '#f0f9ff';
+  styleFeedEl.prepend(el);
+  while (styleFeedEl.children.length > 4) {
+    styleFeedEl.lastElementChild?.remove();
+  }
+  setTimeout(() => {
+    el.remove();
+  }, 2600);
+}
+
+function setWeaponMode(modeKey, announce = true) {
+  const found = WEAPON_MODES.find((m) => m.key === modeKey) || WEAPON_MODES[0];
+  activeWeaponMode = found.key;
+  hoveredWheelMode = found.key;
+  if (reticleModeTag) {
+    reticleModeTag.textContent = found.label;
+    reticleModeTag.style.color = found.color;
+  }
+  if (announce) {
+    pushStylePopup(`MODE: ${found.label}`, found.color);
+    sound.playEquip();
+  }
+  wheelSlicesEl?.querySelectorAll('.wheel-slice').forEach((node) => {
+    node.classList.toggle('active', node.dataset.mode === found.key);
+  });
+}
+
+function initWeaponWheel() {
+  if (!wheelSlicesEl) return;
+  wheelSlicesEl.innerHTML = '';
+  weaponWheelOverlay?.addEventListener('mousedown', (ev) => {
+    if (ev.target === weaponWheelOverlay || ev.target.classList.contains('weapon-wheel-ring')) {
+      closeWeaponWheel(true);
+    }
+  });
+  const cx = 195;
+  const cy = 195;
+  const rad = 132;
+  WEAPON_MODES.forEach((m, idx) => {
+    const angle = -Math.PI / 2 + (idx / WEAPON_MODES.length) * Math.PI * 2;
+    const x = cx + Math.cos(angle) * rad;
+    const y = cy + Math.sin(angle) * rad;
+    const slice = document.createElement('div');
+    slice.className = `wheel-slice${m.key === activeWeaponMode ? ' active' : ''}`;
+    slice.dataset.mode = m.key;
+    slice.style.left = `${x}px`;
+    slice.style.top = `${y}px`;
+    slice.style.setProperty('--slice-color', m.color);
+    slice.innerHTML = `<div class="w-key">[${m.keyHint}]</div><div class="w-name">${m.label}</div>`;
+    slice.addEventListener('mouseenter', () => {
+      hoveredWheelMode = m.key;
+      if (wheelActiveName) wheelActiveName.textContent = m.label;
+      if (wheelActiveSub) wheelActiveSub.textContent = m.sub;
+      wheelSlicesEl.querySelectorAll('.wheel-slice').forEach((n) => n.classList.toggle('active', n === slice));
+    });
+    slice.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setWeaponMode(m.key, true);
+      closeWeaponWheel(true);
+    });
+    wheelSlicesEl.appendChild(slice);
+  });
+}
+initWeaponWheel();
+
+function openWeaponWheel() {
+  if (weaponWheelOpen || gameState !== 'playing') return;
+  weaponWheelOpen = true;
+  hoveredWheelMode = activeWeaponMode;
+  const cur = WEAPON_MODES.find((m) => m.key === activeWeaponMode) || WEAPON_MODES[0];
+  if (wheelActiveName) wheelActiveName.textContent = cur.label;
+  if (wheelActiveSub) wheelActiveSub.textContent = cur.sub;
+  weaponWheelOverlay?.classList.remove('hidden');
+  document.exitPointerLock?.();
+}
+
+function closeWeaponWheel(relock = true) {
+  tabHeld = false;
+  if (!weaponWheelOpen) return;
+  weaponWheelOpen = false;
+  weaponWheelOverlay?.classList.add('hidden');
+  if (hoveredWheelMode !== activeWeaponMode) {
+    setWeaponMode(hoveredWheelMode, true);
+  }
+  if (relock && gameState === 'playing') {
+    tryRequestPointerLock();
+  }
+  if (pendingLmbBuffer) {
+    pendingLmbBuffer = false;
+    fireActiveWeaponMode();
+  }
+}
 
 const swingActorFeet = [new THREE.Vector3(), new THREE.Vector3()];
 const swingActorAction = { mode: 'ground' };
@@ -274,6 +407,14 @@ const { input } = controls;
 function resetInput() {
   controls.reset();
   player?.guard.release();
+  tabHeld = false;
+  eHeld = false;
+  skyDomeHolding = false;
+  if (player) player.skyDomeLockActive = false;
+  vfx?.setSkyDomeLock?.(false);
+  skydomeHud?.classList.add('hidden');
+  weaponWheelOverlay?.classList.add('hidden');
+  weaponWheelOpen = false;
 }
 window.addEventListener('blur', resetInput);
 
@@ -293,8 +434,13 @@ function setStatePlaying(startFresh = false) {
   sound.ensureContext();
   if (startFresh || !hasActiveRun) {
     hitStopTimer = 0;
+    swingChainCount = 0;
+    swingChainTimer = 0;
     combat.clear();
     vfx.clear();
+    multiverse?.reset();
+    styleFeedEl?.replaceChildren();
+    destructibles?.rebuildAll();
     player.reset(city.spawnPad);
     waves.reset(city.spireCenter);
     hasActiveRun = true;
@@ -337,6 +483,8 @@ function openArmoryMenu(standOnPad = true) {
 
 function triggerGameOver(reason) {
   resetInput();
+  multiverse?.reset();
+  styleFeedEl?.replaceChildren();
   gameState = 'gameover';
   hasActiveRun = false;
   savedFlightPos = null;
@@ -363,15 +511,180 @@ btnOpenArmory.addEventListener('click', () => {
   openArmoryMenu(false);
 });
 
+function triggerMultiverseShiftManual() {
+  if (!multiverse || !player || gameState !== 'playing') return;
+  const res = multiverse.triggerShift(player.position, null, 'manual');
+  if (res) {
+    player.triggerMultiversePose();
+    pushStylePopup(`MULTIVERSE: ${res.theme.label}`, res.theme.curtainColor);
+    sound.playEquip();
+  }
+}
+
+function cycleSuitLive() {
+  if (!player || gameState !== 'playing') return;
+  const all = getAllArmors();
+  if (all.length === 0) return;
+  const idx = Math.max(0, all.findIndex((a) => a.id === selectedId));
+  const next = all[(idx + 1) % all.length];
+  selectArmorById(next.id, false);
+  player.triggerVisorDrop();
+  sound.playEquip();
+  vfx.spawnRing(player.position.clone().add(new THREE.Vector3(0, 1.4, 0)), next.colors.glow, 4.8, 0.28);
+  pushStylePopup(`VISOR LOCKED · ${next.name}`, player.vfxProfile?.blastColor || next.colors.glow);
+}
+
+function rebuildCityPropsManual() {
+  if (!destructibles || gameState !== 'playing') return;
+  const restored = destructibles.rebuildAll(
+    vfx,
+    sound,
+    (liftY) => {
+      if (player.currPhysicsPos.y < liftY) {
+        player.currPhysicsPos.y = liftY;
+        player.velocity.y = Math.max(player.velocity.y, 4.5);
+        player.physics?.setPlayerFeetPosition(player.currPhysicsPos);
+      }
+    },
+    player.currPhysicsPos
+  );
+  if (restored > 0) {
+    pushStylePopup(`NANOTECH REBUILD x${restored}`, '#5ce1ff');
+    vfx.spawnAnamorphicFlare(player.position.clone().add(new THREE.Vector3(0, 1.6, 0)), '#5ce1ff', 10, 0.25);
+  } else {
+    pushStylePopup('CITY STRUCTURES INTACT', '#7dd3fc');
+  }
+}
+
+function getSkyDomeLockedTargets() {
+  if (!combat || !camera) return [];
+  const camDir = player.getAimDirection(camera);
+  const scored = [];
+  for (const e of combat.enemies) {
+    if (e.hp <= 0) continue;
+    _tmpLockToE.subVectors(e.mesh.position, camera.position);
+    const dist = _tmpLockToE.length();
+    if (dist > 340 || dist < 0.01) continue;
+    const dot = _tmpLockToE.divideScalar(dist).dot(camDir);
+    if (dot > 0.35 || dist < 65) {
+      scored.push({ e, score: dot * 40 - dist * 0.08 });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 8).map((s) => s.e);
+}
+
+function releaseSkyDomeBarrage() {
+  const lockedTargets = getSkyDomeLockedTargets();
+  skyDomeHolding = false;
+  if (player) {
+    player.skyDomeLockActive = false;
+    player.skyDomePitchKick = 0.14;
+  }
+  vfx?.setSkyDomeLock?.(false);
+  skydomeHud?.classList.add('hidden');
+  if (player?.triggerMissiles()) {
+    player.missilesLaunched = true; // Launch upgraded Sky-Dome curving wave right on release
+    const dir = player.getAimDirection(camera);
+    const col = player.vfxProfile?.blastColor || player.armor.colors.glow;
+    combat.fireMissileSalvo(
+      player.getMissilePodWorldPositions(),
+      dir,
+      Math.max(player.armor.stats.missiles, lockedTargets.length || player.armor.stats.missiles),
+      col,
+      Math.round(player.armor.stats.damage * COMBAT.missileMultiplier),
+      lockedTargets,
+      true
+    );
+    pushStylePopup(`SKY-DOME BARRAGE x${Math.max(1, lockedTargets.length)}`, col);
+  }
+}
+
+function updateSkyDomeLocks(rawDt) {
+  const canLock =
+    player && !player.isDying && player.missileCooldown <= 0 && !player.guard.active && !player.meteor.phase;
+  const wantsLock =
+    gameState === 'playing' &&
+    canLock &&
+    !weaponWheelOpen &&
+    ((eHeld && performance.now() - eDownAt >= 150) ||
+      (input.firing && activeWeaponMode === 'missile'));
+  if (!wantsLock) {
+    if (skyDomeHolding) {
+      releaseSkyDomeBarrage();
+    } else {
+      vfx?.setSkyDomeLock?.(false);
+      skydomeHud?.classList.add('hidden');
+      if (player) player.skyDomeLockActive = false;
+    }
+    return;
+  }
+
+  skyDomeHolding = true;
+  if (player) player.skyDomeLockActive = true;
+  const col = player?.vfxProfile?.blastColor || '#5ce1ff';
+  vfx?.setSkyDomeLock?.(true, player.position, col, rawDt);
+  skydomeHud?.classList.remove('hidden');
+
+  if (skydomeLocksEl && camera) {
+    const targets = getSkyDomeLockedTargets();
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let poolIdx = 0;
+    for (const e of targets) {
+      _tmpLockProj.copy(e.mesh.position).project(camera);
+      if (_tmpLockProj.z > 1) continue;
+      let node = skyDomeLockPool[poolIdx];
+      if (!node) {
+        node = document.createElement('div');
+        node.className = 'skydome-lock-tri';
+        skydomeLocksEl.appendChild(node);
+        skyDomeLockPool.push(node);
+      }
+      node.style.display = 'block';
+      node.style.left = `${(_tmpLockProj.x * 0.5 + 0.5) * w}px`;
+      node.style.top = `${(-_tmpLockProj.y * 0.5 + 0.5) * h}px`;
+      poolIdx++;
+    }
+    for (let i = poolIdx; i < skyDomeLockPool.length; i++) {
+      skyDomeLockPool[i].style.display = 'none';
+    }
+  }
+}
+
+function fireActiveWeaponMode() {
+  if (!player || !player.armor || player.isDying) return;
+  if (activeWeaponMode === 'repulsor') tryFireRepulsor();
+  else if (activeWeaponMode === 'blade') player.triggerMelee(input, getNearestMeleeTarget());
+  else if (activeWeaponMode === 'singularity') player.triggerSingularity(camera);
+  else if (activeWeaponMode === 'unibeam') tryFireUnibeam();
+  // 'missile' handles Hold-LMB Sky-Dome lock & release directly
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') {
     e.preventDefault();
     if (e.repeat) return;
-    if (gameState === 'playing') openArmoryMenu(true);
-    else if (gameState === 'menu') setStatePlaying(false);
+    if (gameState === 'menu') {
+      setStatePlaying(false);
+      return;
+    }
+    if (gameState === 'playing' && !player?.isDying) {
+      tabHeld = true;
+      tabDownAt = performance.now();
+    }
     return;
   }
   if (gameState !== 'playing') return;
+
+  if (weaponWheelOpen && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
+    const idx = Number(e.code.slice(5)) - 1;
+    if (WEAPON_MODES[idx]) {
+      setWeaponMode(WEAPON_MODES[idx].key, true);
+      closeWeaponWheel(true);
+    }
+    return;
+  }
 
   if (controls.key(e.code, true)) {
     if (e.code === 'Space' && !e.repeat) player.onSpacePressed();
@@ -386,6 +699,18 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyX':
       if (!e.repeat) player.meteor.start(player);
+      break;
+    case 'KeyT':
+      if (!e.repeat) triggerMultiverseShiftManual();
+      break;
+    case 'KeyU':
+      if (!e.repeat) cycleSuitLive();
+      break;
+    case 'KeyL':
+      if (!e.repeat) rebuildCityPropsManual();
+      break;
+    case 'KeyK':
+      if (!e.repeat) player.triggerSingularity(camera);
       break;
     case 'KeyO':
       if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !player.isDying && !combat.rival) {
@@ -414,7 +739,10 @@ window.addEventListener('keydown', (e) => {
       tryFireUnibeam();
       break;
     case 'KeyE':
-      tryFireMissiles();
+      if (!e.repeat) {
+        eHeld = true;
+        eDownAt = performance.now();
+      }
       break;
     default:
       break;
@@ -422,6 +750,27 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    if (tabHeld) {
+      tabHeld = false;
+      if (weaponWheelOpen) {
+        closeWeaponWheel(true);
+      } else if (gameState === 'playing' && performance.now() - tabDownAt < 145) {
+        openArmoryMenu(true);
+      }
+    }
+    return;
+  }
+  if (e.code === 'KeyE') {
+    const heldMs = performance.now() - eDownAt;
+    eHeld = false;
+    if (skyDomeHolding) {
+      releaseSkyDomeBarrage();
+    } else if (gameState === 'playing' && heldMs < 150) {
+      tryFireMissiles();
+    }
+  }
   if (e.code === 'KeyG') player?.guard.liftKey();
   controls.key(e.code, false);
 });
@@ -429,15 +778,30 @@ window.addEventListener('keyup', (e) => {
 canvas.addEventListener('mousedown', (e) => {
   if (gameState !== 'playing') return;
   sound.ensureContext();
+  if (weaponWheelOpen) {
+    if (e.button === 0) pendingLmbBuffer = true;
+    closeWeaponWheel(true);
+    return;
+  }
   if (document.pointerLockElement !== canvas) {
     tryRequestPointerLock();
   }
-  if (e.button === 0) input.firing = true;
+  if (e.button === 0) {
+    input.firing = true;
+    if (activeWeaponMode === 'blade' || activeWeaponMode === 'singularity' || activeWeaponMode === 'unibeam') {
+      fireActiveWeaponMode();
+    }
+  }
   if (e.button === 2) tryFireUnibeam();
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) input.firing = false;
+  if (e.button === 0) {
+    input.firing = false;
+    if (skyDomeHolding && !eHeld) {
+      releaseSkyDomeBarrage();
+    }
+  }
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -510,7 +874,20 @@ function tryFireRepulsor() {
   const muzzle = player.getMuzzleWorldPos(false);
   const aimPoint = getAssistedAimPoint();
   const dir = aimPoint.sub(muzzle).normalize();
-  combat.fireRepulsor(muzzle, dir, player.armor.colors.glow, player.armor.stats.damage);
+  const chainBoost = player.consumeBoostStrikeCharge();
+  const col = chainBoost ? '#ffd166' : player.vfxProfile?.blastColor || player.armor.colors.glow;
+  const dmg = chainBoost ? Math.round(player.armor.stats.damage * 1.35) : player.armor.stats.damage;
+  if (chainBoost) {
+    chargeFlashTimer = 0.24;
+    reticleChargeArc?.classList.add('flash');
+    swingChainCount += 1;
+    swingChainTimer = 3.2;
+    pushStylePopup(
+      swingChainCount > 1 ? `SWING CHAIN x${swingChainCount}` : 'BOOST STRIKE!',
+      '#ffd166'
+    );
+  }
+  combat.fireRepulsor(muzzle, dir, col, dmg);
 }
 
 function tryFireUnibeam() {
@@ -527,24 +904,38 @@ function processPlayerCombatEvents() {
   const events = player.consumeCombatEvents();
   if (events.length === 0 || !player.armor) return;
 
+  const suitFxColor = player.vfxProfile?.blastColor || player.armor.colors.glow;
+
   for (const ev of events) {
     if (ev.type === 'meteor') {
-      combat.startShockwave(ev.origin, player.armor.colors.glow);
-      vfx.spawnShockwaveDome(ev.origin, player.armor.colors.glow, 16.5, 0.54);
-      vfx.spawnAnamorphicFlare(ev.origin.clone().add(new THREE.Vector3(0, 1.0, 0)), player.armor.colors.glow, 16.0, 0.28, camera.position);
+      combat.startShockwave(ev.origin, suitFxColor);
+      vfx.spawnShockwaveDome(ev.origin, suitFxColor, 16.5, 0.54);
+      vfx.spawnAnamorphicFlare(ev.origin.clone().add(new THREE.Vector3(0, 1.0, 0)), suitFxColor, 16.0, 0.28, camera.position);
+      destructibles?.shatterAt?.(ev.origin, 22, new THREE.Vector3(0, 1, 0), vfx, sound);
       hitStopTimer = Math.max(hitStopTimer, 0.085);
     } else if (ev.type === 'hero_landing') {
-      hitStopTimer = Math.max(hitStopTimer, 0.055);
+      hitStopTimer = Math.max(hitStopTimer, ev.hitstop || 0.075);
+      destructibles?.shatterAt?.(ev.origin, 14, new THREE.Vector3(0, 1, 0), vfx, sound);
+      pushStylePopup('SUPERHERO SLAM', suitFxColor);
+    } else if (ev.type === 'medium_landing') {
+      pushStylePopup(ev.mode === 'slide' ? 'HEEL-SPARK SLIDE' : 'MOMENTUM ROLL', '#7dd3fc');
+    } else if (ev.type === 'singularity') {
+      vfx.spawnSingularity(ev.origin, ev.dir, ev.color, (detPos, rad) => {
+        destructibles?.shatterAt?.(detPos, rad * 0.72, null, vfx, sound);
+        player.triggerCameraShake(0.65, new THREE.Vector3(0, -1, 0));
+        hitStopTimer = Math.max(hitStopTimer, 0.068);
+      });
+      pushStylePopup('SINGULARITY VORTEX', ev.color);
     } else if (ev.type === 'unibeam') {
       const aimPoint = getAssistedAimPoint();
       const dir = aimPoint.sub(ev.muzzle).normalize();
       const hits = combat.fireUnibeam(
         ev.muzzle,
         dir,
-        player.armor.colors.glow,
+        suitFxColor,
         player.armor.stats.unibeamDamage
       );
-      vfx.spawnAnamorphicFlare(ev.muzzle, player.armor.colors.glow, 10.5, 0.22, camera.position);
+      vfx.spawnAnamorphicFlare(ev.muzzle, suitFxColor, 10.5, 0.22, camera.position);
       if (hits > 0) hitStopTimer = Math.max(hitStopTimer, 0.065);
     } else if (ev.type === 'missiles') {
       const dir = player.getAimDirection(camera);
@@ -552,7 +943,7 @@ function processPlayerCombatEvents() {
         ev.origins,
         dir,
         player.armor.stats.missiles,
-        player.armor.colors.glow,
+        suitFxColor,
         Math.round(player.armor.stats.damage * COMBAT.missileMultiplier)
       );
     } else if (ev.type.startsWith('melee_')) {
@@ -561,7 +952,10 @@ function processPlayerCombatEvents() {
       const isSpin = ev.type === 'melee_spin';
       const isHeavy = ev.type === 'melee_heavy' || isSpin || isSlam;
       const isKick = ev.type === 'melee_kick';
-      const dmg = COMBAT.melee[ev.type.slice(6)].damage;
+      const chainBonus = player.consumeBoostStrikeCharge();
+      const baseDmg = COMBAT.melee[ev.type.slice(6)].damage;
+      const dmg = chainBonus ? Math.round(baseDmg * 1.3) : baseDmg;
+      const bladeCol = player.vfxProfile?.bladeColor || suitFxColor;
       sound.playMelee(isHeavy);
       const range = isSlam ? 2.0 : isKick ? 7.2 : isSpin ? 6.8 : 5.8;
       const radius = isSlam ? 13.0 : isSpin ? 8.2 : isHeavy ? 6.2 : 5.0;
@@ -570,16 +964,20 @@ function processPlayerCombatEvents() {
       const vfxPos = ev.limbPos || ev.origin.clone().addScaledVector(strikeDir, 1.3);
 
       if (!isSlam) {
-        vfx.spawnMuzzleFlash(vfxPos, player.armor.colors.glow, isHeavy || isKick ? 1.3 : 0.85);
+        vfx.spawnMuzzleFlash(vfxPos, bladeCol, isHeavy || isKick ? 1.3 : 0.85);
         vfx.spawnRing(
           vfxPos,
-          player.armor.colors.glow,
+          bladeCol,
           isHeavy || isKick ? 4.4 : 2.6,
           0.22,
           vfxPos.clone().add(strikeDir)
         );
       } else {
-        hitStopTimer = Math.max(hitStopTimer, 0.072);
+        hitStopTimer = Math.max(hitStopTimer, ev.hitstop || 0.075);
+      }
+
+      if (isHeavy || isSlam) {
+        destructibles?.shatterAt?.(ev.origin, isSlam ? 16 : 9, strikeDir, vfx, sound);
       }
 
       const { hitCount } = combat.performMeleeStrike(
@@ -589,15 +987,22 @@ function processPlayerCombatEvents() {
         radius,
         dmg,
         knock,
-        player.armor.colors.glow,
+        bladeCol,
         camera
       );
       if (hitCount > 0) {
         hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
         player.triggerCameraShake(isHeavy || isKick ? 0.56 : 0.3, strikeDir);
         sound.playExplosion(isSlam || isHeavy);
+        if (chainBonus) {
+          swingChainCount += 1;
+          swingChainTimer = 3.2;
+          reticleChargeArc?.classList.add('flash');
+          chargeFlashTimer = 0.24;
+          pushStylePopup(`SWING CHAIN x${swingChainCount}`, bladeCol);
+        }
       } else if (!isSlam) {
-        vfx.spawnSpark(vfxPos, player.armor.colors.glow, isHeavy ? 9 : 5);
+        vfx.spawnSpark(vfxPos, bladeCol, isHeavy ? 9 : 5);
       }
     }
   }
@@ -772,6 +1177,21 @@ function updateHUD() {
 
   cdUnibeam.style.width = `${(1 - player.unibeamCooldown / player.unibeamMaxCd) * 100}%`;
   cdMissiles.style.width = `${(1 - player.missileCooldown / player.missileMaxCd) * 100}%`;
+  if (cdSingularity) {
+    cdSingularity.style.width = `${(1 - player.singularityCooldown / player.singularityMaxCd) * 100}%`;
+  }
+  if (hudThemePill && multiverse) {
+    hudThemePill.textContent = multiverse.currentTheme.label;
+  }
+  if (hudDamagedPill && destructibles) {
+    const dmgCnt = destructibles.damagedCount;
+    hudDamagedPill.classList.toggle('hidden', dmgCnt <= 0);
+    if (dmgCnt > 0) hudDamagedPill.textContent = `${dmgCnt} DAMAGED · L REBUILD`;
+  }
+  if (reticleChargeArc) {
+    reticleChargeArc.classList.toggle('charged', player.boostChainTimer > 0);
+    if (chargeFlashTimer <= 0) reticleChargeArc.classList.remove('flash');
+  }
   drawRadar();
 }
 
@@ -797,7 +1217,22 @@ function animate() {
   if (!city || !player) return;
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
+
+  if (tabHeld && !weaponWheelOpen && gameState === 'playing' && performance.now() - tabDownAt >= 145) {
+    openWeaponWheel();
+  }
+  if (swingChainTimer > 0) {
+    swingChainTimer = Math.max(0, swingChainTimer - dt);
+    if (swingChainTimer <= 0) swingChainCount = 0;
+  }
+  if (chargeFlashTimer > 0) {
+    chargeFlashTimer = Math.max(0, chargeFlashTimer - dt);
+  }
+
   let simDt = gameState === 'playing' ? player.guard.scaleDelta(dt) : dt;
+  if (weaponWheelOpen && gameState === 'playing') {
+    simDt *= 0.2;
+  }
   if (hitStopTimer > 0) {
     hitStopTimer = Math.max(0, hitStopTimer - dt);
     simDt = Math.min(simDt, dt * 0.08);
@@ -821,21 +1256,34 @@ function animate() {
 
   city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
   hallOfArmor.update(simDt, elapsed, selectedId);
-  vfx.update(simDt);
+  multiverse?.update(dt, elapsed, player.position, camera, (theme) => {
+    player.triggerMultiversePose();
+    pushStylePopup(`PORTAL SHIFT: ${theme.label}`, theme.curtainColor);
+    sound.playEquip();
+  });
+  destructibles?.update(simDt);
+  vfx.update(simDt, physics, combat.enemies, combat);
 
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;
 
   if (gameState === 'playing') {
+    updateSkyDomeLocks(rawDt);
     if (player.armorAssemblyTimer > 0) {
       player.armorAssemblyTimer = 0;
       player.stepArmorAssembly(0);
     }
     if (!player.isDying) {
-      if (input.firing) {
+      if (input.firing && !weaponWheelOpen && activeWeaponMode === 'repulsor') {
         tryFireRepulsor();
       } else {
         getAssistedAimPoint();
       }
+    }
+    if (player.boosting && !supersonicAnnounced) {
+      supersonicAnnounced = true;
+      pushStylePopup('SUPERSONIC', '#5ce1ff');
+    } else if (!player.boosting) {
+      supersonicAnnounced = false;
     }
 
     accumulator += simDt;
@@ -903,7 +1351,7 @@ function animate() {
       ? CHARACTER_PHYSICS_CONFIG.cameraDistFlight
       : CHARACTER_PHYSICS_CONFIG.cameraDistGround;
     const slamWeight = player.meteor.cameraWeight;
-    const viewPitch = THREE.MathUtils.lerp(player.pitch, player.meteor.cameraPitch, slamWeight);
+    const viewPitch = THREE.MathUtils.lerp(player.pitch + player.skyDomePitchKick, player.meteor.cameraPitch, slamWeight);
     const camOffset = new THREE.Vector3(
       CHARACTER_PHYSICS_CONFIG.cameraSideOffset,
       CHARACTER_PHYSICS_CONFIG.cameraUpOffset + 0.55 * ultCamWeight,
@@ -932,6 +1380,7 @@ function animate() {
         14
       );
     camera.lookAt(lookTarget);
+    camera.rotateZ(player.cameraBankRoll);
 
     if (player.hp <= 0 && !player.isDying) {
       player.startDeathSequence();
@@ -1028,6 +1477,7 @@ async function boot() {
   })
   vfx = new VFXManager(scene);
   vfx.onStreetIncident=city.transit.alarm;
+  multiverse = new MultiverseController(scene, city.lights, city.stage.u, vfx);
   player = new IronManPlayer(scene, vfx, sound);
   combat = new CombatManager(scene, vfx, sound, null, player.meteor);
   waves.combat = combat;
@@ -1039,6 +1489,10 @@ async function boot() {
   } catch (err) {
     console.warn('Rapier3D init failed, using fallback collision solver:', err);
   }
+  destructibles = new DestructibleManager(scene, physics);
+  destructibles.populateArcCity(city.rooftopPads);
+  combat.destructibles = destructibles;
+  setWeaponMode('repulsor', false);
   selectArmorById(selectedId, false);
   player.reset(city.spawnPad);
   menuBestScore.textContent = waves.bestScore.toLocaleString();

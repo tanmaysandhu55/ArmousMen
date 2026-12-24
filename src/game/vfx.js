@@ -15,6 +15,7 @@ export class VFXManager {
     this.cracks = [];
     this.arcs = [];
     this.domes = [];
+    this.singularities = [];
 
     this._spherePool = [];
     this._trailPool = [];
@@ -28,6 +29,8 @@ export class VFXManager {
     this._domePool = [];
     this._shardPool = [];
     this._flarePool = [];
+    this._singDir = new THREE.Vector3();
+    this._singTan = new THREE.Vector3();
 
     this.sphereGeo = new THREE.SphereGeometry(1, 8, 8);
     this.ringGeo = new THREE.RingGeometry(0.75, 1.0, 28);
@@ -45,6 +48,25 @@ export class VFXManager {
     this.flareGeo = new THREE.PlaneGeometry(1, 0.14);
     this.debrisGeo = new THREE.BoxGeometry(0.62, 0.22, 0.88);
     this.crackGeo = this._createGroundCrackGeo();
+
+    // Cached Sky-Dome Multi-Lock Holographic Wireframe Dome (CustomBlending for clean alpha)
+    const domeWireGeo = new THREE.SphereGeometry(76, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    this.skyDomeMat = new THREE.MeshBasicMaterial({
+      color: '#5ce1ff',
+      wireframe: true,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    this.skyDomeMesh = new THREE.Mesh(domeWireGeo, this.skyDomeMat);
+    this.skyDomeMesh.visible = false;
+    this.group.add(this.skyDomeMesh);
   }
 
   _createGroundCrackGeo() {
@@ -235,10 +257,11 @@ export class VFXManager {
     });
   }
 
-  spawnInkSmoke(pos, count = 6, scale = 1.0, dir = null) {
+  spawnInkSmoke(pos, count = 6, scale = 1.0, dir = null, tintHex = null) {
     for (let i = 0; i < count; i++) {
       const slot = this._acquire(this._spherePool, this.sphereGeo, false, false);
-      slot.mat.color.set(i % 2 === 0 ? '#1b1626' : '#2a2238');
+      if (tintHex) slot.mat.color.set(tintHex);
+      else slot.mat.color.set(i % 2 === 0 ? '#1b1626' : '#2a2238');
       slot.mat.opacity = 0.58;
       const size = (0.34 + Math.random() * 0.45) * scale;
       slot.mesh.scale.setScalar(size);
@@ -726,7 +749,104 @@ export class VFXManager {
     this.beams.push({ mesh, coreGeo, coreMat, life: 0, maxLife: duration });
   }
 
-  update(dt) {
+  spawnHeelSparks(pos, velDir = null, count = 5) {
+    const back = velDir && velDir.lengthSq() > 0.01 ? velDir.clone().normalize().negate() : new THREE.Vector3(0, 0.3, -1);
+    for (let i = 0; i < count; i++) {
+      const slot = this._acquire(this._shardPool, this.shardGeo, false, true);
+      slot.mat.color.set(i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fbbf24' : '#38bdf8');
+      slot.mat.opacity = 0.95;
+      const size = 0.28 + Math.random() * 0.25;
+      slot.mesh.scale.setScalar(size);
+      slot.mesh.position.set(pos.x + (Math.random() - 0.5) * 0.4, pos.y + 0.12, pos.z + (Math.random() - 0.5) * 0.4);
+      const vel = back.clone().multiplyScalar(10 + Math.random() * 14);
+      vel.y += 2.5 + Math.random() * 5.0;
+      vel.x += (Math.random() - 0.5) * 5.0;
+      vel.z += (Math.random() - 0.5) * 5.0;
+      slot.mesh.lookAt(slot.mesh.position.clone().add(vel));
+      this.particles.push({
+        slot,
+        mesh: slot.mesh,
+        vel,
+        life: 0,
+        maxLife: 0.22 + Math.random() * 0.14,
+        startScale: size,
+        baseOpacity: 0.95,
+        gravity: 16,
+      });
+    }
+  }
+
+  setSkyDomeLock(active, originPos = null, colorHex = '#5ce1ff', dt = 0.016) {
+    if (!this.skyDomeMesh) return;
+    this.skyDomeMesh.visible = Boolean(active);
+    if (!active || !originPos) return;
+    this.skyDomeMesh.position.set(originPos.x, Math.max(0, originPos.y - 6), originPos.z);
+    this.skyDomeMat.color.set(colorHex);
+    this.skyDomeMesh.rotation.y += dt * 0.28;
+    this.skyDomeMat.opacity = 0.22 + Math.sin(performance.now() * 0.008) * 0.06;
+  }
+
+  spawnSingularity(originPos, dir, accentColor = '#a855f7', onDetonate = null) {
+    const coreMat = new THREE.MeshBasicMaterial({ color: '#0b031a' });
+    const coreMesh = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 12), coreMat);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: accentColor,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    const accretion = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.24, 8, 36), haloMat);
+    accretion.rotation.x = Math.PI * 0.36;
+
+    const vortexMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      wireframe: true,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    const groundVortex = new THREE.Mesh(new THREE.RingGeometry(1.8, 12.5, 24, 2), vortexMat);
+    groundVortex.rotation.x = -Math.PI / 2;
+
+    const root = new THREE.Group();
+    root.position.copy(originPos);
+    root.add(coreMesh, accretion, groundVortex);
+    this.group.add(root);
+
+    this.singularities.push({
+      root,
+      coreMesh,
+      accretion,
+      groundVortex,
+      coreMat,
+      haloMat,
+      vortexMat,
+      vel: dir.clone().normalize().multiplyScalar(48),
+      life: 0,
+      flightTime: 0.48,
+      maxLife: 2.55,
+      pullRadius: 42,
+      accentColor,
+      onDetonate,
+      swirlTick: 0,
+    });
+    this.spawnAnamorphicFlare(originPos, accentColor, 8.0, 0.22);
+  }
+
+  update(dt, physics = null, enemies = null, combat = null) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life += dt;
@@ -842,10 +962,93 @@ export class VFXManager {
       d.mesh.scale.setScalar(0.5 + d.maxRadius * easeOut);
       d.slot.mat.opacity = d.baseOpacity * (1 - t);
     }
+
+    for (let i = this.singularities.length - 1; i >= 0; i--) {
+      const s = this.singularities[i];
+      s.life += dt;
+      if (s.life <= s.flightTime) {
+        s.root.position.addScaledVector(s.vel, dt);
+        s.vel.multiplyScalar(Math.exp(-2.8 * dt));
+        // Anchor above street/surface instead of sinking underground when aimed downward
+        const minSurfaceY = 1.4;
+        if (s.root.position.y < minSurfaceY) {
+          s.root.position.y = minSurfaceY;
+          s.vel.set(0, 0, 0);
+          s.flightTime = s.life;
+        }
+      } else {
+        const pullT = (s.life - s.flightTime) / Math.max(0.1, s.maxLife - s.flightTime);
+        const pulse = 1.0 + Math.sin(s.life * 14) * 0.16 + pullT * 0.45;
+        s.coreMesh.scale.setScalar(0.85 + pullT * 0.9);
+        s.accretion.scale.setScalar(pulse * 1.45);
+        s.accretion.rotation.z += dt * 7.5;
+        s.accretion.rotation.y += dt * 4.2;
+        s.groundVortex.rotation.z -= dt * 5.2;
+        s.groundVortex.scale.setScalar(1.0 + Math.sin(s.life * 8) * 0.12);
+
+        const center = s.root.position;
+        physics?.applySingularityPull?.(center, s.pullRadius, 52, dt);
+
+        if (enemies && enemies.length > 0) {
+          for (const e of enemies) {
+            if (e.hp <= 0 || !e.mesh) continue;
+            this._singDir.subVectors(center, e.mesh.position);
+            const dist = this._singDir.length();
+            if (dist > 1.5 && dist < s.pullRadius) {
+              this._singDir.divideScalar(dist);
+              this._singTan.set(-this._singDir.z, 0.12, this._singDir.x).normalize();
+              const pullFactor = (1 - dist / s.pullRadius) * (e.type === 'dreadnought' ? 28 : 68);
+              e.vel.addScaledVector(this._singDir, pullFactor * dt);
+              e.vel.addScaledVector(this._singTan, pullFactor * 0.65 * dt);
+              e.stunTimer = Math.max(e.stunTimer || 0, 0.2);
+            }
+          }
+        }
+
+        s.swirlTick += dt;
+        if (s.swirlTick >= 0.08) {
+          s.swirlTick = 0;
+          this.spawnChargeSwirl(center, s.accentColor, 2);
+          if (Math.random() < 0.5) {
+            this.spawnInkSmoke(center, 1, 0.9, null, '#180c2e');
+          }
+        }
+      }
+
+      if (s.life >= s.maxLife) {
+        const detPos = s.root.position.clone();
+        this.spawnShockwaveDome(detPos, s.accentColor, 26, 0.56);
+        this.spawnAnamorphicFlare(detPos, '#38bdf8', 14, 0.34);
+        this.spawnExplosion(detPos, s.accentColor, 2.2, 26);
+        this.spawnDiamondShards(detPos, '#38bdf8', 16, new THREE.Vector3(0, 1, 0), 1.4);
+        physics?.applyRadialImpulse?.(detPos, s.pullRadius, 155);
+        s.onDetonate?.(detPos, s.pullRadius);
+        if (combat && enemies) {
+          for (const e of enemies) {
+            if (e.hp <= 0) continue;
+            const d = e.mesh.position.distanceTo(detPos);
+            if (d <= s.pullRadius) {
+              const dmg = Math.round(210 * (1 - (d / s.pullRadius) * 0.45));
+              const push = e.mesh.position.clone().sub(detPos).normalize().multiplyScalar(42);
+              combat.damageEnemy(e, dmg, e.mesh.position.clone(), s.accentColor, push);
+            }
+          }
+        }
+        this.group.remove(s.root);
+        s.coreMesh.geometry.dispose();
+        s.accretion.geometry.dispose();
+        s.groundVortex.geometry.dispose();
+        s.coreMat.dispose();
+        s.haloMat.dispose();
+        s.vortexMat.dispose();
+        this.singularities.splice(i, 1);
+      }
+    }
   }
 
   clear() {
     this.showSlamTarget(null);
+    this.setSkyDomeLock(false);
     for (const p of this.particles) this._release(p.slot);
     for (const r of this.rings) this._release(r.slot);
     for (const c of this.cracks) this._release(c.slot);
@@ -867,5 +1070,15 @@ export class VFXManager {
     this.arcs.length = 0;
     this.domes.length = 0;
     this.beams.length = 0;
+    for (const s of this.singularities) {
+      this.group.remove(s.root);
+      s.coreMesh.geometry.dispose();
+      s.accretion.geometry.dispose();
+      s.groundVortex.geometry.dispose();
+      s.coreMat.dispose();
+      s.haloMat.dispose();
+      s.vortexMat.dispose();
+    }
+    this.singularities.length = 0;
   }
 }

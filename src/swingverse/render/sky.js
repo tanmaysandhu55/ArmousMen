@@ -17,7 +17,7 @@ export function firmament(ctx,sky){
     fragmentShader:`
       uniform float time,night,paint;
       uniform sampler2D dye,leeward;
-      uniform vec3 sun;
+      uniform vec3 sun,themeWeights;
       varying vec3 direction;
       float skySeed(vec3 p) {
         p=fract(p*vec3(.1142,.1031,.1227));
@@ -95,6 +95,25 @@ export function firmament(ctx,sky){
         real+=vec3(.9,.65,.37)*(pow(max(0.,starward),70.)+disc);
         air=mix(real*(1.-.66*night),air,paint);
         air=mix(air,vec3(.26,.227,.446)*(1.-.68*night),1.-smoothstep(-.16,.012,height));
+        // Multiverse Theme Shift (x: Sunny Metropolis, y: Neon Cyber-City, z: Red-Rock Canyon)
+        float cyberW=clamp(themeWeights.y,0.,1.);
+        if(cyberW>.001){
+          vec3 cyberZen=vec3(.045,.038,.175);
+          vec3 cyberHor=mix(vec3(.14,.065,.32),vec3(.05,.46,.68),smoothstep(-.35,.55,glowDir));
+          vec3 cyberSky=mix(cyberHor,cyberZen,smoothstep(-.02,.64,height));
+          cyberSky+=vec3(.92,.14,.62)*(.24*exp(-abs(height-.08)*9.)+.35*pow(max(0.,starward),18.));
+          cyberSky+=twilight(ray,max(.12,height))*(.85+.35*sin(time*2.2));
+          air=mix(air,cyberSky,cyberW);
+        }
+        float canyonW=clamp(themeWeights.z,0.,1.);
+        if(canyonW>.001){
+          vec3 canZen=vec3(.34,.11,.08);
+          vec3 canHor=mix(vec3(.96,.48,.19),vec3(.88,.26,.14),smoothstep(-.2,.55,glowDir));
+          vec3 canSky=mix(canHor,canZen,smoothstep(-.04,.72,height));
+          canSky+=vec3(1.15,.66,.28)*(exp((starward-1.)*18.)*.55+disc*.95);
+          canSky+=vec3(.35,.09,.03)*(1.-smoothstep(-.06,.22,height));
+          air=mix(air,canSky,canyonW);
+        }
         gl_FragColor=vec4(air,1.);
       }`,
     side:T.BackSide,depthWrite:false

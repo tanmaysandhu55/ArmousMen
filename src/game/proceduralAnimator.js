@@ -221,6 +221,15 @@ export class ProceduralAnimator {
       dodgeMode = 'ground_roll',
       dodgeProgress = 0,
       dodgeDir = 1,
+      mediumLandingMode = 'none',
+      mediumLandingProgress = 0,
+      multiversePoseActive = false,
+      skyDomeLockActive = false,
+      visorDropProgress = 1,
+      microJetDirX = 0,
+      microJetBraking = false,
+      isNanotechSuit = false,
+      vfxProfile = null,
       maxFlightSpeed = 62,
       walkSpeed = 4,
       runSpeed = 9,
@@ -452,6 +461,41 @@ export class ProceduralAnimator {
       tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.56, hw);
       tElbowL = THREE.MathUtils.lerp(tElbowL, -0.38, hw);
       tHandLX = THREE.MathUtils.lerp(tHandLX, -0.2, hw);
+    }
+
+    // Momentum-Preserving Medium Landing: Forward Combat Roll OR Heel-Spark Slide
+    let mediumRollPitchAdd = 0;
+    if (mediumLandingMode !== 'none' && !isDying) {
+      const mEnv = Math.sin(clamp01(mediumLandingProgress) * Math.PI);
+      if (mediumLandingMode === 'roll') {
+        mediumRollPitchAdd = smoothstep(0.02, 0.92, mediumLandingProgress) * Math.PI * 2;
+        tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.68, mEnv);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.72, mEnv);
+        tHeadX = THREE.MathUtils.lerp(tHeadX, 0.55, mEnv);
+        tHipL = THREE.MathUtils.lerp(tHipL, -1.25, mEnv);
+        tHipR = THREE.MathUtils.lerp(tHipR, -1.15, mEnv);
+        tKneeL = THREE.MathUtils.lerp(tKneeL, 1.95, mEnv);
+        tKneeR = THREE.MathUtils.lerp(tKneeR, 1.85, mEnv);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, -0.82, mEnv);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, -0.82, mEnv);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, -1.6, mEnv);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, -1.6, mEnv);
+      } else {
+        // Sleek heel-spark momentum slide leaning back into friction
+        tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.62, mEnv);
+        tRigPitch = THREE.MathUtils.lerp(tRigPitch, -0.34, mEnv);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, -0.18, mEnv);
+        tHeadX = THREE.MathUtils.lerp(tHeadX, 0.24, mEnv);
+        tHipL = THREE.MathUtils.lerp(tHipL, -0.92, mEnv);
+        tKneeL = THREE.MathUtils.lerp(tKneeL, 0.36, mEnv);
+        tFootLX = THREE.MathUtils.lerp(tFootLX, -0.32, mEnv);
+        tHipR = THREE.MathUtils.lerp(tHipR, 0.34, mEnv);
+        tKneeR = THREE.MathUtils.lerp(tKneeR, 1.24, mEnv);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, 0.64, mEnv);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, 0.56, mEnv);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.62, mEnv);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.62, mEnv);
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -979,6 +1023,28 @@ export class ProceduralAnimator {
       tKneeR = THREE.MathUtils.lerp(tKneeR, 1.15 * slump, dw);
     }
 
+    // Multiverse Zero-G Wide-Armed Levitation / Sky-Dome Lock Stance
+    if ((multiversePoseActive || skyDomeLockActive) && !isDying) {
+      const mFloat = Math.sin(this.hoverPhase * 1.45) * 0.14;
+      const spread = multiversePoseActive ? 1.0 : 0.65;
+      tRigPitch = THREE.MathUtils.lerp(tRigPitch, multiversePoseActive ? -0.18 : 0.05, 0.85);
+      tRigRoll = THREE.MathUtils.lerp(tRigRoll, 0, 0.7);
+      tPelvisY = THREE.MathUtils.lerp(tPelvisY, 1.14 + mFloat, 0.85);
+      tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, -0.16 * spread, 0.85);
+      tChestPitch = THREE.MathUtils.lerp(tChestPitch, -0.14 * spread, 0.85);
+      tHeadX = THREE.MathUtils.lerp(tHeadX, -0.26 * spread, 0.85);
+      tArmLX = THREE.MathUtils.lerp(tArmLX, -0.38, 0.85);
+      tArmRX = THREE.MathUtils.lerp(tArmRX, -0.38, 0.85);
+      tArmLZ = THREE.MathUtils.lerp(tArmLZ, 1.32 * spread + 0.35 * (1 - spread), 0.85);
+      tArmRZ = THREE.MathUtils.lerp(tArmRZ, -1.32 * spread - 0.35 * (1 - spread), 0.85);
+      tElbowL = THREE.MathUtils.lerp(tElbowL, -0.22, 0.85);
+      tElbowR = THREE.MathUtils.lerp(tElbowR, -0.22, 0.85);
+      tHipL = THREE.MathUtils.lerp(tHipL, -0.45, 0.8);
+      tHipR = THREE.MathUtils.lerp(tHipR, 0.16, 0.8);
+      tKneeL = THREE.MathUtils.lerp(tKneeL, 0.92, 0.8);
+      tKneeR = THREE.MathUtils.lerp(tKneeR, 0.38, 0.8);
+    }
+
     // -------------------------------------------------------------------------
     // 9. UNIFIED SPRING-DAMPED SOLVER (smooth zero-snap integration)
     // -------------------------------------------------------------------------
@@ -990,7 +1056,7 @@ export class ProceduralAnimator {
     const zeta = isGroundCrisp ? 0.84 : 0.66;
 
     if (!preserveRigYaw) {
-      rig.rotation.x = stepSpring(s.rigPitch, tRigPitch, bodyOmega, zeta, dt);
+      rig.rotation.x = stepSpring(s.rigPitch, tRigPitch, bodyOmega, zeta, dt) + mediumRollPitchAdd;
       rig.rotation.z = stepSpring(s.rigRoll, tRigRoll, bodyOmega, zeta, dt);
     }
 
@@ -1103,15 +1169,55 @@ export class ProceduralAnimator {
       }
     }
 
-    // Tilted Holographic Orbital Ring during Unibeam or Meteor Lock
+    // Tilted Holographic Orbital Ring during Unibeam, Meteor Lock, Multiverse Shift, or Sky-Dome Lock
     if (parts.orbitalRingGroup) {
-      const ringActive = (unibeamActive || meteorPhase === 'lock') && !isDying;
+      const ringActive = (unibeamActive || meteorPhase === 'lock' || multiversePoseActive || skyDomeLockActive) && !isDying;
       parts.orbitalRingGroup.visible = ringActive;
       if (ringActive) {
-        const pulse = meteorPhase === 'lock' ? 1.0 : clamp01(totalUnibeamW * 1.15);
+        const pulse =
+          meteorPhase === 'lock' || multiversePoseActive || skyDomeLockActive
+            ? 1.05
+            : clamp01(totalUnibeamW * 1.15);
         parts.orbitalRingGroup.scale.setScalar(0.55 + pulse * 0.72);
         parts.orbitalRingGroup.rotation.y += dt * 5.2;
         if (parts.orbitalRingInner) parts.orbitalRingInner.rotation.z -= dt * 8.4;
+      }
+    }
+
+    // Suit-Up / Visor Faceplate Drop animation + Nanotech Wing Bloom + Micro-Jets
+    if (parts.faceplatePivot) {
+      const visorClosed = smoothstep(0.18, 0.82, visorDropProgress);
+      parts.faceplatePivot.rotation.x = -(1 - visorClosed) * 1.12;
+      if (parts.eyeL && parts.eyeR) {
+        const eyeScale = visorDropProgress < 0.75 ? 0.2 : visorDropProgress < 0.92 ? 1.35 : 1.0;
+        parts.eyeL.scale.setScalar(eyeScale);
+        parts.eyeR.scale.setScalar(eyeScale);
+      }
+    }
+
+    if (parts.nanoWings && parts.nanoWings.visible) {
+      const bloom = 0.72 + (boosting ? 0.45 : 0) + (meleeMode !== 'none' ? 0.38 : 0) + speedNorm * 0.22;
+      parts.nanoWings.scale.set(bloom, 0.85 + bloom * 0.2, 1.0);
+    }
+
+    if (parts.microJets) {
+      const airJetActive = !grounded && !isDying;
+      const pushLeft = airJetActive && microJetDirX < -0.1;  // Thrust right-side jets to dodge left
+      const pushRight = airJetActive && microJetDirX > 0.1;  // Thrust left-side jets to dodge right
+      const brakingJets = airJetActive && (microJetBraking || brakeStrength > 0.25);
+      const jFlicker = 0.85 + Math.random() * 0.35;
+
+      parts.microJets.shoulderR.grp.visible = pushLeft || brakingJets;
+      parts.microJets.hipR.grp.visible = pushLeft;
+      parts.microJets.calfR.grp.visible = pushLeft || brakingJets;
+      parts.microJets.shoulderL.grp.visible = pushRight || brakingJets;
+      parts.microJets.hipL.grp.visible = pushRight;
+      parts.microJets.calfL.grp.visible = pushRight || brakingJets;
+
+      for (const mj of Object.values(parts.microJets)) {
+        if (mj.grp.visible) {
+          mj.grp.scale.set(1.0, jFlicker * (brakingJets ? 1.25 : 0.95), 1.0);
+        }
       }
     }
 

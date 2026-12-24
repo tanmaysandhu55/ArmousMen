@@ -31,6 +31,7 @@ export const METEOR = {
 export const COMBAT = {
   unibeamCooldown: 6.5,
   missileCooldown: 4.5,
+  singularityCooldown: 5.5,
   missileMultiplier: 2.1,
   dodgeCooldown: 0.7,
   comboWindow: 1.05,
@@ -45,6 +46,26 @@ export const COMBAT = {
     kick: { damage: 62, cooldown: 0.46 },
     slam: { damage: 105, cooldown: 0.65 },
   },
+};
+
+export const WEAPON_MODES = [
+  { key: 'repulsor', label: 'REPULSOR', sub: 'RAPID PLASMA', color: '#5ce1ff', keyHint: '1' },
+  { key: 'missile', label: 'SKY-DOME SWARM', sub: 'HOLD MULTI-LOCK', color: '#fbbf24', keyHint: '2' },
+  { key: 'blade', label: 'NANOTECH BLADE', sub: '4-HIT COMBO', color: '#ff3366', keyHint: '3' },
+  { key: 'singularity', label: 'SINGULARITY ORB', sub: 'GRAVITY VORTEX', color: '#a855f7', keyHint: '4' },
+  { key: 'unibeam', label: 'ARC UNIBEAM', sub: 'CHEST OVERDRIVE', color: '#38bdf8', keyHint: '5' },
+];
+
+export const LANDING_TIERS = {
+  mediumSpeed: 10.5,
+  mediumHorizSpeed: 13.5,
+  rollDuration: 0.44,
+  slideDuration: 0.54,
+  heroHitstop: 0.075,
+};
+
+export const MULTIVERSE = {
+  poseDuration: 0.68,
 };
 
 // Preset stats are cloned when a custom suit is saved.

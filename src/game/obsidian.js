@@ -188,7 +188,8 @@ export function updateObsidian(combat, e, player, dt) {
       b.origin.copy(pos);
       b.direction.subVectors(pos, b.target);
       b.direction.y = 0;
-      b.direction.normalize();
+      if (b.direction.lengthSq() < 1e-6) b.direction.set(0, 0, 1);
+      else b.direction.normalize();
       b.end
         .set(b.direction.z, 0, -b.direction.x)
         .multiplyScalar(b.side * RIVAL.dodgeDistance)

@@ -835,3 +835,263 @@ body,
 
 .density {display:flex;align-items:center;gap:8px;color:#91dcef;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.08em}
 .density select {background:#101d31;color:#eefaff;border:1px solid #426477;padding:7px;border-radius:5px}
+
+/* Spellscape Reticle Charge Arc, Style Telemetry, Sky-Dome Lock & Radial Weapon Wheel */
+.reticle-charge-arc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  margin-left: -29px;
+  margin-top: -29px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: rgba(92, 225, 255, 0.22);
+  border-right-color: rgba(92, 225, 255, 0.22);
+  transform: rotate(-45deg) scale(0.92);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  pointer-events: none;
+}
+
+.reticle-charge-arc.charged {
+  border-top-color: #ffd166;
+  border-right-color: #5ce1ff;
+  border-left-color: rgba(92, 225, 255, 0.65);
+  box-shadow: 0 0 18px rgba(92, 225, 255, 0.65);
+  transform: rotate(35deg) scale(1.06);
+}
+
+.reticle-charge-arc.flash {
+  border-color: #ffffff;
+  box-shadow: 0 0 28px #ffd166, 0 0 42px #5ce1ff;
+  transform: rotate(120deg) scale(1.26);
+}
+
+.reticle-mode-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 34px);
+  transform: translateX(-50%);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(224, 242, 254, 0.85);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+.theme-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.theme-pill,
+.damaged-pill {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(92, 225, 255, 0.4);
+  color: #7dd3fc;
+}
+
+.damaged-pill {
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+  background: rgba(48, 28, 12, 0.78);
+}
+
+.style-feed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+  pointer-events: none;
+}
+
+.style-popup {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 3px 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(14, 18, 36, 0.25), rgba(14, 18, 36, 0.88));
+  border-right: 3px solid #5ce1ff;
+  color: #e0f2fe;
+  text-shadow: 0 2px 10px rgba(92, 225, 255, 0.6);
+  animation: styleSlideIn 0.22s ease-out;
+}
+
+@keyframes styleSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(22px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.skydome-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.skydome-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(92, 225, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(92, 225, 255, 0.08) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.85) 20%, transparent 78%);
+}
+
+.skydome-banner {
+  position: absolute;
+  bottom: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(8, 22, 42, 0.86);
+  border: 1px solid rgba(92, 225, 255, 0.72);
+  color: #67e8f9;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.skydome-lock-tri {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  margin-top: -17px;
+  border: 2px solid #fbbf24;
+  transform: rotate(45deg);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.75);
+}
+
+.skydome-lock-tri::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid #5ce1ff;
+}
+
+.weapon-wheel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(10, 20, 42, 0.42), rgba(5, 8, 18, 0.72));
+  backdrop-filter: blur(8px);
+}
+
+.weapon-wheel-ring {
+  position: relative;
+  width: 390px;
+  height: 390px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(18, 36, 66, 0.84) 0%, rgba(12, 20, 38, 0.92) 72%, rgba(92, 225, 255, 0.18) 100%);
+  border: 1.5px solid rgba(92, 225, 255, 0.55);
+  box-shadow: 0 0 55px rgba(56, 189, 248, 0.25), inset 0 0 40px rgba(56, 189, 248, 0.14);
+}
+
+.wheel-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: rgba(8, 15, 32, 0.9);
+  border: 2px solid rgba(92, 225, 255, 0.65);
+  box-shadow: 0 0 28px rgba(92, 225, 255, 0.35);
+  padding: 10px;
+  pointer-events: none;
+}
+
+.wheel-slowmo {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #fbbf24;
+  margin-bottom: 3px;
+}
+
+.wheel-active-name {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  line-height: 1.05;
+}
+
+.wheel-active-sub {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+  margin-top: 2px;
+}
+
+.wheel-slice {
+  position: absolute;
+  width: 114px;
+  padding: 8px 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 12px;
+  background: rgba(15, 28, 52, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wheel-slice:hover,
+.wheel-slice.active {
+  transform: translate(-50%, -50%) scale(1.09);
+  background: rgba(24, 52, 92, 0.92);
+  border-color: var(--slice-color, #5ce1ff);
+  box-shadow: 0 0 22px rgba(92, 225, 255, 0.35);
+}
+
+.wheel-slice .w-key {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--slice-color, #5ce1ff);
+}
+
+.wheel-slice .w-name {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+}

@@ -17,9 +17,29 @@
 
       <!-- Aim Crosshair & Lock-on Reticle -->
       <div id="hud-reticle" class="hidden">
+        <div class="reticle-charge-arc" id="reticle-charge-arc"></div>
         <div class="reticle-ring"></div>
         <div class="reticle-dot"></div>
         <div class="reticle-arcs"></div>
+        <div class="reticle-mode-tag" id="reticle-mode-tag">REPULSOR</div>
+      </div>
+
+      <!-- Sky-Dome Multi-Lock Telemetry Container & Holographic Weapon Wheel -->
+      <div id="skydome-hud" class="skydome-hud hidden">
+        <div class="skydome-grid"></div>
+        <div id="skydome-locks" class="skydome-locks"></div>
+        <div class="skydome-banner">SKY-DOME MULTI-LOCK ENGAGED &bull; RELEASE TO FIRE</div>
+      </div>
+
+      <div id="weapon-wheel-overlay" class="weapon-wheel-overlay hidden">
+        <div class="weapon-wheel-ring">
+          <div class="wheel-core">
+            <div class="wheel-slowmo">0.2x TIME DILATION</div>
+            <div class="wheel-active-name" id="wheel-active-name">REPULSOR</div>
+            <div class="wheel-active-sub" id="wheel-active-sub">RAPID PLASMA</div>
+          </div>
+          <div id="wheel-slices" class="wheel-slices"></div>
+        </div>
       </div>
 
       <!-- In-Game HUD -->
@@ -28,6 +48,10 @@
           <div class="suit-badge">
             <span id="hud-armor-name">MK-IV VANGUARD</span>
             <span id="hud-flight-mode" class="pill">HOVER</span>
+          </div>
+          <div class="theme-pill-row">
+            <span id="hud-theme-pill" class="theme-pill">SUNNY METROPOLIS</span>
+            <span id="hud-damaged-pill" class="damaged-pill hidden">0 DAMAGED · L REBUILD</span>
           </div>
           <div class="bar-group">
             <div class="bar-label">
@@ -94,6 +118,7 @@
             <small>FPS</small>
             <button id="hud-quality-btn" class="quality-pill" type="button" title="Cycle Graphics Quality (P)">HIGH</button>
           </div>
+          <div id="style-feed" class="style-feed"></div>
         </div>
 
         <div class="hud-bottom-center">
@@ -108,25 +133,26 @@
             <div class="cd-fill" id="cd-unibeam"></div>
           </div>
           <div class="ability-slot" id="slot-missiles">
-            <div class="key">E</div>
-            <div class="name">MISSILES</div>
+            <div class="key">HOLD E</div>
+            <div class="name">SKY BARRAGE</div>
             <div class="cd-fill" id="cd-missiles"></div>
           </div>
           <div class="ability-slot" id="slot-melee">
             <div class="key">V</div>
             <div class="name">MELEE</div>
           </div>
-          <div class="ability-slot" id="slot-dodge">
-            <div class="key">R</div>
-            <div class="name">DODGE</div>
-          </div>
-          <div class="ability-slot" id="slot-boost">
-            <div class="key">SHIFT</div>
-            <div class="name">AFTERBURNER</div>
+          <div class="ability-slot" id="slot-singularity">
+            <div class="key">K</div>
+            <div class="name">SINGULARITY</div>
+            <div class="cd-fill" id="cd-singularity"></div>
           </div>
           <div class="ability-slot">
-            <div class="key">TAB</div>
-            <div class="name">ARMORY</div>
+            <div class="key">T / L / U</div>
+            <div class="name">SHIFT / FIX / SUIT</div>
+          </div>
+          <div class="ability-slot">
+            <div class="key">HOLD TAB</div>
+            <div class="name">WHEEL · TAP ARMORY</div>
           </div>
         </div>
 
@@ -140,8 +166,8 @@
         </div>
 
         <div id="pointer-hint" class="pointer-hint">
-          Click aim &bull; <strong>WASD</strong> Run (<strong>C</strong> Walk / <strong>SHIFT</strong> Sprint) &bull;
-          <strong>G</strong> Guard &bull; <strong>V</strong> Melee &bull; <strong>R</strong> Dodge &bull; <strong>SPACE</strong> Jump (2x Fly) &bull; <strong>P</strong> Quality &bull; <strong>B</strong> Debug
+          Click aim &bull; <strong>WASD</strong> Move &bull; <strong>HOLD TAB</strong> Weapon Wheel (0.2x) &bull;
+          <strong>HOLD E</strong> Sky-Dome Barrage &bull; <strong>K</strong> Singularity &bull; <strong>T</strong> Shift World &bull; <strong>L</strong> Rebuild &bull; <strong>U</strong> Visor Suit
         </div>
       </div>
 
@@ -163,12 +189,14 @@
               <div><span>SHIFT</span> Supersonic Boost</div>
               <div><span>LMB</span> Twin Repulsors</div>
               <div><span>RMB / Q</span> Chest Unibeam</div>
-              <div><span>E</span> Homing Missiles</div>
+              <div><span>HOLD E</span> Sky-Dome Missile Barrage</div>
               <div><span>V / R</span> Melee / Dodge Roll</div>
-              <div><span>G</span> Hold to block</div>
-              <div><span>G</span> Parry just before a hit</div>
-              <div><span>X</span> Meteor Slam (charge with hits and parries)</div>
-              <div><span>O</span> Spawn Obsidian (test)</div>
+              <div><span>K</span> Gravity Singularity Orb</div>
+              <div><span>HOLD TAB</span> 0.2x Weapon Wheel</div>
+              <div><span>T / Portal</span> Multiverse Swing-Shift</div>
+              <div><span>L</span> Nanotech City Rebuild</div>
+              <div><span>U</span> Swap Suit &amp; Visor Drop</div>
+              <div><span>G / X</span> Guard-Parry / Meteor Slam</div>
             </div>
 
             <div class="menu-actions">

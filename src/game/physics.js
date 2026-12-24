@@ -835,6 +835,8 @@ export class PhysicsWorld {
         const item = this.dynamicBodies[i];
         if (item.collider) this.dynamicColliderSet.delete(item.collider);
         this.scene.remove(item.mesh);
+        item.mesh.geometry?.dispose?.();
+        item.mesh.material?.dispose?.();
         this.world.removeRigidBody(item.body);
         this.dynamicBodies.splice(i, 1);
       }
@@ -913,6 +915,33 @@ export class PhysicsWorld {
     }
   }
 
+  applySingularityPull(origin, radius, strength, dt) {
+    for (const item of this.dynamicBodies) {
+      const t = item.body.translation();
+      const dx = origin.x - t.x;
+      const dy = origin.y - t.y;
+      const dz = origin.z - t.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 0.8 && dist < radius) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const nz = dz / dist;
+        // Pull inward + swirl tangentially in orbit around singularity core
+        const tanX = -nz;
+        const tanZ = nx;
+        const mag = (1 - dist / radius) * strength * dt;
+        item.body.applyImpulse(
+          {
+            x: (nx + tanX * 0.75) * mag,
+            y: (ny + 0.12) * mag,
+            z: (nz + tanZ * 0.75) * mag,
+          },
+          true
+        );
+      }
+    }
+  }
+
   step(fixedDt) {
     this.world.timestep = fixedDt;
     this.world.step();
@@ -942,6 +971,10 @@ export class PhysicsWorld {
       if (item.life >= item.maxLife || t.y < -25) {
         if (item.collider) this.dynamicColliderSet.delete(item.collider);
         this.scene.remove(item.mesh);
+        if (item.kind === 'ragdoll' || item.kind === 'wreck') {
+          item.mesh.geometry?.dispose?.();
+          item.mesh.material?.dispose?.();
+        }
         this.world.removeRigidBody(item.body);
         this.dynamicBodies.splice(i, 1);
       }

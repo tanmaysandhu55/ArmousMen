@@ -631,6 +631,19 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
   head.add(crest);
   parts.crest = crest;
 
+  // Pivot faceplate at top brow hinge so Visor Drop flips & snaps cleanly into closed rest (rot=0)
+  const faceplatePivot = new THREE.Group();
+  faceplatePivot.position.set(0, 0.08, 0.145);
+  faceplate.position.set(0, -0.1, 0);
+  head.remove(faceplate);
+  faceplatePivot.add(faceplate);
+  head.add(faceplatePivot);
+  parts.faceplatePivot = faceplatePivot;
+  parts.faceplate = faceplate;
+  parts.brow = brow;
+  parts.eyeL = eyeL;
+  parts.eyeR = eyeR;
+
   // Articulated Arms (Shoulder -> Elbow -> Hand)
   const buildArm = (side) => {
     const shoulder = new THREE.Group();
@@ -869,6 +882,54 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
 
   parts.legL = buildLeg(-1);
   parts.legR = buildLeg(1);
+
+  if (includeFlames) {
+    // Directional Mid-Air Micro-Jet Thruster Flares (Shoulders, Hips, Calves)
+    const microGeoOuter = new THREE.ConeGeometry(0.055, 0.42, 7);
+    microGeoOuter.translate(0, -0.21, 0);
+    const microGeoCore = new THREE.ConeGeometry(0.028, 0.24, 6);
+    microGeoCore.translate(0, -0.12, 0);
+
+    const makeMicroJet = (parent, pos, dirEuler, side) => {
+      const grp = new THREE.Group();
+      grp.position.copy(pos);
+      grp.rotation.set(dirEuler.x, dirEuler.y, dirEuler.z);
+      const outer = new THREE.Mesh(microGeoOuter, flame);
+      const core = new THREE.Mesh(microGeoCore, materials.flameCore);
+      grp.add(outer, core);
+      grp.visible = false;
+      parent.add(grp);
+      return { grp, side };
+    };
+
+    parts.microJets = {
+      shoulderL: makeMicroJet(chestGroup, new THREE.Vector3(-0.39, 0.34, 0.02), new THREE.Euler(0, 0, Math.PI * 0.48), -1),
+      shoulderR: makeMicroJet(chestGroup, new THREE.Vector3(0.39, 0.34, 0.02), new THREE.Euler(0, 0, -Math.PI * 0.48), 1),
+      hipL: makeMicroJet(pelvisPivot, new THREE.Vector3(-0.24, -0.02, 0.06), new THREE.Euler(0.18, 0, Math.PI * 0.42), -1),
+      hipR: makeMicroJet(pelvisPivot, new THREE.Vector3(0.24, -0.02, 0.06), new THREE.Euler(0.18, 0, -Math.PI * 0.42), 1),
+      calfL: makeMicroJet(parts.legL.knee, new THREE.Vector3(-0.08, -0.16, 0.08), new THREE.Euler(-0.38, 0, Math.PI * 0.36), -1),
+      calfR: makeMicroJet(parts.legR.knee, new THREE.Vector3(0.08, -0.16, 0.08), new THREE.Euler(-0.38, 0, -Math.PI * 0.36), 1),
+    };
+
+    // Nanotech Morphing Wing Blades (bloom on nanotech / boost states)
+    const nanoWings = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const wingCluster = new THREE.Group();
+      wingCluster.position.set(side * 0.16, 0.24, -0.22);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(G.sweptWing, b === 0 ? materials.fxAdditive : secondary);
+        blade.scale.set(side * (0.85 - b * 0.16), 0.9 - b * 0.12, 1.0);
+        blade.position.set(side * (0.14 + b * 0.07), 0.12 - b * 0.14, -b * 0.04);
+        blade.rotation.z = side * (-0.32 - b * 0.24);
+        blade.rotation.y = side * -0.28;
+        wingCluster.add(blade);
+      }
+      nanoWings.add(wingCluster);
+    }
+    nanoWings.visible = false;
+    chestGroup.add(nanoWings);
+    parts.nanoWings = nanoWings;
+  }
 
   // Silhouette Accessory Packs (all 6 suits share this skeleton, toggled by frame.silhouette)
   const addPack = (key, builder) => {
@@ -1117,6 +1178,52 @@ export function updateArmorAssembly(parts, materials, progress) {
   }
 }
 
+export function getSuitVfxProfile(armor) {
+  const id = armor?.id || '';
+  const sil = armor?.frame?.silhouette || 'vanguard';
+  const glow = armor?.colors?.glow || '#5ce1ff';
+  const secondary = armor?.colors?.secondary || '#ffd166';
+
+  if (id === 'mk5-nighthawk' || sil === 'stealth') {
+    return {
+      key: 'stealth',
+      label: 'STEALTH SHADOW TECH',
+      blastColor: '#a855f7',
+      secondaryColor: '#c084fc',
+      ribbonColor: '#9333ea',
+      bladeColor: '#c084fc',
+      smokeTint: '#160b29',
+      morphWings: false,
+    };
+  }
+
+  if (id === 'mk7-interceptor' || id === 'mk9-starburst' || id === 'mk12-emerald' || sil === 'interceptor') {
+    const isCrimson = id === 'mk7-interceptor';
+    return {
+      key: 'nanotech',
+      label: 'NANOTECH MORPH ARRAY',
+      blastColor: isCrimson ? '#ff3366' : glow,
+      secondaryColor: '#fff1f2',
+      ribbonColor: isCrimson ? '#ff2e54' : glow,
+      bladeColor: isCrimson ? '#ff2e54' : glow,
+      smokeTint: '#241422',
+      morphWings: true,
+    };
+  }
+
+  // Classic Red/Gold & Heavy Vanguard/Titan
+  return {
+    key: 'classic',
+    label: 'CLASSIC STARK ALLOY',
+    blastColor: '#fbbf24',
+    secondaryColor: '#5ce1ff',
+    ribbonColor: '#5ce1ff',
+    bladeColor: secondary || '#ffd166',
+    smokeTint: '#28202c',
+    morphWings: false,
+  };
+}
+
 export function applySuitAppearance(rig, materials, parts, colors, frame = {}) {
   materials.primary.color.set(colors.primary);
   materials.secondary.color.set(colors.secondary);
@@ -1149,5 +1256,8 @@ export function applySuitAppearance(rig, materials, parts, colors, frame = {}) {
     for (const [key, grp] of Object.entries(parts.silhouettes)) {
       grp.visible = key === f.silhouette;
     }
+  }
+  if (parts.nanoWings) {
+    parts.nanoWings.visible = f.silhouette === 'interceptor' || f.silhouette === 'solar' || f.silhouette === 'sentinel';
   }
 }
