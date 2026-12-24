@@ -46,13 +46,23 @@ export class IronManPlayer {
     this.parts = built.parts;
     this.root.add(this.rig);
 
-    // Measure true unscaled suit height (excluding thruster flames) for dynamic capsule sizing
+    // Measure true physical suit height (excluding hidden thruster/aura/weapon FX) for capsule sizing
     this.parts.legL.bootFlame.visible = false;
     this.parts.legR.bootFlame.visible = false;
     this.parts.armL.palmFlame.visible = false;
     this.parts.armR.palmFlame.visible = false;
     this.rig.updateMatrixWorld(true);
-    const rigBox = new THREE.Box3().setFromObject(this.rig);
+    const rigBox = new THREE.Box3();
+    const meshBox = new THREE.Box3();
+    this.rig.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      for (let p = obj; p; p = p.parent) {
+        if (!p.visible) return;
+      }
+      obj.geometry.computeBoundingBox();
+      meshBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+      rigBox.union(meshBox);
+    });
     this.baseRigHeight = Math.max(2.0, rigBox.max.y - rigBox.min.y);
 
     // Dedicated hero key & rim lights mounted on the rig so armor pops against any dusk backdrop
@@ -107,6 +117,8 @@ export class IronManPlayer {
     this.trailTimer = 0;
     this.hurtFlash = 0;
     this.cameraShake = 0;
+    this.cameraShakeDir = new THREE.Vector3();
+    this.dashFovPulse = 0;
     this.lastSpaceTime = 0;
     this.prevVel = new THREE.Vector3();
 
@@ -130,6 +142,8 @@ export class IronManPlayer {
     this.repulsorSide = 'R';
     this.repulsorRecoilL = 0;
     this.repulsorRecoilR = 0;
+    this.repulsorWhipL = 0;
+    this.repulsorWhipR = 0;
     this.unibeamAnimTimer = 0;
     this.unibeamFired = false;
     this.missileAnimTimer = 0;
@@ -139,9 +153,12 @@ export class IronManPlayer {
     this.meleeDuration = 0.3;
     this.meleeHitAt = 0.12;
     this.meleeHitTriggered = false;
-    this.meleeMode = 'none'; // 'jab' | 'cross' | 'heavy' | 'kick' | 'slam'
+    this.meleeMode = 'none'; // 'jab' | 'cross' | 'heavy' | 'spin' | 'kick' | 'slam'
     this.meleeComboStep = 0;
     this.meleeComboWindow = 0;
+    this.meleeBufferTimer = 0;
+    this.meleeBufferedInput = null;
+    this.meleeBufferedTarget = null;
     this.aerialSlamActive = false;
     this.dodgeCooldown = 0;
     this.dodgeTimer = 0;
@@ -227,6 +244,8 @@ export class IronManPlayer {
     this.aimArmTimer = 0;
     this.hurtFlash = 0;
     this.cameraShake = 0;
+    this.cameraShakeDir.set(0, 0, 0);
+    this.dashFovPulse = 0;
     this.landingSquat = 0;
     this.landingSquatVel = 0;
     this.superheroCrouch = 0;
@@ -245,6 +264,8 @@ export class IronManPlayer {
     this.accelAlongVel = 0;
     this.repulsorRecoilL = 0;
     this.repulsorRecoilR = 0;
+    this.repulsorWhipL = 0;
+    this.repulsorWhipR = 0;
     this.unibeamAnimTimer = 0;
     this.unibeamFired = false;
     this.missileAnimTimer = 0;
@@ -255,6 +276,9 @@ export class IronManPlayer {
     this.meleeMode = 'none';
     this.meleeComboStep = 0;
     this.meleeComboWindow = 0;
+    this.meleeBufferTimer = 0;
+    this.meleeBufferedInput = null;
+    this.meleeBufferedTarget = null;
     this.aerialSlamActive = false;
     this.dodgeCooldown = 0;
     this.dodgeTimer = 0;
@@ -342,11 +366,21 @@ export class IronManPlayer {
     }
   }
 
+  triggerCameraShake(amount, dir = null) {
+    if (amount >= this.cameraShake) {
+      this.cameraShake = amount;
+      if (dir) this.cameraShakeDir.copy(dir).normalize();
+      else this.cameraShakeDir.set(0, -1, 0);
+    } else {
+      this.cameraShake = Math.max(this.cameraShake, amount);
+    }
+  }
+
   takeDamage(amount, impulseDir = null) {
     if (this.isDying) return;
     this.hp = Math.max(0, this.hp - amount);
     this.hurtFlash = 0.28;
-    this.cameraShake = Math.max(this.cameraShake, 0.55);
+    this.triggerCameraShake(0.55, impulseDir || new THREE.Vector3(0, 0, 1));
     this.stumbleTimer = 0.36;
     if (impulseDir) {
       const rightX = Math.cos(this.facingYaw);
@@ -386,10 +420,19 @@ export class IronManPlayer {
     }
     this.alternateHand = !this.alternateHand;
     this.repulsorSide = this.alternateHand ? 'L' : 'R';
-    if (this.alternateHand) this.repulsorRecoilL = 1.0;
-    else this.repulsorRecoilR = 1.0;
+    if (this.alternateHand) {
+      this.repulsorRecoilL = 1.0;
+      this.repulsorWhipL = 1.0;
+    } else {
+      this.repulsorRecoilR = 1.0;
+      this.repulsorWhipR = 1.0;
+    }
     const arm = this.alternateHand ? this.parts.armL : this.parts.armR;
     arm.palmGlow.getWorldPosition(v);
+    if (this.armor) {
+      this.vfx.spawnChargeSwirl(v, this.armor.colors.glow, 4);
+      this.vfx.spawnAnamorphicFlare(v, this.armor.colors.glow, 3.2, 0.11);
+    }
     return v;
   }
 
@@ -413,11 +456,16 @@ export class IronManPlayer {
     if (this.guard.active) return false;
     if (this.isDying || this.unibeamCooldown > 0 || this.unibeamAnimTimer > 0) return false;
     this.unibeamCooldown = this.unibeamMaxCd;
-    this.unibeamAnimTimer = 0.5;
+    this.unibeamAnimTimer = 0.56;
     this.unibeamFired = false;
-    this.aimArmTimer = 0.55;
+    this.aimArmTimer = 0.6;
     this.facingYaw = this.yaw;
     this.sound.playEquip();
+    if (this.armor) {
+      const corePos = this.getMuzzleWorldPos(true);
+      this.vfx.spawnChargeSwirl(corePos, this.armor.colors.glow, 10);
+      this.vfx.spawnRing(corePos, '#ffd166', 4.5, 0.34);
+    }
     return true;
   }
 
@@ -437,7 +485,7 @@ export class IronManPlayer {
       this.parts.armL.palmGlow.getWorldPosition(v);
       return v;
     }
-    if (mode === 'cross' || mode === 'heavy') {
+    if (mode === 'cross' || mode === 'heavy' || mode === 'spin') {
       this.parts.armR.palmGlow.getWorldPosition(v);
       return v;
     }
@@ -452,13 +500,21 @@ export class IronManPlayer {
     if (this.meteor.phase) return false;
     if (this.guard.active) return false;
     if (this.isDying || !this.armor) return false;
-    if (this.meleeCooldown > 0 || this.aerialSlamActive || this.dodgeTimer > 0.08) return false;
+    if (this.aerialSlamActive || this.dodgeTimer > 0.08) return false;
+    if (this.meleeCooldown > 0) {
+      // Buffer melee press cleanly for fluid 4-hit combos without losing clicks
+      this.meleeBufferTimer = 0.28;
+      this.meleeBufferedInput = { down: Boolean(input.down) };
+      this.meleeBufferedTarget = targetEnemy;
+      return false;
+    }
 
+    this.meleeBufferTimer = 0;
     const playerCenter = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.35, 0));
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     let targetDir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
 
-    if (targetEnemy) {
+    if (targetEnemy && targetEnemy.hp > 0) {
       targetDir = targetEnemy.mesh.position.clone().sub(playerCenter);
       const dist = targetDir.length();
       if (dist > 0.1) targetDir.divideScalar(dist);
@@ -482,7 +538,7 @@ export class IronManPlayer {
       this.jetFlight = false;
       this.boosting = false;
       this.takeoffPendingLift = false;
-      this.velocity.y = Math.min(this.velocity.y, -52);
+      this.velocity.y = Math.min(this.velocity.y, -56);
       this.velocity.x *= 0.35;
       this.velocity.z *= 0.35;
       return true;
@@ -501,8 +557,8 @@ export class IronManPlayer {
       return true;
     }
 
-    // Grounded 3-Hit Punch Combo ('jab' -> 'cross' -> 'heavy' uppercut finisher)
-    this.meleeComboStep = this.meleeComboWindow > 0 ? (this.meleeComboStep % 3) + 1 : 1;
+    // Grounded 4-Hit Energy-Blade Combo ('jab' -> 'cross' -> 'heavy' -> 'spin')
+    this.meleeComboStep = this.meleeComboWindow > 0 ? (this.meleeComboStep % 4) + 1 : 1;
     this.meleeComboWindow = COMBAT.comboWindow;
     this.meleeHitTriggered = false;
 
@@ -520,7 +576,7 @@ export class IronManPlayer {
       this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
       this.velocity.x = fwdX * 16;
       this.velocity.z = fwdZ * 16;
-    } else {
+    } else if (this.meleeComboStep === 3) {
       this.meleeMode = 'heavy';
       this.meleeDuration = 0.46;
       this.meleeHitAt = 0.18;
@@ -530,6 +586,13 @@ export class IronManPlayer {
       this.velocity.y = Math.max(this.velocity.y, 6.2);
       this.takeoffFrames = 2;
       this.grounded = false;
+    } else {
+      this.meleeMode = 'spin';
+      this.meleeDuration = 0.5;
+      this.meleeHitAt = 0.2;
+      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
+      this.velocity.x = fwdX * 22;
+      this.velocity.z = fwdZ * 22;
     }
     this.meleeTimer = this.meleeDuration;
     return true;
@@ -563,13 +626,13 @@ export class IronManPlayer {
       this.velocity.x = this.velocity.x * 0.5 + this.dodgeDashVec.x * dashSpeed;
       this.velocity.z = this.velocity.z * 0.5 + this.dodgeDashVec.z * dashSpeed;
     }
+    this.dashFovPulse = 1.0;
     this.sound.playDodge();
-    this.vfx.spawnRing(
-      this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.0, 0)),
-      this.armor.colors.glow,
-      4.2,
-      0.24
-    );
+    const dashCenter = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.05, 0));
+    this.vfx.spawnRing(dashCenter, this.armor.colors.glow, 4.6, 0.24);
+    this.vfx.spawnAnamorphicFlare(dashCenter, this.armor.colors.glow, 6.2, 0.16);
+    this.vfx.spawnDiamondShards(dashCenter, this.armor.colors.glow, 9, this.dodgeDashVec, 1.1);
+    this.vfx.spawnInkSmoke(dashCenter, 4, 0.75, this.dodgeDashVec);
     return true;
   }
 
@@ -589,6 +652,9 @@ export class IronManPlayer {
     this.repulsorCooldown = Math.max(0, this.repulsorCooldown - dt);
     this.repulsorRecoilL = Math.max(0, this.repulsorRecoilL - dt * 6.5);
     this.repulsorRecoilR = Math.max(0, this.repulsorRecoilR - dt * 6.5);
+    this.repulsorWhipL = Math.max(0, this.repulsorWhipL - dt * 4.8);
+    this.repulsorWhipR = Math.max(0, this.repulsorWhipR - dt * 4.8);
+    this.dashFovPulse = Math.max(0, this.dashFovPulse - dt * 2.8);
     this.unibeamCooldown = Math.max(0, this.unibeamCooldown - dt);
     this.unibeamAnimTimer = Math.max(0, this.unibeamAnimTimer - dt);
     this.missileCooldown = Math.max(0, this.missileCooldown - dt);
@@ -596,12 +662,21 @@ export class IronManPlayer {
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
     this.meleeTimer = Math.max(0, this.meleeTimer - dt);
     this.meleeComboWindow = Math.max(0, this.meleeComboWindow - dt);
+    if (this.meleeBufferTimer > 0) {
+      this.meleeBufferTimer = Math.max(0, this.meleeBufferTimer - dt);
+      if (this.meleeCooldown <= 0 && !this.isDying && !this.aerialSlamActive) {
+        const bufIn = this.meleeBufferedInput || { down: false };
+        const bufTgt = this.meleeBufferedTarget;
+        this.meleeBufferTimer = 0;
+        this.triggerMelee(bufIn, bufTgt);
+      }
+    }
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
     this.dodgeInvulnTimer = Math.max(0, this.dodgeInvulnTimer - dt);
     this.aimArmTimer = Math.max(0, this.aimArmTimer - dt);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
-    this.cameraShake = Math.max(0, this.cameraShake - dt * 2.2);
+    this.cameraShake = Math.max(0, this.cameraShake - dt * 2.4);
     this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
     this.superheroCrouch = Math.max(0, this.superheroCrouch - dt);
     this.takeoffAnimTimer = Math.max(0, this.takeoffAnimTimer - dt);
@@ -615,8 +690,12 @@ export class IronManPlayer {
     // Animation-synced firing events (damage fires right at animation climax)
     if (this.unibeamAnimTimer > 0 && !this.unibeamFired && !this.isDying && this.unibeamAnimTimer <= 0.32) {
       this.unibeamFired = true;
-      this.cameraShake = Math.max(this.cameraShake, 0.55);
-      this.combatEvents.push({ type: 'unibeam', muzzle: this.getMuzzleWorldPos(true) });
+      const aimBack = new THREE.Vector3(Math.sin(this.yaw), 0.15, Math.cos(this.yaw));
+      this.triggerCameraShake(0.62, aimBack);
+      const muzzlePos = this.getMuzzleWorldPos(true);
+      this.vfx.spawnAnamorphicFlare(muzzlePos, this.armor.colors.glow, 9.5, 0.24);
+      this.vfx.spawnInkSmoke(muzzlePos, 4, 0.85, aimBack);
+      this.combatEvents.push({ type: 'unibeam', muzzle: muzzlePos });
     }
     if (this.missileAnimTimer > 0 && !this.missilesLaunched && !this.isDying && this.missileAnimTimer <= 0.32) {
       this.missilesLaunched = true;
@@ -626,10 +705,18 @@ export class IronManPlayer {
       const elapsedMelee = this.meleeDuration - this.meleeTimer;
       if (elapsedMelee >= this.meleeHitAt) {
         this.meleeHitTriggered = true;
+        const limbPos = this.getMeleeLimbWorldPos(this.meleeMode);
+        const strikeFwd = new THREE.Vector3(-Math.sin(this.facingYaw), 0, -Math.cos(this.facingYaw));
+        const arcCenter = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.35, 0));
+        const rollAng = this.meleeMode === 'jab' ? 0.35 : this.meleeMode === 'cross' ? -0.45 : this.meleeMode === 'spin' ? 0.08 : 0.85;
+        this.vfx.spawnMeleeArc(arcCenter, strikeFwd, this.armor.colors.glow, this.meleeMode === 'spin' || this.meleeMode === 'heavy' ? 1.35 : 0.95, rollAng, this.meleeMode === 'cross' ? -1 : 1);
+        if (this.meleeMode === 'heavy' || this.meleeMode === 'spin' || this.meleeMode === 'kick') {
+          this.vfx.spawnAnamorphicFlare(limbPos, this.armor.colors.glow, 6.2, 0.16);
+        }
         this.combatEvents.push({
           type: `melee_${this.meleeMode}`,
-          origin: this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.35, 0)),
-          limbPos: this.getMeleeLimbWorldPos(this.meleeMode),
+          origin: arcCenter,
+          limbPos,
         });
       }
     }
@@ -887,16 +974,19 @@ export class IronManPlayer {
         const intensity = meteorImpact ? 1.8 : Math.min(1.8, (impactSpeed - cfg.hardLandingSpeed) / 20 + 0.78);
         this.superheroCrouch = 0.95;
         this.landingSquatVel = Math.max(this.landingSquatVel, 5.2);
-        this.cameraShake = Math.max(this.cameraShake, cfg.hardLandingShake * intensity);
+        this.triggerCameraShake(cfg.hardLandingShake * intensity, new THREE.Vector3(0, -1, 0));
         this.vfx.spawnHeroLanding(this.currPhysicsPos, this.armor.colors.glow, intensity);
         this.physics?.applyRadialImpulse(this.currPhysicsPos, 18, 65 * intensity);
         this.sound.playExplosion(meteorImpact || wasAerialSlam);
         if (meteorImpact) {
           this.meteor.impact(this);
         } else if (wasAerialSlam) {
-          this.combatEvents.push({ type: 'melee_slam', origin: this.currPhysicsPos.clone() });
-        } else if (impactSpeed > COMBAT.landingDamageThreshold) {
-          this.takeDamage(Math.round((impactSpeed - COMBAT.landingDamageOffset) * COMBAT.landingDamageScale));
+          this.combatEvents.push({ type: 'melee_slam', origin: this.currPhysicsPos.clone(), intensity });
+        } else {
+          this.combatEvents.push({ type: 'hero_landing', origin: this.currPhysicsPos.clone(), intensity });
+          if (impactSpeed > COMBAT.landingDamageThreshold) {
+            this.takeDamage(Math.round((impactSpeed - COMBAT.landingDamageOffset) * COMBAT.landingDamageScale));
+          }
         }
       } else {
         // Soft landing at low vertical speed
@@ -1003,7 +1093,9 @@ export class IronManPlayer {
         repulsorSide: this.repulsorSide,
         repulsorRecoilL: this.repulsorRecoilL,
         repulsorRecoilR: this.repulsorRecoilR,
-        unibeamProgress: this.unibeamAnimTimer > 0 ? 1 - this.unibeamAnimTimer / 0.5 : 0,
+        repulsorWhipL: this.repulsorWhipL,
+        repulsorWhipR: this.repulsorWhipR,
+        unibeamProgress: this.unibeamAnimTimer > 0 ? 1 - this.unibeamAnimTimer / 0.56 : 0,
         unibeamActive: this.unibeamAnimTimer > 0,
         missileProgress: this.missileAnimTimer > 0 ? 1 - this.missileAnimTimer / 0.46 : 0,
         missileActive: this.missileAnimTimer > 0,
@@ -1050,9 +1142,9 @@ export class IronManPlayer {
       this.grounded ? 0 : speed
     );
 
-    if (!this.grounded && (speed > 12 || this.boosting)) {
+    if (!this.grounded && (speed > 2.0 || this.jetFlight || this.dodgeTimer > 0)) {
       this.trailTimer += dt;
-      const interval = this.boosting ? 0.016 : 0.036;
+      const interval = this.boosting || this.dodgeTimer > 0 ? 0.016 : speed > 12 ? 0.032 : 0.06;
       if (this.trailTimer >= interval) {
         this.trailTimer = 0;
         const pL = new THREE.Vector3();
@@ -1060,8 +1152,27 @@ export class IronManPlayer {
         this.parts.legL.bootFlame.getWorldPosition(pL);
         this.parts.legR.bootFlame.getWorldPosition(pR);
         const velDir = speed > 0.5 ? this.velocity.clone().normalize() : new THREE.Vector3(0, 1, 0);
-        this.vfx.spawnTrail(pL, this.armor.colors.glow, this.boosting ? 0.38 : 0.2, velDir);
-        this.vfx.spawnTrail(pR, this.armor.colors.glow, this.boosting ? 0.38 : 0.2, velDir);
+        const trailSize = this.boosting || this.dodgeTimer > 0 ? 0.36 : speed > 12 ? 0.2 : 0.12;
+        this.vfx.spawnTrail(pL, this.armor.colors.glow, trailSize, velDir);
+        this.vfx.spawnTrail(pR, this.armor.colors.glow, trailSize, velDir);
+
+        // Emit long smooth ribbons from both palms during hover, ascent & flight when not aiming
+        if (this.aimArmTimer <= 0) {
+          const hL = new THREE.Vector3();
+          const hR = new THREE.Vector3();
+          this.parts.armL.palmGlow.getWorldPosition(hL);
+          this.parts.armR.palmGlow.getWorldPosition(hR);
+          this.vfx.spawnTrail(hL, this.armor.colors.secondary || '#ffd166', trailSize * 0.72, velDir);
+          this.vfx.spawnTrail(hR, this.armor.colors.secondary || '#ffd166', trailSize * 0.72, velDir);
+        }
+
+        if (this.boosting || this.dodgeTimer > 0) {
+          const burstPos = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.4, 0));
+          this.vfx.spawnDiamondShards(burstPos, this.armor.colors.glow, 2, velDir.clone().negate(), 0.75);
+          if (Math.random() < 0.45) {
+            this.vfx.spawnInkSmoke(burstPos, 1, 0.55, velDir);
+          }
+        }
 
         if (speed > cfg.streakMinSpeed || this.boosting) {
           const streakInt = (Math.max(0, speed - cfg.streakMinSpeed) / 55) + (this.boosting ? 0.75 : 0);

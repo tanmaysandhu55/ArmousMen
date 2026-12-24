@@ -13,13 +13,21 @@ export class VFXManager {
     this.beams = [];
     this.rings = [];
     this.cracks = [];
+    this.arcs = [];
+    this.domes = [];
 
     this._spherePool = [];
     this._trailPool = [];
+    this._trailCorePool = [];
     this._streakPool = [];
     this._ringPool = [];
     this._crackPool = [];
     this._debrisPool = [];
+    this._arcPool = [];
+    this._arcCorePool = [];
+    this._domePool = [];
+    this._shardPool = [];
+    this._flarePool = [];
 
     this.sphereGeo = new THREE.SphereGeometry(1, 8, 8);
     this.ringGeo = new THREE.RingGeometry(0.75, 1.0, 28);
@@ -27,6 +35,14 @@ export class VFXManager {
     this.streakGeo.rotateX(Math.PI / 2);
     this.trailGeo = new THREE.CylinderGeometry(0.015, 0.095, 1, 6, 1, true);
     this.trailGeo.rotateX(Math.PI / 2);
+    this.trailCoreGeo = new THREE.CylinderGeometry(0.008, 0.044, 1, 6, 1, true);
+    this.trailCoreGeo.rotateX(Math.PI / 2);
+    this.arcGeo = new THREE.RingGeometry(0.54, 1.0, 22, 1, -Math.PI * 0.45, Math.PI * 0.9);
+    this.arcCoreGeo = new THREE.RingGeometry(0.74, 0.93, 22, 1, -Math.PI * 0.4, Math.PI * 0.8);
+    this.domeGeo = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    this.shardGeo = new THREE.OctahedronGeometry(0.22, 0);
+    this.shardGeo.scale(0.55, 0.55, 1.85);
+    this.flareGeo = new THREE.PlaneGeometry(1, 0.14);
     this.debrisGeo = new THREE.BoxGeometry(0.62, 0.22, 0.88);
     this.crackGeo = this._createGroundCrackGeo();
   }
@@ -109,8 +125,11 @@ export class VFXManager {
   }
 
   spawnExplosion(pos, colorHex = '#ff9a44', scale = 1.0, count = 18) {
-    this.onStreetIncident?.(pos,scale,true);
+    this.onStreetIncident?.(pos, scale, true);
     this.spawnRing(pos, colorHex, scale * 6.5, 0.35);
+    this.spawnAnamorphicFlare(pos, colorHex, scale * 8.0, 0.2);
+    this.spawnInkSmoke(pos, Math.max(4, Math.round(count * 0.35)), scale);
+    this.spawnDiamondShards(pos, colorHex, Math.max(5, Math.round(count * 0.45)), null, scale);
 
     for (let i = 0; i < count; i++) {
       const slot = this._acquire(this._spherePool, this.sphereGeo, false, true);
@@ -169,12 +188,14 @@ export class VFXManager {
   }
 
   spawnTrail(pos, colorHex = '#5ce1ff', size = 0.28, velDir = null) {
+    const dir = velDir && velDir.lengthSq() > 0.01 ? velDir.clone().normalize() : new THREE.Vector3(0, 1, 0);
+    const len = 1.35 + size * 4.4;
+    const width = Math.max(0.42, size * 2.15);
+
+    // Outer saturated painter ribbon
     const slot = this._acquire(this._trailPool, this.trailGeo, true, true);
     slot.mat.color.set(colorHex);
-    slot.mat.opacity = 0.45;
-    const dir = velDir && velDir.lengthSq() > 0.01 ? velDir.clone().normalize() : new THREE.Vector3(0, 1, 0);
-    const len = 1.1 + size * 3.8;
-    const width = Math.max(0.45, size * 2.1);
+    slot.mat.opacity = 0.56;
     const mesh = slot.mesh;
     mesh.scale.set(width, width, len);
     mesh.position.copy(pos).addScaledVector(dir, -len * 0.55);
@@ -182,15 +203,225 @@ export class VFXManager {
     this.particles.push({
       slot,
       mesh,
-      vel: dir.multiplyScalar(-12),
+      vel: dir.clone().multiplyScalar(-12),
       life: 0,
-      maxLife: 0.14,
+      maxLife: 0.17,
       startScale: width,
       isStreak: true,
       streakLen: len,
-      baseOpacity: 0.45,
+      baseOpacity: 0.56,
       gravity: 0,
     });
+
+    // Bright pure white inner energy ribbon core
+    const core = this._acquire(this._trailCorePool, this.trailCoreGeo, true, true);
+    core.mat.color.set('#ffffff');
+    core.mat.opacity = 0.85;
+    const cMesh = core.mesh;
+    cMesh.scale.set(width, width, len * 0.92);
+    cMesh.position.copy(pos).addScaledVector(dir, -len * 0.5);
+    cMesh.lookAt(cMesh.position.clone().add(dir));
+    this.particles.push({
+      slot: core,
+      mesh: cMesh,
+      vel: dir.clone().multiplyScalar(-10),
+      life: 0,
+      maxLife: 0.13,
+      startScale: width,
+      isStreak: true,
+      streakLen: len * 0.92,
+      baseOpacity: 0.85,
+      gravity: 0,
+    });
+  }
+
+  spawnInkSmoke(pos, count = 6, scale = 1.0, dir = null) {
+    for (let i = 0; i < count; i++) {
+      const slot = this._acquire(this._spherePool, this.sphereGeo, false, false);
+      slot.mat.color.set(i % 2 === 0 ? '#1b1626' : '#2a2238');
+      slot.mat.opacity = 0.58;
+      const size = (0.34 + Math.random() * 0.45) * scale;
+      slot.mesh.scale.setScalar(size);
+      slot.mesh.position.set(
+        pos.x + (Math.random() - 0.5) * 0.9 * scale,
+        pos.y + Math.random() * 0.45 * scale,
+        pos.z + (Math.random() - 0.5) * 0.9 * scale
+      );
+      const out = new THREE.Vector3(Math.random() - 0.5, 0.25 + Math.random() * 0.7, Math.random() - 0.5).normalize();
+      if (dir) out.addScaledVector(dir, -0.6).normalize();
+      this.particles.push({
+        slot,
+        mesh: slot.mesh,
+        vel: out.multiplyScalar((4 + Math.random() * 9) * scale),
+        life: 0,
+        maxLife: 0.36 + Math.random() * 0.24,
+        startScale: size,
+        growRate: 1.65,
+        baseOpacity: 0.58,
+        gravity: -1.8,
+      });
+    }
+  }
+
+  spawnDiamondShards(pos, colorHex = '#5ce1ff', count = 10, dir = null, speedScale = 1.0) {
+    for (let i = 0; i < count; i++) {
+      const slot = this._acquire(this._shardPool, this.shardGeo, false, true);
+      slot.mat.color.set(i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? colorHex : '#ffd166');
+      slot.mat.opacity = 0.98;
+      const size = (0.42 + Math.random() * 0.55) * Math.max(0.7, speedScale);
+      slot.mesh.scale.setScalar(size);
+      slot.mesh.position.copy(pos);
+      const vDir = new THREE.Vector3(
+        Math.random() - 0.5,
+        (Math.random() - 0.3) * 0.9,
+        Math.random() - 0.5
+      ).normalize();
+      if (dir) vDir.addScaledVector(dir, 0.55).normalize();
+      const vel = vDir.multiplyScalar((16 + Math.random() * 24) * speedScale);
+      slot.mesh.lookAt(pos.clone().add(vel));
+      this.particles.push({
+        slot,
+        mesh: slot.mesh,
+        vel,
+        angVel: new THREE.Vector3(0, 0, (Math.random() - 0.5) * 18),
+        life: 0,
+        maxLife: 0.24 + Math.random() * 0.2,
+        startScale: size,
+        baseOpacity: 0.98,
+        gravity: 8.0,
+      });
+    }
+  }
+
+  spawnChargeSwirl(pos, colorHex = '#5ce1ff', count = 4) {
+    for (let i = 0; i < count; i++) {
+      const slot = this._acquire(this._shardPool, this.shardGeo, false, true);
+      slot.mat.color.set(i % 2 === 0 ? '#ffffff' : colorHex);
+      slot.mat.opacity = 0.95;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 0.55 + Math.random() * 0.65;
+      const startPos = new THREE.Vector3(
+        pos.x + Math.cos(ang) * rad,
+        pos.y + (Math.random() - 0.5) * 0.5,
+        pos.z + Math.sin(ang) * rad
+      );
+      slot.mesh.position.copy(startPos);
+      slot.mesh.scale.setScalar(0.32);
+      // Shoot inward toward palm orb center + spin tangent
+      const vel = pos.clone().sub(startPos).multiplyScalar(7.5);
+      vel.x += -Math.sin(ang) * 4.2;
+      vel.z += Math.cos(ang) * 4.2;
+      slot.mesh.lookAt(pos);
+      this.particles.push({
+        slot,
+        mesh: slot.mesh,
+        vel,
+        life: 0,
+        maxLife: 0.14,
+        startScale: 0.32,
+        baseOpacity: 0.95,
+        gravity: 0,
+      });
+    }
+  }
+
+  spawnAnamorphicFlare(pos, colorHex = '#5ce1ff', width = 7.5, duration = 0.2, lookAt = null) {
+    const outer = this._acquire(this._flarePool, this.flareGeo, true, true);
+    outer.mat.color.set(colorHex);
+    outer.mat.opacity = 0.92;
+    outer.mesh.position.copy(pos);
+    if (lookAt) outer.mesh.lookAt(lookAt);
+    else outer.mesh.rotation.set(0, Math.random() * Math.PI, 0);
+    outer.mesh.scale.set(width, 1.35, 1);
+
+    const core = this._acquire(this._flarePool, this.flareGeo, true, true);
+    core.mat.color.set('#ffffff');
+    core.mat.opacity = 1.0;
+    core.mesh.position.copy(pos);
+    core.mesh.quaternion.copy(outer.mesh.quaternion);
+    core.mesh.scale.set(width * 0.65, 0.55, 1);
+
+    this.particles.push(
+      {
+        slot: outer,
+        mesh: outer.mesh,
+        vel: new THREE.Vector3(),
+        life: 0,
+        maxLife: duration,
+        startScale: width,
+        isFlare: true,
+        flareHeight: 1.35,
+        baseOpacity: 0.92,
+        gravity: 0,
+      },
+      {
+        slot: core,
+        mesh: core.mesh,
+        vel: new THREE.Vector3(),
+        life: 0,
+        maxLife: duration * 0.85,
+        startScale: width * 0.65,
+        isFlare: true,
+        flareHeight: 0.55,
+        baseOpacity: 1.0,
+        gravity: 0,
+      }
+    );
+  }
+
+  spawnMeleeArc(pos, forwardDir, colorHex = '#5ce1ff', scale = 1.0, rollAngle = 0.35, spinDir = 1) {
+    const fwd = forwardDir && forwardDir.lengthSq() > 0.01 ? forwardDir.clone().normalize() : new THREE.Vector3(0, 0, -1);
+    const outer = this._acquire(this._arcPool, this.arcGeo, true, true);
+    const core = this._acquire(this._arcCorePool, this.arcCoreGeo, true, true);
+
+    outer.mat.color.set(colorHex);
+    outer.mat.opacity = 0.95;
+    core.mat.color.set('#ffffff');
+    core.mat.opacity = 1.0;
+
+    const orient = new THREE.Object3D();
+    orient.position.copy(pos).addScaledVector(fwd, 0.65 * scale);
+    orient.lookAt(orient.position.clone().add(fwd));
+    orient.rotateX(Math.PI / 2);
+    orient.rotateZ(rollAngle);
+
+    outer.mesh.position.copy(orient.position);
+    outer.mesh.quaternion.copy(orient.quaternion);
+    outer.mesh.scale.setScalar(2.4 * scale);
+
+    core.mesh.position.copy(orient.position);
+    core.mesh.quaternion.copy(orient.quaternion);
+    core.mesh.scale.setScalar(2.38 * scale);
+
+    this.arcs.push({
+      outer,
+      core,
+      life: 0,
+      maxLife: 0.24,
+      startScale: 2.4 * scale,
+      spinRate: spinDir * 7.5,
+    });
+    this.spawnDiamondShards(pos.clone().addScaledVector(fwd, 1.4 * scale), colorHex, 6, fwd, 0.85 * scale);
+    this.spawnInkSmoke(pos.clone().addScaledVector(fwd, 1.0 * scale), 3, 0.65 * scale, fwd);
+  }
+
+  spawnShockwaveDome(pos, colorHex = '#5ce1ff', maxRadius = 11, duration = 0.46) {
+    const dome = this._acquire(this._domePool, this.domeGeo, true, true);
+    dome.mat.color.set(colorHex);
+    dome.mat.opacity = 0.46;
+    dome.mesh.position.copy(pos);
+    dome.mesh.scale.setScalar(0.6);
+
+    const innerDome = this._acquire(this._domePool, this.domeGeo, true, true);
+    innerDome.mat.color.set('#ffffff');
+    innerDome.mat.opacity = 0.34;
+    innerDome.mesh.position.copy(pos);
+    innerDome.mesh.scale.setScalar(0.45);
+
+    this.domes.push(
+      { slot: dome, mesh: dome.mesh, life: 0, maxLife: duration, maxRadius, baseOpacity: 0.46 },
+      { slot: innerDome, mesh: innerDome.mesh, life: 0, maxLife: duration * 0.78, maxRadius: maxRadius * 0.82, baseOpacity: 0.34 }
+    );
   }
 
   spawnSpeedStreak(centerPos, velDir, colorHex = '#ffd2b3', intensity = 1.0) {
@@ -324,19 +555,23 @@ export class VFXManager {
   }
 
   spawnHeroLanding(feetPos, glowHex = '#5ce1ff', intensity = 1.0) {
-    const clamped = Math.max(0.8, Math.min(1.6, intensity));
+    const clamped = Math.max(0.8, Math.min(1.8, intensity));
     const groundPos = new THREE.Vector3(feetPos.x, feetPos.y + 0.14, feetPos.z);
     this.spawnLandingDust(feetPos, Math.round(16 * clamped), clamped);
-    this.spawnRing(groundPos, glowHex, 7.5 * clamped, 0.44, null, true);
+    this.spawnInkSmoke(groundPos, Math.round(8 * clamped), clamped);
+    this.spawnShockwaveDome(groundPos, glowHex, 9.5 * clamped, 0.46);
+    this.spawnAnamorphicFlare(new THREE.Vector3(feetPos.x, feetPos.y + 0.65, feetPos.z), glowHex, 10.5 * clamped, 0.24);
+    this.spawnRing(groundPos, glowHex, 8.2 * clamped, 0.44, null, true);
     this.spawnRing(
       new THREE.Vector3(feetPos.x, feetPos.y + 0.18, feetPos.z),
       '#ffe5c4',
-      4.5 * clamped,
+      4.8 * clamped,
       0.3,
       null,
       true
     );
     this.spawnGroundCracks(feetPos, 2.35 * clamped, glowHex, 2.6);
+    this.spawnDiamondShards(groundPos, glowHex, Math.round(12 * clamped), new THREE.Vector3(0, 1, 0), clamped);
     this.spawnSpark(groundPos, glowHex, 12);
   }
 
@@ -399,10 +634,13 @@ export class VFXManager {
   }
 
   spawnHeavyImpact(pos, colorHex = '#5ce1ff', scale = 1.0, lookAt = null) {
-    this.onStreetIncident?.(pos,scale,false);
+    this.onStreetIncident?.(pos, scale, false);
     this.spawnMuzzleFlash(pos, colorHex, 1.35 * scale);
+    this.spawnAnamorphicFlare(pos, colorHex, 6.8 * scale, 0.18, lookAt);
     this.spawnRing(pos, colorHex, 5.8 * scale, 0.28, lookAt);
-    this.spawnSpark(pos, colorHex, Math.round(14 * scale));
+    this.spawnDiamondShards(pos, colorHex, Math.round(10 * scale), null, scale);
+    this.spawnInkSmoke(pos, Math.max(3, Math.round(4 * scale)), 0.75 * scale);
+    this.spawnSpark(pos, colorHex, Math.round(10 * scale));
   }
 
   spawnDebrisBreakup(pos, hullColorHex = '#3f3f46', trimColorHex = '#9aaec7', count = 8, baseVel = null) {
@@ -508,6 +746,8 @@ export class VFXManager {
       if (p.isStreak) {
         const w = (p.startScale || 1) * (1 - t * 0.75);
         p.mesh.scale.set(w, w, p.streakLen * (1 - t * 0.45));
+      } else if (p.isFlare) {
+        p.mesh.scale.set(p.startScale * (1.0 + t * 0.45), (p.flareHeight || 1) * (1 - t), 1);
       } else if (p.debrisScale) {
         const shrink = t > 0.7 ? Math.max(0.02, 1 - (t - 0.7) / 0.3) : 1;
         p.mesh.scale.set(
@@ -569,6 +809,39 @@ export class VFXManager {
       const s = 1 - t * 0.55;
       b.mesh.scale.set(s, s, 1);
     }
+
+    for (let i = this.arcs.length - 1; i >= 0; i--) {
+      const a = this.arcs[i];
+      a.life += dt;
+      if (a.life >= a.maxLife) {
+        this._release(a.outer);
+        this._release(a.core);
+        this.arcs.splice(i, 1);
+        continue;
+      }
+      const t = a.life / a.maxLife;
+      const sc = a.startScale * (0.72 + t * 0.75);
+      a.outer.mesh.scale.setScalar(sc);
+      a.core.mesh.scale.setScalar(sc * 0.99);
+      a.outer.mesh.rotateZ(a.spinRate * dt);
+      a.core.mesh.rotateZ(a.spinRate * dt);
+      a.outer.mat.opacity = 0.95 * (1 - t);
+      a.core.mat.opacity = 1.0 * (1 - t * t);
+    }
+
+    for (let i = this.domes.length - 1; i >= 0; i--) {
+      const d = this.domes[i];
+      d.life += dt;
+      if (d.life >= d.maxLife) {
+        this._release(d.slot);
+        this.domes.splice(i, 1);
+        continue;
+      }
+      const t = d.life / d.maxLife;
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      d.mesh.scale.setScalar(0.5 + d.maxRadius * easeOut);
+      d.slot.mat.opacity = d.baseOpacity * (1 - t);
+    }
   }
 
   clear() {
@@ -576,6 +849,11 @@ export class VFXManager {
     for (const p of this.particles) this._release(p.slot);
     for (const r of this.rings) this._release(r.slot);
     for (const c of this.cracks) this._release(c.slot);
+    for (const a of this.arcs) {
+      this._release(a.outer);
+      this._release(a.core);
+    }
+    for (const d of this.domes) this._release(d.slot);
     for (const b of this.beams) {
       this.group.remove(b.mesh);
       b.mesh.geometry.dispose();
@@ -586,6 +864,8 @@ export class VFXManager {
     this.particles.length = 0;
     this.rings.length = 0;
     this.cracks.length = 0;
+    this.arcs.length = 0;
+    this.domes.length = 0;
     this.beams.length = 0;
   }
 }

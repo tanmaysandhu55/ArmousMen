@@ -530,6 +530,11 @@ function processPlayerCombatEvents() {
   for (const ev of events) {
     if (ev.type === 'meteor') {
       combat.startShockwave(ev.origin, player.armor.colors.glow);
+      vfx.spawnShockwaveDome(ev.origin, player.armor.colors.glow, 16.5, 0.54);
+      vfx.spawnAnamorphicFlare(ev.origin.clone().add(new THREE.Vector3(0, 1.0, 0)), player.armor.colors.glow, 16.0, 0.28, camera.position);
+      hitStopTimer = Math.max(hitStopTimer, 0.085);
+    } else if (ev.type === 'hero_landing') {
+      hitStopTimer = Math.max(hitStopTimer, 0.055);
     } else if (ev.type === 'unibeam') {
       const aimPoint = getAssistedAimPoint();
       const dir = aimPoint.sub(ev.muzzle).normalize();
@@ -539,7 +544,8 @@ function processPlayerCombatEvents() {
         player.armor.colors.glow,
         player.armor.stats.unibeamDamage
       );
-      if (hits > 0) hitStopTimer = Math.max(hitStopTimer, 0.055);
+      vfx.spawnAnamorphicFlare(ev.muzzle, player.armor.colors.glow, 10.5, 0.22, camera.position);
+      if (hits > 0) hitStopTimer = Math.max(hitStopTimer, 0.065);
     } else if (ev.type === 'missiles') {
       const dir = player.getAimDirection(camera);
       combat.fireMissileSalvo(
@@ -552,13 +558,14 @@ function processPlayerCombatEvents() {
     } else if (ev.type.startsWith('melee_')) {
       const aimFwd = new THREE.Vector3(-Math.sin(player.facingYaw), 0, -Math.cos(player.facingYaw));
       const isSlam = ev.type === 'melee_slam';
-      const isHeavy = ev.type === 'melee_heavy' || isSlam;
+      const isSpin = ev.type === 'melee_spin';
+      const isHeavy = ev.type === 'melee_heavy' || isSpin || isSlam;
       const isKick = ev.type === 'melee_kick';
       const dmg = COMBAT.melee[ev.type.slice(6)].damage;
       sound.playMelee(isHeavy);
-      const range = isSlam ? 2.0 : isKick ? 7.2 : 5.8;
-      const radius = isSlam ? 13.0 : isHeavy ? 6.2 : 5.0;
-      const knock = isSlam ? 56 : isHeavy ? 48 : isKick ? 42 : 26;
+      const range = isSlam ? 2.0 : isKick ? 7.2 : isSpin ? 6.8 : 5.8;
+      const radius = isSlam ? 13.0 : isSpin ? 8.2 : isHeavy ? 6.2 : 5.0;
+      const knock = isSlam ? 56 : isSpin ? 52 : isHeavy ? 48 : isKick ? 42 : 26;
       const strikeDir = isKick ? player.getAimDirection(camera) : aimFwd;
       const vfxPos = ev.limbPos || ev.origin.clone().addScaledVector(strikeDir, 1.3);
 
@@ -571,6 +578,8 @@ function processPlayerCombatEvents() {
           0.22,
           vfxPos.clone().add(strikeDir)
         );
+      } else {
+        hitStopTimer = Math.max(hitStopTimer, 0.072);
       }
 
       const { hitCount } = combat.performMeleeStrike(
@@ -585,7 +594,7 @@ function processPlayerCombatEvents() {
       );
       if (hitCount > 0) {
         hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
-        player.cameraShake = Math.max(player.cameraShake, isHeavy || isKick ? 0.52 : 0.28);
+        player.triggerCameraShake(isHeavy || isKick ? 0.56 : 0.3, strikeDir);
         sound.playExplosion(isSlam || isHeavy);
       } else if (!isSlam) {
         vfx.spawnSpark(vfxPos, player.armor.colors.glow, isHeavy ? 9 : 5);
@@ -780,6 +789,8 @@ let fpsTimer = 0;
 let currentFps = 60;
 let hitStopTimer = 0;
 let boostDashWeight = 0;
+let ultCamWeight = 0;
+const camLagVec = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
@@ -855,24 +866,35 @@ function animate() {
 
     const speed = player.velocity.length();
     const speedFovRatio = Math.min(1, speed / CHARACTER_PHYSICS_CONFIG.cameraFovSpeedRef);
-    const boostBonus = player.boosting ? 9.5 : 0;
+    const boostBonus = player.boosting ? 10.5 : 0;
+    const dashBonus = player.dashFovPulse * 6.5;
+    const diveBonus = !player.grounded && player.velocity.y < -18 ? Math.min(5.0, (-player.velocity.y - 18) * 0.14) : 0;
+    const targetUltCam = player.unibeamAnimTimer > 0 || player.meteor.phase === 'lock' ? 1 : 0;
+    ultCamWeight = THREE.MathUtils.lerp(ultCamWeight, targetUltCam, 1 - Math.exp(-9 * dt));
+
     const targetFov = Math.min(
-      CHARACTER_PHYSICS_CONFIG.cameraFovMax,
-      THREE.MathUtils.lerp(58, 67, speedFovRatio) + boostBonus
+      CHARACTER_PHYSICS_CONFIG.cameraFovMax + 4,
+      THREE.MathUtils.lerp(58, 68, speedFovRatio) + boostBonus + dashBonus + diveBonus + ultCamWeight * 3.5
     );
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-7 * dt));
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-8.5 * dt));
     camera.updateProjectionMatrix();
 
-    // Drive Swingverse radial screen-edge speed lines smoothly during supersonic boost
+    // Drive Swingverse radial screen-edge speed lines smoothly during supersonic boost, dives & dashes
+    const wantsSpeedLines = player.boosting ? 0.96 : player.dashFovPulse > 0.25 ? 0.72 : speed > 58 ? 0.42 : 0.0;
     boostDashWeight = THREE.MathUtils.lerp(
       boostDashWeight,
-      player.boosting ? 0.95 : speed > 72 ? 0.35 : 0.0,
-      1 - Math.exp(-9 * dt)
+      wantsSpeedLines,
+      1 - Math.exp(-10 * dt)
     );
     if (city.stage?.u?.extra && city.stage?.u?.dash) {
       city.stage.u.extra.value.x = boostDashWeight > 0.02 ? 1.0 : 0.0;
       city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
     }
+
+    // Smooth velocity-based camera lag behind rapid lateral/vertical movement
+    const desiredLag = player.velocity.clone().multiplyScalar(-0.016);
+    desiredLag.clampLength(0, 1.35);
+    camLagVec.lerp(desiredLag, 1 - Math.exp(-10.5 * dt));
 
     const pivotPos = player.position
       .clone()
@@ -884,10 +906,10 @@ function animate() {
     const viewPitch = THREE.MathUtils.lerp(player.pitch, player.meteor.cameraPitch, slamWeight);
     const camOffset = new THREE.Vector3(
       CHARACTER_PHYSICS_CONFIG.cameraSideOffset,
-      CHARACTER_PHYSICS_CONFIG.cameraUpOffset,
-      distBack + 3.5 * slamWeight
+      CHARACTER_PHYSICS_CONFIG.cameraUpOffset + 0.55 * ultCamWeight,
+      distBack + 3.5 * slamWeight + 1.85 * ultCamWeight + player.dashFovPulse * 0.75
     ).applyEuler(new THREE.Euler(viewPitch * (0.72 + 0.28 * slamWeight), player.yaw, 0, 'YXZ'));
-    const rawCamPos = pivotPos.clone().add(camOffset);
+    const rawCamPos = pivotPos.clone().add(camOffset).add(camLagVec);
     rawCamPos.y = Math.max(-21.0, rawCamPos.y);
 
     // Sphere-cast follow camera prevents clipping into buildings/floors/bridges
@@ -896,8 +918,10 @@ function animate() {
       : rawCamPos;
 
     if (player.cameraShake > 0) {
-      safeCamPos.x += (Math.random() - 0.5) * player.cameraShake;
-      safeCamPos.y += (Math.random() - 0.5) * player.cameraShake;
+      const pulse = Math.sin(elapsed * 58) * 0.55 + 0.45;
+      safeCamPos.addScaledVector(player.cameraShakeDir, player.cameraShake * pulse * 0.65);
+      safeCamPos.x += (Math.random() - 0.5) * player.cameraShake * 0.72;
+      safeCamPos.y += (Math.random() - 0.5) * player.cameraShake * 0.72;
     }
 
     camera.position.lerp(safeCamPos, 1 - Math.exp(-18 * dt));

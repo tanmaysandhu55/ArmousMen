@@ -73,6 +73,34 @@ export function createSuitMaterials(colors) {
     blendDstAlpha: THREE.OneFactor,
   });
 
+  const fxAdditive = new THREE.MeshBasicMaterial({
+    color: colors.glow,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+  });
+
+  const fxGold = new THREE.MeshBasicMaterial({
+    color: colors.secondary || '#ffd166',
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+  });
+
   return {
     primary,
     secondary,
@@ -86,6 +114,8 @@ export function createSuitMaterials(colors) {
     }),
     flame,
     flameCore,
+    fxAdditive,
+    fxGold,
   };
 }
 
@@ -379,6 +409,8 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
 
   const parts = {
     flaps: [],
+    hipFlaps: [],
+    nozzles: [],
     missilePods: [],
     silhouettes: {},
   };
@@ -411,6 +443,10 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
   tassetR.position.set(0.22, -0.02, 0.02);
   tassetR.rotation.z = -0.18;
   pelvisPivot.add(tassetL, tassetR);
+  parts.hipFlaps.push(
+    { mesh: tassetL, side: -1, baseRotZ: 0.18 },
+    { mesh: tassetR, side: 1, baseRotZ: -0.18 }
+  );
 
   // Spine pivot (child of hips)
   const spinePivot = new THREE.Group();
@@ -507,6 +543,7 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
     nozzleGlow.rotation.x = Math.PI / 2 + 0.18;
     nozzleGlow.position.set(side * 0.125, 0.175, -0.375);
     chestGroup.add(nozzle, nozzleGlow);
+    parts.nozzles.push({ nozzle, nozzleGlow, side, baseRotX: Math.PI / 2 + 0.18 });
 
     const flapPivot = new THREE.Group();
     flapPivot.position.set(side * 0.17, 0.21, -0.27);
@@ -670,6 +707,8 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
     hand.add(palmGlow);
 
     let palmFlame = null;
+    let palmOrb = null;
+    let blade = null;
     if (includeFlames) {
       palmFlame = new THREE.Group();
       palmFlame.position.set(0, -0.14, 0.01);
@@ -681,9 +720,39 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
       inner.position.set(0, -0.16, 0);
       palmFlame.add(outer, inner);
       hand.add(palmFlame);
+
+      // Luminous anime cyan/gold palm repulsor orb
+      palmOrb = new THREE.Group();
+      palmOrb.position.set(0, -0.13, 0.01);
+      const orbWhite = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), materials.flameCore);
+      const orbCyan = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), materials.fxAdditive);
+      const orbGold = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 8), materials.fxGold);
+      palmOrb.add(orbWhite, orbCyan, orbGold);
+      palmOrb.visible = false;
+      hand.add(palmOrb);
+
+      // Retractable holographic forearm energy blade for melee combos
+      blade = new THREE.Group();
+      blade.position.set(side * 0.075, -0.12, 0.03);
+      const bladeShape = makeCCWShape([
+        [0, 0.08],
+        [0.09, -0.18],
+        [0.055, -0.68],
+        [-0.02, -0.92],
+        [-0.04, -0.22],
+      ]);
+      const bladeGeo = new THREE.ShapeGeometry(bladeShape);
+      const bladeOuter = new THREE.Mesh(bladeGeo, materials.fxAdditive);
+      bladeOuter.rotation.y = side * Math.PI * 0.5;
+      const bladeCore = new THREE.Mesh(bladeGeo, materials.flameCore);
+      bladeCore.rotation.y = side * Math.PI * 0.5;
+      bladeCore.scale.set(0.55, 0.88, 1);
+      blade.add(bladeOuter, bladeCore);
+      blade.visible = false;
+      elbow.add(blade);
     }
 
-    return { shoulder, elbow, hand, pauldron, palmGlow, palmFlame };
+    return { shoulder, elbow, hand, pauldron, palmGlow, palmFlame, palmOrb, blade };
   };
 
   parts.armL = buildArm(-1);
@@ -771,6 +840,7 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
     foot.add(soleGlow);
 
     let bootFlame = null;
+    let bootOrb = null;
     if (includeFlames) {
       bootFlame = new THREE.Group();
       bootFlame.position.set(0, -0.04, 0.0);
@@ -782,9 +852,19 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
       inner.position.set(0, -0.24, 0);
       bootFlame.add(outer, inner);
       foot.add(bootFlame);
+
+      // Luminous cyan/gold boot sole repulsor orb
+      bootOrb = new THREE.Group();
+      bootOrb.position.set(0, -0.045, 0.0);
+      const bWhite = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), materials.flameCore);
+      const bCyan = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), materials.fxAdditive);
+      const bGold = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), materials.fxGold);
+      bootOrb.add(bWhite, bCyan, bGold);
+      bootOrb.visible = false;
+      foot.add(bootOrb);
     }
 
-    return { leg, knee, ankle, foot, bootFlame };
+    return { leg, knee, ankle, foot, bootFlame, bootOrb };
   };
 
   parts.legL = buildLeg(-1);
@@ -887,6 +967,98 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
     }
   });
 
+  // Supersonic Slipstream Wake Ribbons & Unibeam Holographic Orbital Ring (includeFlames only)
+  if (includeFlames) {
+    // Sleek UV-faded shader for translucent edge-softened slipstream fins (zero hard cone edges)
+    const slipstreamMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(colors.glow) },
+        uOpacity: { value: 0.65 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          float along = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
+          float across = smoothstep(0.0, 0.45, vUv.x) * smoothstep(1.0, 0.55, vUv.x);
+          float alpha = along * across * uOpacity;
+          vec3 col = mix(uColor, vec3(1.0), across * 0.65);
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    materials.slipstreamMat = slipstreamMat;
+
+    const dashAura = new THREE.Group();
+    dashAura.position.set(0, 1.32, 0);
+    // Thin outer aerodynamic slipstream wake ribbons outside shoulders (leaves suit & jet flames crisp)
+    for (const side of [-1, 1]) {
+      const wakeRibbon = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 2.2), slipstreamMat);
+      wakeRibbon.position.set(side * 0.58, -0.55, -0.08);
+      wakeRibbon.rotation.z = side * 0.08;
+      wakeRibbon.rotation.y = side * 0.35;
+      dashAura.add(wakeRibbon);
+
+      const wingWake = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 1.6), slipstreamMat);
+      wingWake.position.set(side * 0.72, -0.4, -0.22);
+      wingWake.rotation.z = side * 0.15;
+      wingWake.rotation.y = Math.PI * 0.5 + side * 0.2;
+      dashAura.add(wingWake);
+    }
+    // Delicate open Mach vapor halo around shoulders (zero opaque cone body)
+    const machRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68, 0.014, 6, 36),
+      materials.fxAdditive
+    );
+    machRing.rotation.x = Math.PI / 2;
+    machRing.position.set(0, 0.18, 0);
+    dashAura.add(machRing);
+
+    dashAura.visible = false;
+    rig.add(dashAura);
+    parts.dashAura = dashAura;
+    parts.machRing = machRing;
+
+    // Tilted holographic orbital ring circling suit during Unibeam / Meteor Slam Lock
+    const orbitalRingGroup = new THREE.Group();
+    orbitalRingGroup.position.set(0, 0.14, 0.04);
+    orbitalRingGroup.rotation.set(0.32, 0, -0.22);
+    const ringOuter = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.036, 8, 48), materials.fxAdditive);
+    ringOuter.rotation.x = Math.PI / 2;
+    const ringInner = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.022, 8, 36, Math.PI * 1.45), materials.fxGold);
+    ringInner.rotation.x = Math.PI / 2;
+    const ringNodes = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const pip = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), materials.flameCore);
+      pip.position.set(Math.cos(a) * 1.18, 0, Math.sin(a) * 1.18);
+      orbitalRingGroup.add(pip);
+      ringNodes.push(pip);
+    }
+    orbitalRingGroup.add(ringOuter, ringInner);
+    orbitalRingGroup.visible = false;
+    chestGroup.add(orbitalRingGroup);
+    parts.orbitalRingGroup = orbitalRingGroup;
+    parts.orbitalRingInner = ringInner;
+  }
+
   applySuitAppearance(rig, materials, parts, colors, frame);
 
   // Register modular armor sections for Hall of Armor nanotech assembly sequence
@@ -952,6 +1124,9 @@ export function applySuitAppearance(rig, materials, parts, colors, frame = {}) {
   materials.glow.color.set(colors.glow);
   materials.glow.emissive.set(colors.glow);
   materials.flame.color.set(colors.glow);
+  if (materials.fxAdditive) materials.fxAdditive.color.set(colors.glow);
+  if (materials.fxGold) materials.fxGold.color.set(colors.secondary || '#ffd166');
+  if (materials.slipstreamMat) materials.slipstreamMat.uniforms.uColor.value.set(colors.glow);
 
   const f = {
     bulk: 1,

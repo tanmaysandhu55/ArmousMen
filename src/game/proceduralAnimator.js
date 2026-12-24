@@ -205,6 +205,8 @@ export class ProceduralAnimator {
       repulsorSide = 'R',
       repulsorRecoilL = 0,
       repulsorRecoilR = 0,
+      repulsorWhipL = 0,
+      repulsorWhipR = 0,
       unibeamProgress = 0,
       unibeamActive = false,
       missileProgress = 0,
@@ -337,18 +339,18 @@ export class ProceduralAnimator {
       moveWeight;
 
     let tRigPitch = 0;
-    let tRigRoll = THREE.MathUtils.clamp(-turnRate * 0.08 * moveWeight, -0.24, 0.24);
-    let tPelvisY = 1.02 + Math.abs(sSin) * THREE.MathUtils.lerp(0.032, THREE.MathUtils.lerp(0.075, 0.11, runToSprint), walkToRun) * moveWeight + idleBreath;
-    let tPelvisYaw = sSin * (0.1 + 0.12 * walkToRun) * moveWeight;
-    let tSpinePitch = THREE.MathUtils.lerp(0.06, THREE.MathUtils.lerp(0.24, 0.42, runToSprint), walkToRun) * moveWeight - idleChestBreath * 0.5;
-    let tSpineYaw = -tPelvisYaw * 0.9;
-    let tSpineRoll = THREE.MathUtils.clamp(-turnRate * 0.075, -0.25, 0.25);
-    let tChestPitch = idleChestBreath;
+    let tRigRoll = THREE.MathUtils.clamp(-turnRate * 0.1 * moveWeight, -0.28, 0.28);
+    let tPelvisY = 1.02 + Math.abs(sSin) * THREE.MathUtils.lerp(0.032, THREE.MathUtils.lerp(0.08, 0.125, runToSprint), walkToRun) * moveWeight + idleBreath;
+    let tPelvisYaw = sSin * (0.1 + 0.16 * walkToRun) * moveWeight;
+    let tSpinePitch = THREE.MathUtils.lerp(0.08, THREE.MathUtils.lerp(0.28, 0.54, runToSprint), walkToRun) * moveWeight - idleChestBreath * 0.5;
+    let tSpineYaw = -tPelvisYaw * 0.95;
+    let tSpineRoll = THREE.MathUtils.clamp(-turnRate * 0.09, -0.28, 0.28);
+    let tChestPitch = 0.1 * runToSprint * moveWeight + idleChestBreath;
     let tChestYaw = 0;
     let tChestRoll = 0;
     let tHeadX = THREE.MathUtils.clamp(
-      -aimPitch * (0.3 + 0.45 * this.aimWeight) + idleHeadScanX - idleChestBreath * 0.4,
-      -0.55,
+      -aimPitch * (0.3 + 0.45 * this.aimWeight) - 0.32 * runToSprint * moveWeight + idleHeadScanX - idleChestBreath * 0.4,
+      -0.6,
       0.55
     );
     let tHeadY = THREE.MathUtils.clamp(
@@ -583,35 +585,35 @@ export class ProceduralAnimator {
       const fHandRX = hoverW * (0.48 + hBalanceR * 0.4) + brakeStrength * -0.4;
 
       const fHipL =
-        hoverW * (0.06 + hBalanceL * 0.4) +
-        cruiseW * 0.06 +
+        hoverW * (0.04 + hBalanceL * 0.4) +
+        cruiseW * (-0.16 + turnAbs * 0.14) +
         fullSpeedW * (0.02 + tremorA) +
         brakeStrength * -0.78;
       const fHipR =
-        hoverW * (-0.54 + hBalanceR * 0.4) +
-        cruiseW * 0.14 +
-        fullSpeedW * (0.06 + tremorB) +
+        hoverW * (-0.64 + hBalanceR * 0.4) +
+        cruiseW * (0.28 + turnAbs * 0.16) +
+        fullSpeedW * (0.08 + tremorB) +
         brakeStrength * -0.54;
       let fKneeL =
         hoverW * 0.18 +
-        cruiseW * 0.08 +
+        cruiseW * 0.14 +
         fullSpeedW * (0.04 + Math.abs(tremorB)) +
         brakeStrength * 0.28;
       let fKneeR =
-        hoverW * 1.04 +
-        cruiseW * 0.16 +
-        fullSpeedW * (0.08 + Math.abs(tremorA)) +
+        hoverW * 1.12 +
+        cruiseW * (0.78 + turnAbs * 0.28) +
+        fullSpeedW * (0.14 + Math.abs(tremorA)) +
         brakeStrength * 0.46;
 
       if (turnAbs > 0.02) {
-        if (turnInput < 0) fKneeR += turnAbs * 0.3;
-        else fKneeL += turnAbs * 0.3;
+        if (turnInput < 0) fKneeR += turnAbs * 0.34;
+        else fKneeL += turnAbs * 0.34;
       }
 
-      const fAnkleL = hoverW * 0.12 + cruiseW * -0.08 + fullSpeedW * -0.1 + brakeStrength * -0.4;
-      const fAnkleR = hoverW * 0.24 + cruiseW * -0.14 + fullSpeedW * -0.12 + brakeStrength * -0.35;
-      const fFootLX = hoverW * -0.1 + fullSpeedW * 0.28 + brakeStrength * -0.25;
-      const fFootRX = hoverW * -0.18 + fullSpeedW * 0.28 + brakeStrength * -0.22;
+      const fAnkleL = hoverW * 0.32 + cruiseW * 0.16 + fullSpeedW * 0.22 + brakeStrength * -0.4;
+      const fAnkleR = hoverW * 0.38 + cruiseW * 0.24 + fullSpeedW * 0.24 + brakeStrength * -0.35;
+      const fFootLX = hoverW * 0.34 + cruiseW * 0.18 + fullSpeedW * 0.32 + brakeStrength * -0.25;
+      const fFootRX = hoverW * 0.38 + cruiseW * 0.26 + fullSpeedW * 0.32 + brakeStrength * -0.22;
 
       tRigPitch = THREE.MathUtils.lerp(tRigPitch, fRigPitch, fw);
       tRigRoll = THREE.MathUtils.lerp(tRigRoll, fRigRoll, fw);
@@ -690,7 +692,7 @@ export class ProceduralAnimator {
     }
 
     // -------------------------------------------------------------------------
-    // 7. PHASE 3 COMBAT ANIMATIONS (Repulsor Aim/Recoil, Unibeam, Missiles, Melee V, Dodge R)
+    // 7. PHASE 3 COMBAT ANIMATIONS (Repulsor Windup+Lunge, Unibeam Orbital, 4-Hit Blades, Dodge)
     // -------------------------------------------------------------------------
     if (this.aimWeight > 0.001 && !unibeamActive && meleeMode === 'none' && !dodgeActive) {
       const aw = this.aimWeight * (1 - this.deadWeight);
@@ -702,44 +704,57 @@ export class ProceduralAnimator {
       const useL = dualAim || repulsorSide === 'L';
       const useR = dualAim || repulsorSide === 'R';
 
+      // Dramatic windup pull-back behind hip (whip 1.0->0.72) snapping into deep forward lunge (0.72->0)
+      const windL = smoothstep(0.66, 0.98, repulsorWhipL);
+      const lungeL = smoothstep(0.05, 0.7, repulsorWhipL) * (1 - windL);
+      const windR = smoothstep(0.66, 0.98, repulsorWhipR);
+      const lungeR = smoothstep(0.05, 0.7, repulsorWhipR) * (1 - windR);
+
       if (useL) {
-        tArmLX = THREE.MathUtils.lerp(tArmLX, aimShoulderX + repulsorRecoilL * 0.34, aw);
-        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.06 + repulsorRecoilL * 0.14, aw);
-        tElbowL = THREE.MathUtils.lerp(tElbowL, -0.06 - repulsorRecoilL * 0.42, aw);
-        tHandLX = THREE.MathUtils.lerp(tHandLX, 0.38 - repulsorRecoilL * 0.38, aw);
+        const targetShX = aimShoulderX + windL * 2.15 + repulsorRecoilL * 0.22 - lungeL * 0.14;
+        const targetElb = -0.04 - windL * 1.38 - repulsorRecoilL * 0.32;
+        tArmLX = THREE.MathUtils.lerp(tArmLX, targetShX, aw);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.08 + windL * 0.34 + repulsorRecoilL * 0.12, aw);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, targetElb, aw);
+        tHandLX = THREE.MathUtils.lerp(tHandLX, 0.44 - windL * 0.2 - repulsorRecoilL * 0.26, aw);
       }
       if (useR) {
-        tArmRX = THREE.MathUtils.lerp(tArmRX, aimShoulderX + repulsorRecoilR * 0.34, aw);
-        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.06 - repulsorRecoilR * 0.14, aw);
-        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.06 - repulsorRecoilR * 0.42, aw);
-        tHandRX = THREE.MathUtils.lerp(tHandRX, 0.38 - repulsorRecoilR * 0.38, aw);
+        const targetShX = aimShoulderX + windR * 2.15 + repulsorRecoilR * 0.22 - lungeR * 0.14;
+        const targetElb = -0.04 - windR * 1.38 - repulsorRecoilR * 0.32;
+        tArmRX = THREE.MathUtils.lerp(tArmRX, targetShX, aw);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.08 - windR * 0.34 - repulsorRecoilR * 0.12, aw);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, targetElb, aw);
+        tHandRX = THREE.MathUtils.lerp(tHandRX, 0.44 - windR * 0.2 - repulsorRecoilR * 0.26, aw);
       }
-      tSpineYaw += (repulsorRecoilL - repulsorRecoilR) * 0.14 * aw;
+      const twistShift = (windL - lungeL * 0.75) * 0.42 - (windR - lungeR * 0.75) * 0.42;
+      tSpineYaw += twistShift * aw;
+      tSpinePitch += (lungeL + lungeR) * 0.18 * aw;
     }
 
-    // Chest Unibeam: Brace + Charge (0..0.36) -> Beam Hold (0.36..0.72) -> Cooldown Recover (0.72..1.0)
+    // Chest Unibeam: Wide grounded stance + Tilted Orbital Ring charge (0..0.38) -> Beam Eruption (0.38..0.82)
     let unibeamCharge = 0;
+    let totalUnibeamW = 0;
     if (unibeamActive && !isDying) {
       const chargeW = smoothstep(0.0, 0.22, unibeamProgress) * (1 - smoothstep(0.36, 0.46, unibeamProgress));
       const beamW = smoothstep(0.32, 0.4, unibeamProgress) * (1 - smoothstep(0.75, 0.98, unibeamProgress));
       unibeamCharge = clamp01(Math.max(chargeW, beamW * 1.15));
-      const totalU = clamp01(chargeW + beamW);
+      totalUnibeamW = clamp01(chargeW + beamW);
 
-      tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, aimYawOffset * 0.8, totalU);
-      tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.94, totalU);
-      tHipL = THREE.MathUtils.lerp(tHipL, -0.24, totalU);
-      tHipR = THREE.MathUtils.lerp(tHipR, 0.22, totalU);
-      tKneeL = THREE.MathUtils.lerp(tKneeL, 0.42, totalU);
-      tKneeR = THREE.MathUtils.lerp(tKneeR, 0.38, totalU);
-      tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, -0.22 * chargeW - 0.34 * beamW, totalU);
-      tChestPitch = THREE.MathUtils.lerp(tChestPitch, -0.18 * (chargeW + beamW), totalU);
-      tHeadX = THREE.MathUtils.lerp(tHeadX, 0.15 - aimPitch * 0.45, totalU);
-      tArmLX = THREE.MathUtils.lerp(tArmLX, 0.32 * chargeW + 0.55 * beamW, totalU);
-      tArmRX = THREE.MathUtils.lerp(tArmRX, 0.32 * chargeW + 0.55 * beamW, totalU);
-      tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.82 * chargeW + 1.05 * beamW, totalU);
-      tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.82 * chargeW - 1.05 * beamW, totalU);
-      tElbowL = THREE.MathUtils.lerp(tElbowL, -0.85 * chargeW - 0.3 * beamW, totalU);
-      tElbowR = THREE.MathUtils.lerp(tElbowR, -0.85 * chargeW - 0.3 * beamW, totalU);
+      tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, aimYawOffset * 0.85, totalUnibeamW);
+      tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.88, totalUnibeamW);
+      tHipL = THREE.MathUtils.lerp(tHipL, -0.34, totalUnibeamW);
+      tHipR = THREE.MathUtils.lerp(tHipR, 0.32, totalUnibeamW);
+      tKneeL = THREE.MathUtils.lerp(tKneeL, 0.56, totalUnibeamW);
+      tKneeR = THREE.MathUtils.lerp(tKneeR, 0.48, totalUnibeamW);
+      tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.14 * chargeW - 0.42 * beamW, totalUnibeamW);
+      tChestPitch = THREE.MathUtils.lerp(tChestPitch, -0.24 * (chargeW + beamW), totalUnibeamW);
+      tHeadX = THREE.MathUtils.lerp(tHeadX, 0.18 - aimPitch * 0.45, totalUnibeamW);
+      tArmLX = THREE.MathUtils.lerp(tArmLX, 0.38 * chargeW + 0.65 * beamW, totalUnibeamW);
+      tArmRX = THREE.MathUtils.lerp(tArmRX, 0.38 * chargeW + 0.65 * beamW, totalUnibeamW);
+      tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.96 * chargeW + 1.18 * beamW, totalUnibeamW);
+      tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.96 * chargeW - 1.18 * beamW, totalUnibeamW);
+      tElbowL = THREE.MathUtils.lerp(tElbowL, -0.92 * chargeW - 0.25 * beamW, totalUnibeamW);
+      tElbowR = THREE.MathUtils.lerp(tElbowR, -0.92 * chargeW - 0.25 * beamW, totalUnibeamW);
     }
 
     // Homing Missiles: Shoulder pods hinge open & lock stance
@@ -751,46 +766,62 @@ export class ProceduralAnimator {
       tArmRZ -= 0.22 * podOpenAmount;
     }
 
-    // Melee on V: 3-Hit Punch Combo ('jab' -> 'cross' -> 'heavy'), Flying Kick ('kick'), Ground Slam ('slam')
+    // Melee on V: Fast 4-Hit Energy Blade Combo ('jab' -> 'cross' -> 'heavy' -> 'spin'), Flying Kick ('kick'), Ground Slam ('slam')
     let tPelvisRoll = 0;
     if (meleeMode !== 'none' && !isDying) {
       const strikeEnv = Math.sin(clamp01(meleeProgress) * Math.PI);
-      const snapStrike = smoothstep(0.08, 0.36, meleeProgress) * (1 - smoothstep(0.66, 1.0, meleeProgress));
+      const snapStrike = smoothstep(0.06, 0.32, meleeProgress) * (1 - smoothstep(0.68, 1.0, meleeProgress));
       if (meleeMode === 'jab') {
-        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, -0.45, snapStrike);
-        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, -0.68, snapStrike);
-        tChestYaw = THREE.MathUtils.lerp(tChestYaw, -0.35, snapStrike);
-        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.24, snapStrike);
-        tArmLX = THREE.MathUtils.lerp(tArmLX, -1.62, snapStrike);
-        tArmLZ = THREE.MathUtils.lerp(tArmLZ, -0.1, snapStrike);
+        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, -0.58, snapStrike);
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, -0.85, snapStrike);
+        tChestYaw = THREE.MathUtils.lerp(tChestYaw, -0.42, snapStrike);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.3, snapStrike);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, -1.68, snapStrike);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, -0.24, snapStrike);
         tElbowL = THREE.MathUtils.lerp(tElbowL, 0.0, snapStrike);
         tHandLX = THREE.MathUtils.lerp(tHandLX, 0.45, snapStrike);
         tArmRX = THREE.MathUtils.lerp(tArmRX, -0.95, snapStrike);
         tElbowR = THREE.MathUtils.lerp(tElbowR, -1.55, snapStrike);
       } else if (meleeMode === 'cross') {
-        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, 0.55, snapStrike);
-        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, 0.78, snapStrike);
-        tChestYaw = THREE.MathUtils.lerp(tChestYaw, 0.42, snapStrike);
-        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.28, snapStrike);
-        tArmRX = THREE.MathUtils.lerp(tArmRX, -1.68, snapStrike);
-        tArmRZ = THREE.MathUtils.lerp(tArmRZ, 0.35, snapStrike);
-        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.22, snapStrike);
+        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, 0.68, snapStrike);
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, 0.96, snapStrike);
+        tChestYaw = THREE.MathUtils.lerp(tChestYaw, 0.54, snapStrike);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.34, snapStrike);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, -1.72, snapStrike);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, 0.52, snapStrike);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.14, snapStrike);
         tHandRX = THREE.MathUtils.lerp(tHandRX, 0.48, snapStrike);
-        tArmLX = THREE.MathUtils.lerp(tArmLX, 0.35, snapStrike);
-        tElbowL = THREE.MathUtils.lerp(tElbowL, -1.4, snapStrike);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, 0.42, snapStrike);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, -1.45, snapStrike);
       } else if (meleeMode === 'heavy') {
-        const windup = clamp01(1 - meleeProgress / 0.36) * smoothstep(0.0, 0.14, meleeProgress);
-        const uppercut = smoothstep(0.24, 0.52, meleeProgress) * (1 - smoothstep(0.76, 1.0, meleeProgress));
+        const windup = clamp01(1 - meleeProgress / 0.34) * smoothstep(0.0, 0.14, meleeProgress);
+        const uppercut = smoothstep(0.22, 0.5, meleeProgress) * (1 - smoothstep(0.76, 1.0, meleeProgress));
         const mix = clamp01(windup + uppercut);
-        tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.74 * windup + 1.12 * uppercut, mix);
-        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.44 * windup - 0.34 * uppercut, mix);
-        tChestPitch = THREE.MathUtils.lerp(tChestPitch, -0.2 * uppercut, uppercut);
-        tArmLX = THREE.MathUtils.lerp(tArmLX, 0.75 * windup - 2.35 * uppercut, mix);
-        tArmRX = THREE.MathUtils.lerp(tArmRX, 0.75 * windup - 2.35 * uppercut, mix);
-        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.28, uppercut);
-        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.28, uppercut);
-        tElbowL = THREE.MathUtils.lerp(tElbowL, -0.1, uppercut);
-        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.1, uppercut);
+        tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.72 * windup + 1.14 * uppercut, mix);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.48 * windup - 0.38 * uppercut, mix);
+        tChestPitch = THREE.MathUtils.lerp(tChestPitch, -0.24 * uppercut, uppercut);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, 0.85 * windup - 2.42 * uppercut, mix);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, 0.85 * windup - 2.42 * uppercut, mix);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 0.38, uppercut);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.38, uppercut);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, -0.08, uppercut);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.08, uppercut);
+      } else if (meleeMode === 'spin') {
+        // 360-degree dual energy-blade hurricane sweep
+        const spinArc = smoothstep(0.04, 0.92, meleeProgress) * Math.PI * 2;
+        tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.92, strikeEnv);
+        tPelvisYaw += spinArc;
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, 0.55, strikeEnv);
+        tChestYaw = THREE.MathUtils.lerp(tChestYaw, 0.42, strikeEnv);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.28, strikeEnv);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, -0.2, strikeEnv);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, -0.2, strikeEnv);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 1.48, strikeEnv);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -1.48, strikeEnv);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, -0.1, strikeEnv);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.1, strikeEnv);
+        tHipL = THREE.MathUtils.lerp(tHipL, -0.45, strikeEnv);
+        tKneeL = THREE.MathUtils.lerp(tKneeL, 0.72, strikeEnv);
       } else if (meleeMode === 'kick') {
         tRigPitch = THREE.MathUtils.lerp(tRigPitch, 0.58, strikeEnv);
         tPelvisRoll = THREE.MathUtils.lerp(tPelvisRoll, -0.42, strikeEnv);
@@ -999,8 +1030,9 @@ export class ProceduralAnimator {
     if (parts.legR.foot) parts.legR.foot.rotation.x = stepSpring(s.footRX, tFootRX, limbOmega, zeta, dt);
 
     // -------------------------------------------------------------------------
-    // 10. FLAPS, THRUSTERS & REACTOR / DAMAGE EMISSIVES
+    // 10. FLAPS, HIP VANES, ORBS, BLADES, DASH STREAK, ORBITAL RING & THRUSTERS
     // -------------------------------------------------------------------------
+    const flapSway = moveWeight * Math.sin(this.stridePhase * 2) * 0.14 + (isTakingOff ? 0.2 : 0);
     const flapDeploy =
       this.flightWeight > 0.1
         ? brakeStrength > 0.3
@@ -1010,9 +1042,77 @@ export class ProceduralAnimator {
             : 0.25 + speedNorm * 0.3
         : isTakingOff
           ? 0.45
-          : 0.06;
+          : 0.06 + runToSprint * 0.32 * moveWeight + flapSway;
     for (const f of parts.flaps) {
       f.pivot.rotation.y = THREE.MathUtils.lerp(f.pivot.rotation.y, f.side * -flapDeploy, blendRate);
+    }
+
+    if (parts.hipFlaps) {
+      const hipFlare = 0.04 + runToSprint * 0.28 * moveWeight + speedNorm * 0.35 + (boosting ? 0.2 : 0);
+      const trailOsc = Math.sin(this.stridePhase) * 0.16 * moveWeight + Math.sin(this.hoverPhase * 1.4) * 0.05;
+      for (const hf of parts.hipFlaps) {
+        hf.mesh.rotation.z = THREE.MathUtils.lerp(hf.mesh.rotation.z, hf.baseRotZ + hf.side * hipFlare, blendRate);
+        hf.mesh.rotation.x = THREE.MathUtils.lerp(hf.mesh.rotation.x, -hipFlare * 0.4 + hf.side * trailOsc, blendRate);
+      }
+    }
+
+    if (parts.nozzles) {
+      const ventAngle = runToSprint * 0.25 * moveWeight + (activeFlight ? speedNorm * 0.3 : 0);
+      for (const nz of parts.nozzles) {
+        nz.nozzle.rotation.x = THREE.MathUtils.lerp(nz.nozzle.rotation.x, nz.baseRotX + ventAngle, blendRate);
+        nz.nozzleGlow.rotation.x = nz.nozzle.rotation.x;
+      }
+    }
+
+    // Energy Blades appear along active strike forearms during melee combos
+    const showBladeL = !isDying && (meleeMode === 'jab' || meleeMode === 'heavy' || meleeMode === 'spin');
+    const showBladeR = !isDying && (meleeMode === 'cross' || meleeMode === 'heavy' || meleeMode === 'spin');
+    if (parts.armL.blade) {
+      parts.armL.blade.visible = showBladeL;
+      if (showBladeL) {
+        const sc = 0.55 + 0.65 * Math.sin(clamp01(meleeProgress) * Math.PI);
+        parts.armL.blade.scale.set(1, sc, 1);
+      }
+    }
+    if (parts.armR.blade) {
+      parts.armR.blade.visible = showBladeR;
+      if (showBladeR) {
+        const sc = 0.55 + 0.65 * Math.sin(clamp01(meleeProgress) * Math.PI);
+        parts.armR.blade.scale.set(1, sc, 1);
+      }
+    }
+
+    // Supersonic / Blink Dash aerodynamic slipstream ribbons & delicate Mach ring (zero body spin/cone occlusion)
+    if (parts.dashAura) {
+      const dashWeight = clamp01(
+        (boosting && !isDying ? 1.0 : 0) +
+        (dodgeActive && !isDying ? Math.sin(clamp01(dodgeProgress) * Math.PI) * 0.95 : 0) +
+        (speed > maxFlightSpeed * 0.96 && activeFlight && !isDying ? 0.55 : 0)
+      );
+      parts.dashAura.visible = dashWeight > 0.04;
+      if (parts.dashAura.visible) {
+        const stretch = 0.85 + dashWeight * 0.45;
+        parts.dashAura.scale.set(0.9 + dashWeight * 0.16, stretch, 0.9 + dashWeight * 0.16);
+        parts.dashAura.rotation.y = 0;
+        if (parts.machRing) {
+          const pulse = 0.95 + Math.sin(this.tremorPhase * 0.4) * 0.08;
+          parts.machRing.scale.setScalar(pulse);
+        }
+        if (materials.slipstreamMat) materials.slipstreamMat.uniforms.uOpacity.value = 0.28 + dashWeight * 0.52;
+        if (materials.fxAdditive) materials.fxAdditive.opacity = 0.42 + dashWeight * 0.35;
+      }
+    }
+
+    // Tilted Holographic Orbital Ring during Unibeam or Meteor Lock
+    if (parts.orbitalRingGroup) {
+      const ringActive = (unibeamActive || meteorPhase === 'lock') && !isDying;
+      parts.orbitalRingGroup.visible = ringActive;
+      if (ringActive) {
+        const pulse = meteorPhase === 'lock' ? 1.0 : clamp01(totalUnibeamW * 1.15);
+        parts.orbitalRingGroup.scale.setScalar(0.55 + pulse * 0.72);
+        parts.orbitalRingGroup.rotation.y += dt * 5.2;
+        if (parts.orbitalRingInner) parts.orbitalRingInner.rotation.z -= dt * 8.4;
+      }
     }
 
     if (parts.missilePods) {
@@ -1032,6 +1132,8 @@ export class ProceduralAnimator {
     if (parts.legL.bootFlame && parts.legR.bootFlame) {
       parts.legL.bootFlame.visible = showBootFlames;
       parts.legR.bootFlame.visible = showBootFlames;
+      if (parts.legL.bootOrb) parts.legL.bootOrb.visible = showBootFlames;
+      if (parts.legR.bootOrb) parts.legR.bootOrb.visible = showBootFlames;
       if (showBootFlames) {
         const takeoffSpool = isTakingOff ? 0.85 + takeoffBurst * 1.15 : 0;
         const baseScale = activeFlight
@@ -1043,13 +1145,19 @@ export class ProceduralAnimator {
           : Math.max(0.55 + Math.min(0.6, speed / 30), takeoffSpool);
         parts.legL.bootFlame.scale.set(widthScale, baseScale * flicker, widthScale);
         parts.legR.bootFlame.scale.set(widthScale, baseScale * flicker, widthScale);
+        const orbS = (0.75 + speedRatio * 0.45 + (boosting ? 0.35 : 0)) * flicker;
+        if (parts.legL.bootOrb) parts.legL.bootOrb.scale.setScalar(orbS);
+        if (parts.legR.bootOrb) parts.legR.bootOrb.scale.setScalar(orbS);
       }
     }
 
     const showPalmFlames = (activeFlight || isTakingOff) && !aiming && !isDying;
+    const showPalmOrbs = (showPalmFlames || unibeamActive || (aiming && (repulsorWhipL > 0.1 || repulsorWhipR > 0.1))) && !isDying;
     if (parts.armL.palmFlame && parts.armR.palmFlame) {
       parts.armL.palmFlame.visible = showPalmFlames;
       parts.armR.palmFlame.visible = showPalmFlames;
+      if (parts.armL.palmOrb) parts.armL.palmOrb.visible = showPalmOrbs;
+      if (parts.armR.palmOrb) parts.armR.palmOrb.visible = showPalmOrbs;
       if (showPalmFlames) {
         const palmScale =
           (activeFlight
@@ -1057,6 +1165,11 @@ export class ProceduralAnimator {
             : 0.75 + takeoffCoil * 0.45) * flicker;
         parts.armL.palmFlame.scale.set(widthScale * 0.85, palmScale, widthScale * 0.85);
         parts.armR.palmFlame.scale.set(widthScale * 0.85, palmScale, widthScale * 0.85);
+      }
+      if (showPalmOrbs) {
+        const orbScale = (0.85 + speedRatio * 0.45 + unibeamCharge * 0.75) * flicker;
+        if (parts.armL.palmOrb) parts.armL.palmOrb.scale.setScalar(orbScale);
+        if (parts.armR.palmOrb) parts.armR.palmOrb.scale.setScalar(orbScale);
       }
     }
 
