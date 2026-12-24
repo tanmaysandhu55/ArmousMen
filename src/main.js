@@ -1,3 +1,7 @@
+import { rivalStatus } from './game/obsidian.js';
+import { COMBAT, METEOR } from './game/combatConfig.js';
+import {createTransit} from './arcCity/transit.js';
+import { createControls } from './game/controls.js';
 import * as THREE from 'three';
 import './style.css';
 import {
@@ -39,6 +43,14 @@ const hudArmorName = document.getElementById('hud-armor-name');
 const hudFlightMode = document.getElementById('hud-flight-mode');
 const hudHpText = document.getElementById('hud-hp-text');
 const hudHpBar = document.getElementById('hud-hp-bar');
+const rivalHud = document.getElementById('rival-hud');
+const rivalHp = document.getElementById('rival-hp');
+const rivalHealth = document.getElementById('rival-health');
+const rivalWarning = document.getElementById('rival-warning');
+const rivalAction = document.getElementById('rival-status');
+const meteorBar = document.getElementById('meteor-bar');
+const meteorStatus = document.getElementById('meteor-status');
+const hudGuard = document.getElementById('hud-guard');
 const hudEnergyText = document.getElementById('hud-energy-text');
 const hudEnergyBar = document.getElementById('hud-energy-bar');
 const hudCoreText = document.getElementById('hud-core-text');
@@ -187,10 +199,12 @@ function renderArmorCards() {
     card.innerHTML = `
       <div class="armor-card-top">
         <span class="swatch" style="background: linear-gradient(135deg, ${armor.colors.primary} 55%, ${armor.colors.secondary} 55%)"></span>
-        <span class="armor-card-name">${armor.name}</span>
+        <span class="armor-card-name"></span>
       </div>
-      <div class="armor-card-role">${armor.role}</div>
+      <div class="armor-card-role"></div>
     `;
+    card.querySelector('.armor-card-name').textContent = armor.name;
+    card.querySelector('.armor-card-role').textContent = armor.role ?? '';
     card.addEventListener('click', () => {
       sound.ensureContext();
       sound.playEquip();
@@ -242,7 +256,7 @@ btnSaveCustom.addEventListener('click', () => {
   sound.ensureContext();
   sound.playEquip();
   const base = cloneArmor(workingArmor);
-  const customName = (inputArmorName.value || 'CUSTOM MK-X').trim().toUpperCase();
+  const customName = inputArmorName.value.trim().toUpperCase() || 'CUSTOM MK-X';
   const newArmor = {
     ...base,
     id: `custom-${Date.now()}`,
@@ -255,16 +269,13 @@ btnSaveCustom.addEventListener('click', () => {
 });
 
 // Input Handling
-const input = {
-  forward: false,
-  backward: false,
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  boost: false,
-  firing: false,
-};
+const controls = createControls();
+const { input } = controls;
+function resetInput() {
+  controls.reset();
+  player?.guard.release();
+}
+window.addEventListener('blur', resetInput);
 
 function tryRequestPointerLock() {
   try {
@@ -281,6 +292,7 @@ function setStatePlaying(startFresh = false) {
   if (!city || !player || !combat || !vfx) return;
   sound.ensureContext();
   if (startFresh || !hasActiveRun) {
+    hitStopTimer = 0;
     combat.clear();
     vfx.clear();
     player.reset(city.spawnPad);
@@ -309,6 +321,7 @@ function openArmoryMenu(standOnPad = true) {
     player.teleportTo(city.spawnPad);
     player.rig.rotation.set(0, 0, 0);
   }
+  resetInput();
   gameState = 'menu';
   document.exitPointerLock?.();
   sound.setThrusterLevel(0, false);
@@ -323,6 +336,7 @@ function openArmoryMenu(standOnPad = true) {
 }
 
 function triggerGameOver(reason) {
+  resetInput();
   gameState = 'gameover';
   hasActiveRun = false;
   savedFlightPos = null;
@@ -352,47 +366,30 @@ btnOpenArmory.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') {
     e.preventDefault();
+    if (e.repeat) return;
     if (gameState === 'playing') openArmoryMenu(true);
     else if (gameState === 'menu') setStatePlaying(false);
     return;
   }
   if (gameState !== 'playing') return;
 
+  if (controls.key(e.code, true)) {
+    if (e.code === 'Space' && !e.repeat) player.onSpacePressed();
+    return;
+  }
   switch (e.code) {
-    case 'KeyW':
-    case 'ArrowUp':
-      input.forward = true;
-      break;
-    case 'KeyS':
-    case 'ArrowDown':
-      input.backward = true;
-      break;
-    case 'KeyA':
-    case 'ArrowLeft':
-      input.left = true;
-      break;
-    case 'KeyD':
-    case 'ArrowRight':
-      input.right = true;
-      break;
-    case 'Space':
-      if (!e.repeat) player.onSpacePressed();
-      input.up = true;
-      break;
-    case 'KeyC':
-    case 'ControlLeft':
-      input.down = true;
-      break;
-    case 'ShiftLeft':
-    case 'ShiftRight':
-      input.boost = true;
-      break;
     case 'KeyF':
       if (!e.repeat) player.toggleJetFlight();
       break;
     case 'KeyG':
-      if (player.position.distanceTo(hallOfArmor.padWorldPos) <= 26) {
-        openArmoryMenu(true);
+      if (!e.repeat) player.guard.press(player);
+      break;
+    case 'KeyX':
+      if (!e.repeat) player.meteor.start(player);
+      break;
+    case 'KeyO':
+      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !player.isDying && !combat.rival) {
+        combat.spawnRival(player, city.spireCenter, 1, true);
       }
       break;
     case 'KeyB':
@@ -425,37 +422,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  switch (e.code) {
-    case 'KeyW':
-    case 'ArrowUp':
-      input.forward = false;
-      break;
-    case 'KeyS':
-    case 'ArrowDown':
-      input.backward = false;
-      break;
-    case 'KeyA':
-    case 'ArrowLeft':
-      input.left = false;
-      break;
-    case 'KeyD':
-    case 'ArrowRight':
-      input.right = false;
-      break;
-    case 'Space':
-      input.up = false;
-      break;
-    case 'KeyC':
-    case 'ControlLeft':
-      input.down = false;
-      break;
-    case 'ShiftLeft':
-    case 'ShiftRight':
-      input.boost = false;
-      break;
-    default:
-      break;
-  }
+  if (e.code === 'KeyG') player?.guard.liftKey();
+  controls.key(e.code, false);
 });
 
 canvas.addEventListener('mousedown', (e) => {
@@ -536,7 +504,7 @@ function getNearestMeleeTarget() {
 }
 
 function tryFireRepulsor() {
-  if (player.repulsorCooldown > 0 || !player.armor || player.isDying) return;
+  if (player.meteor.phase || player.guard.active || player.repulsorCooldown > 0 || !player.armor || player.isDying) return;
   player.repulsorCooldown = player.armor.stats.fireRate;
   player.aimArmTimer = 0.28;
   const muzzle = player.getMuzzleWorldPos(false);
@@ -560,7 +528,9 @@ function processPlayerCombatEvents() {
   if (events.length === 0 || !player.armor) return;
 
   for (const ev of events) {
-    if (ev.type === 'unibeam') {
+    if (ev.type === 'meteor') {
+      combat.startShockwave(ev.origin, player.armor.colors.glow);
+    } else if (ev.type === 'unibeam') {
       const aimPoint = getAssistedAimPoint();
       const dir = aimPoint.sub(ev.muzzle).normalize();
       const hits = combat.fireUnibeam(
@@ -577,14 +547,15 @@ function processPlayerCombatEvents() {
         dir,
         player.armor.stats.missiles,
         player.armor.colors.glow,
-        Math.round(player.armor.stats.damage * 2.1)
+        Math.round(player.armor.stats.damage * COMBAT.missileMultiplier)
       );
     } else if (ev.type.startsWith('melee_')) {
       const aimFwd = new THREE.Vector3(-Math.sin(player.facingYaw), 0, -Math.cos(player.facingYaw));
       const isSlam = ev.type === 'melee_slam';
       const isHeavy = ev.type === 'melee_heavy' || isSlam;
       const isKick = ev.type === 'melee_kick';
-      const dmg = isSlam ? 105 : ev.type === 'melee_heavy' ? 74 : isKick ? 62 : ev.type === 'melee_cross' ? 46 : 36;
+      const dmg = COMBAT.melee[ev.type.slice(6)].damage;
+      sound.playMelee(isHeavy);
       const range = isSlam ? 2.0 : isKick ? 7.2 : 5.8;
       const radius = isSlam ? 13.0 : isHeavy ? 6.2 : 5.0;
       const knock = isSlam ? 56 : isHeavy ? 48 : isKick ? 42 : 26;
@@ -692,6 +663,22 @@ function drawRadar() {
 
   for (const e of combat.enemies) {
     const [ex, ey] = toRadar(e.mesh.position.x, e.mesh.position.z);
+    if (e === combat.rival) {
+      radarCtx.strokeStyle = '#fff0ec';
+      radarCtx.save();
+      radarCtx.lineWidth = 1.5;
+      radarCtx.beginPath();
+      radarCtx.moveTo(ex, ey - 6);
+      radarCtx.lineTo(ex + 5, ey);
+      radarCtx.lineTo(ex, ey + 6);
+      radarCtx.lineTo(ex - 5, ey);
+      radarCtx.closePath();
+      radarCtx.fillStyle = e.cfg.color;
+      radarCtx.fill();
+      radarCtx.stroke();
+      radarCtx.restore();
+      continue;
+    }
     radarCtx.fillStyle = e.type === 'dreadnought' ? '#f43f5e' : e.type === 'gunship' ? '#facc15' : '#fb923c';
     radarCtx.beginPath();
     radarCtx.arc(ex, ey, e.type === 'dreadnought' ? 4.5 : e.type === 'gunship' ? 3.5 : 2.8, 0, Math.PI * 2);
@@ -707,12 +694,44 @@ function drawRadar() {
   radarCtx.fill();
 }
 
+function updateRivalHud(rival) {
+  rivalHud.classList.toggle('hidden', !rival);
+  if (!rival) return;
+  const b = rival.brain;
+  const hp = Math.ceil(rival.hp) + ' / ' + rival.maxHp;
+  const label = rivalStatus(rival);
+  if (rivalHp.textContent !== hp) {
+    rivalHp.textContent = hp;
+    rivalHealth.style.transform = `scaleX(${rival.hp / rival.maxHp})`;
+  }
+  if (rivalAction.textContent !== label) rivalAction.textContent = label;
+  rivalHud.classList.toggle('enraged', b.enraged);
+  const charge = rival.warningActive ? 1 - b.time / b.duration : 0;
+  rivalWarning.style.transform = `scaleX(${charge})`;
+}
+
 function updateHUD() {
+  updateRivalHud(combat.rival);
   hudHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
   hudHpBar.style.width = `${(player.hp / player.maxHp) * 100}%`;
 
+  const guard = player.guard;
+  const status = guard.flash > 0 ? 'PARRY!' : guard.exhausted ? 'RELEASE G' :
+    guard.active ? (guard.window > 0 ? 'PARRY WINDOW' : 'BLOCKING') : 'G · GUARD';
+  if (hudGuard.textContent !== status) hudGuard.textContent = status;
+  hudGuard.classList.toggle('guard-active', guard.active);
+  hudGuard.classList.toggle('guard-parry', guard.flash > 0);
   hudEnergyText.textContent = `${Math.round(player.energy)}%`;
   hudEnergyBar.style.width = `${player.energy}%`;
+
+  const meteor = player.meteor;
+  const pct = Math.floor(meteor.charge / METEOR.capacity * 100);
+  const label = meteor.blocked > 0 ? 'NO CLEARANCE' : meteor.phase ? meteor.phase.toUpperCase() :
+    meteor.cooldown > 0 ? Math.ceil(meteor.cooldown) + 's' :
+    meteor.ready ? 'READY' : pct + '%';
+  if (meteorStatus.textContent !== label) meteorStatus.textContent = label;
+  meteorStatus.classList.toggle('ready', meteor.ready && !meteor.blocked);
+  meteorBar.style.width = pct + '%';
 
   const corePct = Math.round((waves.coreHp / waves.coreMaxHp) * 100);
   hudCoreText.textContent = `${corePct}%`;
@@ -767,10 +786,10 @@ function animate() {
   if (!city || !player) return;
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
-  let simDt = dt;
+  let simDt = gameState === 'playing' ? player.guard.scaleDelta(dt) : dt;
   if (hitStopTimer > 0) {
     hitStopTimer = Math.max(0, hitStopTimer - dt);
-    simDt = dt * 0.08;
+    simDt = Math.min(simDt, dt * 0.08);
   }
   elapsed += simDt;
 
@@ -787,6 +806,7 @@ function animate() {
     bannerTimer -= dt;
     if (bannerTimer <= 0) waveBanner.classList.add('hidden');
   }
+
 
   city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
   hallOfArmor.update(simDt, elapsed, selectedId);
@@ -809,7 +829,8 @@ function animate() {
 
     accumulator += simDt;
     while (accumulator >= fixedDt) {
-      player.fixedStep(fixedDt, input, camera);
+      player.fixedStep(fixedDt, input, camera, combat.enemies);
+      city.transit.roadStep(fixedDt, player.currPhysicsPos, physics);
       if (physics) {
         physics.step(fixedDt);
       }
@@ -859,11 +880,13 @@ function animate() {
     const distBack = player.jetFlight
       ? CHARACTER_PHYSICS_CONFIG.cameraDistFlight
       : CHARACTER_PHYSICS_CONFIG.cameraDistGround;
+    const slamWeight = player.meteor.cameraWeight;
+    const viewPitch = THREE.MathUtils.lerp(player.pitch, player.meteor.cameraPitch, slamWeight);
     const camOffset = new THREE.Vector3(
       CHARACTER_PHYSICS_CONFIG.cameraSideOffset,
       CHARACTER_PHYSICS_CONFIG.cameraUpOffset,
-      distBack
-    ).applyEuler(new THREE.Euler(player.pitch * 0.72, player.yaw, 0, 'YXZ'));
+      distBack + 3.5 * slamWeight
+    ).applyEuler(new THREE.Euler(viewPitch * (0.72 + 0.28 * slamWeight), player.yaw, 0, 'YXZ'));
     const rawCamPos = pivotPos.clone().add(camOffset);
     rawCamPos.y = Math.max(-21.0, rawCamPos.y);
 
@@ -881,7 +904,7 @@ function animate() {
     const lookTarget = pivotPos
       .clone()
       .addScaledVector(
-        new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ')),
+        new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(viewPitch, player.yaw, 0, 'YXZ')),
         14
       );
     camera.lookAt(lookTarget);
@@ -942,6 +965,11 @@ function animate() {
   swingActorAction.mode = player.grounded || gameState !== 'playing' ? 'ground' : 'air';
   swingActor.root = player.rig;
 
+  city.transit.update(simDt, player.position, gameState === 'playing' || hasActiveRun);
+  const slam = player.meteor;
+  const showLock = gameState === 'playing' && (slam.phase === 'lock' || slam.phase === 'dive');
+  vfx.showSlamTarget(showLock ? slam.target : null, player.armor.colors.glow,
+    slam.phase === 'lock' ? slam.remaining / METEOR.lockTime : 0);
   city.render(elapsed, dt, player.position, swingActor);
 }
 
@@ -962,9 +990,22 @@ async function boot() {
   }
 
   hallOfArmor = buildHallOfArmor(scene, city.spawnPad);
+  city.transit = await createTransit(scene,camera,sound)
+  const density=document.getElementById('traffic-density')
+  try {
+    const saved=localStorage.getItem('arc-density')
+    if(['0','1','2'].includes(saved))density.value=saved
+  } catch(error){console.warn('Cannot read traffic preference',error)}
+  city.transit.setDensity(Number(density.value), savedFlightPos)
+  density.addEventListener('change',()=>{
+    city.transit.setDensity(Number(density.value), savedFlightPos)
+    try {localStorage.setItem('arc-density',density.value)}
+    catch(error){console.warn('Cannot save traffic preference',error)}
+  })
   vfx = new VFXManager(scene);
+  vfx.onStreetIncident=city.transit.alarm;
   player = new IronManPlayer(scene, vfx, sound);
-  combat = new CombatManager(scene, vfx, sound);
+  combat = new CombatManager(scene, vfx, sound, null, player.meteor);
   waves.combat = combat;
 
   try {

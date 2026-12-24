@@ -1,7 +1,18 @@
 import * as THREE from 'three';
+import { RIVAL } from './combatConfig.js';
 
 const BEST_SCORE_KEY = 'ironmen_best_score_v1';
 const BEST_WAVE_KEY = 'ironmen_best_wave_v1';
+
+function readRecord(key, fallback) {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value >= fallback ? value : fallback;
+  } catch (error) {
+    console.warn('Could not read game record', key, error);
+    return fallback;
+  }
+}
 
 export class WaveManager {
   constructor(combat, sound, onBanner) {
@@ -21,8 +32,8 @@ export class WaveManager {
     this.betweenWaveTimer = 0;
     this.waitingNextWave = false;
 
-    this.bestScore = Number(localStorage.getItem(BEST_SCORE_KEY) || 0);
-    this.bestWave = Number(localStorage.getItem(BEST_WAVE_KEY) || 1);
+    this.bestScore = readRecord(BEST_SCORE_KEY, 0);
+    this.bestWave = readRecord(BEST_WAVE_KEY, 1);
     this.coreCenter = new THREE.Vector3(0, 16.5, -20.5);
   }
 
@@ -39,9 +50,10 @@ export class WaveManager {
     this.spawnWave(1, this.coreCenter);
   }
 
-  spawnWave(waveNum, coreCenter = this.coreCenter) {
+  spawnWave(waveNum, coreCenter = this.coreCenter, player = null) {
     if (coreCenter) this.coreCenter.copy(coreCenter);
     this.wave = waveNum;
+    this._saveRecords();
     const hpMult = 1 + (waveNum - 1) * 0.14;
     const scoutCount = 3 + waveNum * 2;
     const interceptorCount = waveNum >= 2 ? Math.floor(waveNum * 1.1) : 0;
@@ -69,9 +81,11 @@ export class WaveManager {
       spawnRing('dreadnought', 1, 165, 190, 42, 56);
     }
 
+    const hasRival = waveNum % RIVAL.waveInterval === 0;
+    if (hasRival) this.combat.spawnRival(player, this.coreCenter, 1 + (waveNum - RIVAL.waveInterval) * 0.06);
     this.sound.playWaveHorn();
     this.onBanner(
-      hasBoss ? 'DREADNOUGHT DETECTED' : 'SKYLINE BREACH INCOMING',
+      hasRival ? 'OBSIDIAN INBOUND' : hasBoss ? 'DREADNOUGHT DETECTED' : 'SKYLINE BREACH INCOMING',
       `WAVE ${waveNum}`
     );
   }
@@ -93,16 +107,16 @@ export class WaveManager {
       this.bestScore = this.score;
       try {
         localStorage.setItem(BEST_SCORE_KEY, String(this.bestScore));
-      } catch {
-        // Ignore
+      } catch (error) {
+        console.warn('Could not save best score', error);
       }
     }
     if (this.wave > this.bestWave) {
       this.bestWave = this.wave;
       try {
         localStorage.setItem(BEST_WAVE_KEY, String(this.bestWave));
-      } catch {
-        // Ignore
+      } catch (error) {
+        console.warn('Could not save best wave', error);
       }
     }
   }
@@ -116,6 +130,8 @@ export class WaveManager {
       }
     }
 
+    // Combat resolves before the game-over check on this frame.
+    if (this.coreHp <= 0 || player.hp <= 0 || player.isDying) return;
     if (this.combat.enemies.length === 0) {
       if (!this.waitingNextWave) {
         this.waitingNextWave = true;
@@ -128,7 +144,7 @@ export class WaveManager {
         this.betweenWaveTimer -= dt;
         if (this.betweenWaveTimer <= 0) {
           this.waitingNextWave = false;
-          this.spawnWave(this.wave + 1, this.coreCenter);
+          this.spawnWave(this.wave + 1, this.coreCenter, player);
         }
       }
     }

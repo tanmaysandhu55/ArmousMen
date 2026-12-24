@@ -109,6 +109,7 @@ export class VFXManager {
   }
 
   spawnExplosion(pos, colorHex = '#ff9a44', scale = 1.0, count = 18) {
+    this.onStreetIncident?.(pos,scale,true);
     this.spawnRing(pos, colorHex, scale * 6.5, 0.35);
 
     for (let i = 0; i < count; i++) {
@@ -272,6 +273,31 @@ export class VFXManager {
     this.rings.push({ slot, mesh, life: 0, maxLife: duration, maxRadius });
   }
 
+  showSlamTarget(position, color, progress) {
+    // Two persistent rings for the entire session. Never rebuild them per dive.
+    if (!position) {
+      if (this.slamTarget) this.slamTarget.visible = false;
+      return;
+    }
+    if (!this.slamTarget) {
+      this.slamTarget = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({
+        transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const rim = new THREE.Mesh(new THREE.RingGeometry(4.7, 5, 48), mat);
+      const center = new THREE.Mesh(this.ringGeo, mat);
+      this.slamTarget.add(rim, center);
+      this.slamTarget.rotation.x = -Math.PI / 2;
+      this.group.add(this.slamTarget);
+    }
+    const marker = this.slamTarget;
+    marker.visible = true;
+    marker.position.copy(position);
+    marker.position.y += 0.16;
+    marker.children[0].material.color.set(color);
+    marker.children[1].scale.setScalar(0.7 + 3.6 * progress);
+  }
+
   spawnGroundCracks(feetPos, radius = 4.6, glowHex = '#ff9a44', duration = 2.6) {
     // Dark charred crack layer + glowing inner fissure layer (pooled)
     const layers = [
@@ -373,6 +399,7 @@ export class VFXManager {
   }
 
   spawnHeavyImpact(pos, colorHex = '#5ce1ff', scale = 1.0, lookAt = null) {
+    this.onStreetIncident?.(pos,scale,false);
     this.spawnMuzzleFlash(pos, colorHex, 1.35 * scale);
     this.spawnRing(pos, colorHex, 5.8 * scale, 0.28, lookAt);
     this.spawnSpark(pos, colorHex, Math.round(14 * scale));
@@ -545,6 +572,7 @@ export class VFXManager {
   }
 
   clear() {
+    this.showSlamTarget(null);
     for (const p of this.particles) this._release(p.slot);
     for (const r of this.rings) this._release(r.slot);
     for (const c of this.cracks) this._release(c.slot);

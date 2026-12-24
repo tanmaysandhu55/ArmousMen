@@ -157,8 +157,20 @@ body,
   background: linear-gradient(90deg, #ef4444, #f59e0b);
 }
 
+#hud-guard.guard-active { color: #7ddfff; }
+#hud-guard.guard-parry { color: #ffe397; text-shadow: 0 0 9px #fba531; }
+
 .bar-fill.energy {
   background: linear-gradient(90deg, #38bdf8, #a5f3fc);
+}
+
+#meteor-bar {
+  width: 0;
+  background: linear-gradient(90deg, #fb643b, #ffda72);
+}
+#meteor-status.ready {
+  color: #ffdf82;
+  text-shadow: 0 0 9px #ff7a37;
 }
 
 .bar-fill.core {
@@ -341,6 +353,36 @@ body,
   height: 3px;
   width: 0%;
   background: var(--accent-cyan);
+}
+
+#rival-hud {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  transform: translateX(-50%);
+  width: clamp(260px, 37vw, 480px);
+  color: #ffeef3;
+  background: linear-gradient(105deg, #1b0e1fef, #0b101fed);
+  padding: 7px 16px 10px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 12px 100%);
+  border-top: 1px solid #fa496b;
+  font: 600 14px 'Barlow Condensed', sans-serif;
+  letter-spacing: .06em;
+  font-variant-numeric: tabular-nums;
+}
+.rival-heading { display: flex; justify-content: space-between; align-items: baseline; }
+.rival-heading strong { font-size: 18px; letter-spacing: .13em; }
+#rival-status { color: #ffc58d; }
+.rival-track { height: 7px; margin-top: 4px; background: #ffffff24; }
+#rival-health, #rival-warning { height: 100%; transform-origin: left; }
+#rival-health { background: linear-gradient(90deg, #b21d47, #ff516a); }
+#rival-hud.enraged #rival-health { background: linear-gradient(90deg, #e41e3c, #ff982c); }
+#rival-hud.enraged strong { color: #ffae77; }
+#rival-warning { height: 3px; margin-top: 3px; background: #ffdc88; transform: scaleX(0); }
+#rival-hud:not(.hidden) ~ .wave-banner { top: 166px; }
+@media (max-width: 920px) {
+  #rival-hud { top: 204px; width: min(80vw, 340px); }
+  #rival-hud:not(.hidden) ~ .wave-banner { top: 270px; }
 }
 
 .wave-banner {
@@ -790,3 +832,6 @@ body,
     overflow-y: auto;
   }
 }
+
+.density {display:flex;align-items:center;gap:8px;color:#91dcef;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.08em}
+.density select {background:#101d31;color:#eefaff;border:1px solid #426477;padding:7px;border-radius:5px}

@@ -1,3 +1,4 @@
+import {sizes,widths,roofs} from '../arcCity/mobility.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 
@@ -90,6 +91,7 @@ export class PhysicsWorld {
     this.vfx = vfx;
     this.sound = sound;
 
+    this.trafficBodies = new Map();
     this.dynamicBodies = []; // { body, collider, mesh, life, maxLife, kind, exploded }
     this.dynamicColliderSet = new Set();
     this.ragdollJoints = [];
@@ -123,6 +125,42 @@ export class PhysicsWorld {
     pw._spawnRooftopProps(city);
     pw.world.step(); // Sync broadphase before first character movement query
     return pw;
+  }
+
+  // A car stays solid even when its render instance is culled or changes LOD.
+  syncTraffic(cars, feet) {
+    for (const [car, body] of this.trafficBodies) {
+      if (car.retired || feet.y > 32 || (car.x-feet.x)**2+(car.z-feet.z)**2 > 42**2) {
+        this.world.removeRigidBody(body);
+        this.trafficBodies.delete(car);
+      }
+    }
+    if (feet.y>32) return;
+    for (const car of cars) {
+      let body=this.trafficBodies.get(car);
+      if (body && car.parked) continue;
+      if (!body && (car.x-feet.x)**2+(car.z-feet.z)**2>34**2) continue;
+      const position={x:car.x,y:0,z:car.z};
+      const rotation={x:0,y:Math.sin(-car.heading/2),z:0,w:Math.cos(car.heading/2)};
+      if (!body) {
+        body=this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+          .setTranslation(car.x,0,car.z).setRotation(rotation));
+        this.trafficBodies.set(car,body);
+        const k=car.kind, half=sizes[k]/2, width=widths[k]/2;
+        const part=(x,from,to,hx,hz)=>{
+          const desc=RAPIER.ColliderDesc.cuboid(hx,(to-from)/2,hz)
+            .setTranslation(x,(to+from)/2,0).setCollisionGroups(WORLD_BOTH_GROUP);
+          this.world.createCollider(desc,body);
+        };
+        if(k===3||k>=5) part(0,.035,roofs[k],half,width);
+        else {
+          part(0,.035,.94,half,width);
+          part(k===2?-.46:-.2,.94,roofs[k],k===2?1.82:1.49,width-.065);
+        }
+      }
+      body.setNextKinematicTranslation(position);
+      body.setNextKinematicRotation(rotation);
+    }
   }
 
   _addFixedBox(cx, cy, cz, hx, hy, hz, friction = 0.65, restitution = 0.18) {
@@ -570,11 +608,13 @@ export class PhysicsWorld {
 
   rebuildPlayerCapsule(rigHeight, bulk = 1.0) {
     if (!this.playerBody) return;
+    const dims = this._computeCapsuleDims(rigHeight, bulk);
+    if (this.playerCollider && this.capsuleRadius === dims.radius &&
+        this.capsuleHalfHeight === dims.halfHeight) return;
     const oldOffset = this.playerCenterOffset;
     const t = this.playerBody.translation();
     const feetY = t.y - oldOffset;
 
-    const dims = this._computeCapsuleDims(rigHeight, bulk);
     this.capsuleRadius = dims.radius;
     this.capsuleHalfHeight = dims.halfHeight;
     this.playerCenterOffset = dims.centerOffset;
@@ -612,6 +652,28 @@ export class PhysicsWorld {
     if (!this.playerBody) return out;
     const t = this.playerBody.translation();
     return out.set(t.x, t.y - this.playerCenterOffset, t.z);
+  }
+
+  hasSlamClearance(height) {
+    // Allow existing ground contact when casting away from the floor.
+    return !this.world.castShape(
+      this.playerBody.translation(), this.playerBody.rotation(), { x: 0, y: 1, z: 0 },
+      this.playerCollider.shape, 0, height, false,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, PLAYER_QUERY_GROUPS, this.playerCollider
+    );
+  }
+
+  // Project the lock onto the first solid roof or street below the apex.
+  // Shorten the horizontal reach at a wall instead of targeting through it.
+  projectSlamTarget(feet, target) {
+    const origin = feet.clone();
+    origin.y += this.playerCenterOffset;
+    target.y = origin.y;
+    target.copy(this.castCameraSphere(origin, target));
+    const ray = new RAPIER.Ray(target, { x: 0, y: -1, z: 0 });
+    const hit = this.world.castRay(ray, 320, true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, PLAYER_QUERY_GROUPS, this.playerCollider);
+    target.y = hit ? target.y - hit.timeOfImpact : 0;
   }
 
   moveCharacter(desiredMove, allowSnapAndStep = true) {
@@ -661,6 +723,8 @@ export class PhysicsWorld {
       curY += corrected.y;
       curZ += corrected.z;
       this.playerBody.setTranslation({ x: curX, y: curY, z: curZ }, true);
+      // The next sweep must start at the corrected position, before world.step().
+      if (s + 1 < substeps) this.world.propagateModifiedBodyPositionsToColliders();
       grounded = this.characterController.computedGrounded();
     }
 
@@ -914,7 +978,7 @@ export class PhysicsWorld {
     );
 
     if (hit) {
-      const safeDist = Math.max(1.15, hit.time_of_impact - CHARACTER_PHYSICS_CONFIG.cameraCollisionOffset);
+      const safeDist = Math.max(0, hit.time_of_impact - CHARACTER_PHYSICS_CONFIG.cameraCollisionOffset);
       return pivotPos.clone().addScaledVector(dir, safeDist);
     }
     return desiredCamPos.clone();

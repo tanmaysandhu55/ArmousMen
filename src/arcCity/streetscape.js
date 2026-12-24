@@ -1,3 +1,5 @@
+import {buildPromenade} from './promenade.js';
+import {railZ} from './mobility.js';
 import * as THREE from 'three';
 import { NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS, PLAZA_BOUNDS } from './layout.js';
 import { tileUV, FACADE_TILE } from './atlas.js';
@@ -9,50 +11,9 @@ function addRoadQuad(roads, x0, z0, x1, z1, y, uv, style = matStyle(0xffffff, 'a
 }
 
 /**
- * Builds a sleek multi-part low-poly sedan silhouette geometry for InstancedMesh traffic.
- */
-function createCarSilhouetteGeo() {
-  const parts = [];
-  const addBox = (x, y, z, w, h, d) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    parts.push(g);
-  };
-  addBox(0, 0.42, 0, 1.92, 0.56, 4.35); // lower chassis + bumpers
-  addBox(0, 0.92, -0.18, 1.56, 0.48, 2.15); // tapered upper cabin greenhouse
-  addBox(0, 0.72, 1.25, 1.72, 0.16, 1.15); // sloped hood
-  // Merge into one indexed BufferGeometry
-  let vCount = 0;
-  let iCount = 0;
-  for (const g of parts) {
-    vCount += g.attributes.position.count;
-    iCount += g.index.count;
-  }
-  const pos = new Float32Array(vCount * 3);
-  const norm = new Float32Array(vCount * 3);
-  const idx = new Uint16Array(iCount);
-  let vOff = 0;
-  let iOff = 0;
-  for (const g of parts) {
-    pos.set(g.attributes.position.array, vOff * 3);
-    norm.set(g.attributes.normal.array, vOff * 3);
-    const gi = g.index.array;
-    for (let k = 0; k < gi.length; k++) idx[iOff + k] = gi[k] + vOff;
-    vOff += g.attributes.position.count;
-    iOff += gi.length;
-    g.dispose();
-  }
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-  merged.setIndex(new THREE.BufferAttribute(idx, 1));
-  return merged;
-}
-
-/**
  * Draws wet asphalt streets, zebra crosswalk intersections, sidewalks, trussed viaduct,
  * streetlights, curbside hydrants/benches, autumn foliage trees, grounded distant skyline,
- * and returns animated traffic + train + steam updaters.
+ * station platforms, traffic masts and steam. Moving actors are in transit.js.
  */
 export function buildDowntownStreetscape(ctx, batches, atlases) {
   const { structure, facade, roads, neon, leaves, steamAnchors } = batches;
@@ -121,8 +82,6 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
 
   // 4) Streetlamps + Traffic Signal Masts + Curbside Hydrants, Mailboxes & Benches
   const poleMat = matStyle(STEEL_TONES[2], 'iron', 0.94);
-  const redSignal = glowStyle(0xff4c5b, 1.55);
-  const greenSignal = glowStyle(0x4ade80, 1.55);
   const amberLamp = glowStyle(0xffcf88, 1.65);
   const cyanLamp = glowStyle(0x74e8ff, 1.55);
   const hydrantMat = matStyle(0xc83e48, 'iron', 0.98);
@@ -162,12 +121,6 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
       structure.rod([lx + 0.9, 0.22, lz - 2.6], [lx + 0.9, 1.02, lz - 2.6], 0.16, hydrantMat, 7, 0.14);
       structure.box(lx - 1.2, 0.72, lz + 1.1, 0.65, 1.0, 0.65, mailboxMat);
 
-      const sx = av.x + 9.2;
-      const sz = st.z - 9.2;
-      structure.rod([sx, 0.22, sz], [sx, 6.2, sz], 0.14, poleMat, 6, 0.11);
-      structure.beam([sx, 5.8, sz], [sx - 7.8, 5.8, sz], 0.12, 0.12, poleMat);
-      structure.box(sx - 5.2, 5.25, sz, 0.42, 1.15, 0.38, poleMat);
-      neon.box(sx - 5.2, 5.55, sz, 0.46, 0.22, 0.42, (ai + si) % 2 === 0 ? greenSignal : redSignal);
     }
   }
 
@@ -193,19 +146,47 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   }
   neon.box(0, viaY - 0.85, viaZ + 2.8, 360, 0.18, 0.18, cyanLamp);
   neon.box(0, viaY - 0.85, viaZ - 2.8, 360, 0.18, 0.18, amberLamp);
-  ctx.solid(0, viaY, viaZ, 390, 1.4, 8.2, { tag: 'building', grip: true, roof: true });
+  ctx.solid(0, viaY-.5, viaZ, 390, .55, 8.2, { tag: 'building', grip: true, roof: true });
 
   for (const px of [-144, -82, -26, 26, 82, 144]) {
-    for (const pz of [viaZ - 3.3, viaZ + 3.3]) {
-      structure.box(px, viaY * 0.5, pz, 1.25, viaY, 1.25, viaSteel);
+    for (const pz of [viaZ - 6.9, viaZ + 6.9]) {
+      structure.box(px, (viaY - 1) * 0.5, pz, 1.25, viaY - 1, 1.25, viaSteel);
       // Angled cross-brace gusset struts under viaduct deck
       structure.beam([px, viaY - 3.4, pz], [px + 3.2, viaY - 0.6, pz], 0.26, 0.28, viaTrim);
       structure.beam([px, viaY - 3.4, pz], [px - 3.2, viaY - 0.6, pz], 0.26, 0.28, viaTrim);
-      ctx.solid(px, viaY * 0.5, pz, 1.25, viaY, 1.25, { tag: 'building', grip: true, roof: false });
+      ctx.solid(px, (viaY - 1) * 0.5, pz, 1.25, viaY - 1, 1.25, { tag: 'building', grip: true, roof: false });
       ctx.contact(px, 0.02, pz, 1.8, 1.8, 0.45);
     }
-    structure.box(px, viaY - 1.15, viaZ, 1.5, 0.9, 8.0, viaTrim);
+    structure.box(px, viaY - 1.15, viaZ, 1.5, 0.9, 15.2, viaTrim);
   }
+
+
+  for(let x=-194;x<194;x+=2){
+    structure.box(x,10.244,railZ(x),.31,.133,3.31,benchWood)
+    for(const offset of [-1,1])structure.beam([x,10.36,railZ(x)+offset],[x+2,10.36,railZ(x+2)+offset],.136,.12,viaTrim)
+  }
+  for(const x of [-131,131]){
+    const z=viaZ+2.72
+    structure.box(x,11.03,z,53,.84,1.94,viaTrim)
+    ctx.solid(x,11.03,z,53,.84,1.94,{tag:'building',grip:true,roof:true})
+    neon.box(x,11.46,z-.89,53,.032,.121,amberLamp)
+    for(let j=-24;j<=24;j+=6)structure.rod([x+j,11.4,z+.76],[x+j,14.71,z+.76],.098,viaSteel,8)
+    structure.box(x,14.75,z,53,.18,2.73,viaSteel)
+    neon.box(x,14.632,z,52,.054,.11,cyanLamp)
+  }
+  for(const {x} of NS_AVENUES)for(const {z,roadW} of EW_STREETS){
+    for(const sign of [-1,1]){
+      const ax=x+sign*8.54,az=z+sign*(roadW*.5+.54)
+      structure.rod([ax,0,az],[ax,5.9,az],.101,poleMat,7)
+      structure.beam([ax,5.8,az],[x+sign*3.4,5.8,az],.13,.13,poleMat)
+      structure.beam([ax,5.8,az],[ax,5.8,z+sign*3.4],.13,.13,poleMat)
+      for(const [cx,cz] of [[x+sign*3.4,az],[ax,z+sign*3.4]])structure.box(cx,5.19,cz,.47,1.28,.47,poleMat)
+    }
+  }
+  // Waterfront basin beyond the south esplanade.
+  structure.box(0,.055,168,387,.089,51,glassStyle(0x23627c,.12))
+  structure.box(0,.26,142,388,.39,.59,viaTrim)
+  buildPromenade(ctx,batches);
 
   // 6) Airy Glowing Autumn Street & Plaza Trees (overbright warm dusk canopy pigments)
   const treeSpots = [
@@ -295,72 +276,8 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   }
 
   // 8) Animated Dynamic City Systems
-  // 8a. Sleek Multi-Part Sedan Street Traffic
-  const carCount = 38;
-  const carBodyGeo = createCarSilhouetteGeo();
-  const carBodyMat = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.58, envMapIntensity: 1.35 });
-  const carMesh = new THREE.InstancedMesh(carBodyGeo, carBodyMat, carCount);
-  carMesh.name = 'ArcCityTraffic';
-  carMesh.frustumCulled = false;
-  carMesh.userData.dynamic = true;
-  ctx.scene.add(carMesh);
-
-  const carHeadGeo = new THREE.BoxGeometry(1.55, 0.18, 0.25);
-  carHeadGeo.translate(0, 0.48, 2.15);
-  const carHeadMat = new THREE.MeshBasicMaterial({ color: '#ffe5a8' });
-  const carHeadMesh = new THREE.InstancedMesh(carHeadGeo, carHeadMat, carCount);
-  carHeadMesh.frustumCulled = false;
-  carHeadMesh.userData.dynamic = true;
-  ctx.scene.add(carHeadMesh);
-
-  const carTailGeo = new THREE.BoxGeometry(1.55, 0.16, 0.2);
-  carTailGeo.translate(0, 0.52, -2.15);
-  const carTailMat = new THREE.MeshBasicMaterial({ color: '#ff3b52' });
-  const carTailMesh = new THREE.InstancedMesh(carTailGeo, carTailMat, carCount);
-  carTailMesh.frustumCulled = false;
-  carTailMesh.userData.dynamic = true;
-  ctx.scene.add(carTailMesh);
-
-  const carPalette = [
-    new THREE.Color('#eab308'),
-    new THREE.Color('#3b4c73'),
-    new THREE.Color('#8c3044'),
-    new THREE.Color('#cbd5e1'),
-    new THREE.Color('#2c6675'),
-  ];
-  const carData = [];
-  for (let i = 0; i < carCount; i++) {
-    const isNS = i < 22;
-    const dir = i % 2 === 0 ? 1 : -1;
-    if (isNS) {
-      const av = NS_AVENUES[1 + (i % 4)];
-      carData.push({ isNS: true, x: av.x + dir * 3.6, z: -180 + rand() * 300, dir, speed: 12 + rand() * 7 });
-    } else {
-      const st = EW_STREETS[(i % 3) === 0 ? 0 : (i % 3) === 1 ? 1 : 4];
-      carData.push({ isNS: false, x: -195 + rand() * 390, z: st.z + dir * 3.6, dir, speed: 13 + rand() * 6 });
-    }
-    carMesh.setColorAt(i, carPalette[i % carPalette.length]);
-  }
-  carMesh.instanceColor.needsUpdate = true;
-
-  // 8b. Elevated 4-Car Metro Train
-  const trainCount = 4;
-  const trainGeo = new THREE.BoxGeometry(11.5, 2.8, 3.1);
-  const trainMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.65 });
-  const trainMesh = new THREE.InstancedMesh(trainGeo, trainMat, trainCount);
-  trainMesh.frustumCulled = false;
-  trainMesh.userData.dynamic = true;
-  ctx.scene.add(trainMesh);
-
-  const trainWindowGeo = new THREE.BoxGeometry(10.6, 1.05, 3.2);
-  const trainWindowMat = new THREE.MeshBasicMaterial({ color: '#8aeaff' });
-  const trainWindowMesh = new THREE.InstancedMesh(trainWindowGeo, trainWindowMat, trainCount);
-  trainWindowMesh.frustumCulled = false;
-  trainWindowMesh.userData.dynamic = true;
-  ctx.scene.add(trainWindowMesh);
-
   // 8c. Billowing Street & Rooftop Steam Vents
-  const steamList = steamAnchors.slice(0, 28);
+  const steamList = steamAnchors.slice(-28);
   const steamGeo = new THREE.IcosahedronGeometry(0.95, 1);
   const steamMat = new THREE.MeshBasicMaterial({
     color: '#e5d4eb',
@@ -382,48 +299,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   }
 
   const dummy = new THREE.Object3D();
-  let trainHeadX = -190;
-
-  ctx.tick((elapsed, dt) => {
-    const stepDt = Math.min(0.05, dt || 0.016);
-    for (let i = 0; i < carCount; i++) {
-      const c = carData[i];
-      if (c.isNS) {
-        c.z += c.dir * c.speed * stepDt;
-        if (c.z > 135) c.z = -185;
-        if (c.z < -185) c.z = 135;
-        dummy.position.set(c.x, 0.06, c.z);
-        dummy.rotation.set(0, c.dir > 0 ? 0 : Math.PI, 0);
-      } else {
-        c.x += c.dir * c.speed * stepDt;
-        if (c.x > 195) c.x = -195;
-        if (c.x < -195) c.x = 195;
-        dummy.position.set(c.x, 0.06, c.z);
-        dummy.rotation.set(0, c.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, 0);
-      }
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      carMesh.setMatrixAt(i, dummy.matrix);
-      carHeadMesh.setMatrixAt(i, dummy.matrix);
-      carTailMesh.setMatrixAt(i, dummy.matrix);
-    }
-    carMesh.instanceMatrix.needsUpdate = true;
-    carHeadMesh.instanceMatrix.needsUpdate = true;
-    carTailMesh.instanceMatrix.needsUpdate = true;
-
-    trainHeadX += 24 * stepDt;
-    if (trainHeadX > 235) trainHeadX = -215;
-    for (let i = 0; i < trainCount; i++) {
-      dummy.position.set(trainHeadX - i * 12.6, viaY + 1.45, viaZ);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      trainMesh.setMatrixAt(i, dummy.matrix);
-      trainWindowMesh.setMatrixAt(i, dummy.matrix);
-    }
-    trainMesh.instanceMatrix.needsUpdate = true;
-    trainWindowMesh.instanceMatrix.needsUpdate = true;
-
+  ctx.tick((elapsed) => {
     if (steamMesh) {
       for (let i = 0; i < steamList.length; i++) {
         const s = steamList[i];

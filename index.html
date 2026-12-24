@@ -38,10 +38,18 @@
           </div>
           <div class="bar-group">
             <div class="bar-label">
-              <span>ARC THRUSTERS</span>
+              <span>ARC ENERGY</span>
+              <span id="hud-guard">G · GUARD</span>
               <span id="hud-energy-text">100%</span>
             </div>
             <div class="bar-track"><div id="hud-energy-bar" class="bar-fill energy"></div></div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label">
+              <span>X &middot; METEOR SLAM</span>
+              <span id="meteor-status">0%</span>
+            </div>
+            <div class="bar-track"><div id="meteor-bar" class="bar-fill"></div></div>
           </div>
           <div class="bar-group">
             <div class="bar-label">
@@ -63,6 +71,15 @@
           </div>
         </div>
 
+        <section id="rival-hud" class="hidden" aria-label="Obsidian">
+          <div class="rival-heading">
+            <strong>OBSIDIAN</strong>
+            <span id="rival-status"></span>
+            <span id="rival-hp"></span>
+          </div>
+          <div class="rival-track"><div id="rival-health"></div></div>
+          <div id="rival-warning"></div>
+        </section>
         <div class="hud-top-right">
           <div class="radar-wrap">
             <canvas id="radar-canvas" width="140" height="140"></canvas>
@@ -119,12 +136,12 @@
         </div>
 
         <div id="armory-bay-prompt" class="armory-bay-prompt hidden">
-          HALL OF ARMOR BAY &bull; Press <strong>G</strong> to Swap / Customize Suit
+          HALL OF ARMOR BAY &bull; Press <strong>TAB</strong> to Swap / Customize Suit
         </div>
 
         <div id="pointer-hint" class="pointer-hint">
           Click aim &bull; <strong>WASD</strong> Run (<strong>C</strong> Walk / <strong>SHIFT</strong> Sprint) &bull;
-          <strong>V</strong> Melee &bull; <strong>R</strong> Dodge &bull; <strong>SPACE</strong> Jump (2x Fly) &bull; <strong>P</strong> Quality &bull; <strong>B</strong> Debug
+          <strong>G</strong> Guard &bull; <strong>V</strong> Melee &bull; <strong>R</strong> Dodge &bull; <strong>SPACE</strong> Jump (2x Fly) &bull; <strong>P</strong> Quality &bull; <strong>B</strong> Debug
         </div>
       </div>
 
@@ -148,10 +165,17 @@
               <div><span>RMB / Q</span> Chest Unibeam</div>
               <div><span>E</span> Homing Missiles</div>
               <div><span>V / R</span> Melee / Dodge Roll</div>
+              <div><span>G</span> Hold to block</div>
+              <div><span>G</span> Parry just before a hit</div>
+              <div><span>X</span> Meteor Slam (charge with hits and parries)</div>
+              <div><span>O</span> Spawn Obsidian (test)</div>
             </div>
 
             <div class="menu-actions">
-              <button id="btn-launch" class="btn-primary">LAUNCH FLIGHT</button>
+              <label class="density">TRAFFIC <select id="traffic-density">
+                <option value="0">Low</option><option value="1" selected>Medium</option><option value="2">High</option>
+              </select></label>
+              <button id="btn-launch"  class="btn-primary">LAUNCH FLIGHT</button>
               <button id="btn-restart" class="btn-secondary hidden">RESTART WAVE 1</button>
             </div>
             <div class="best-score-line">

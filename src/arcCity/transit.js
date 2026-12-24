@@ -1,0 +1,126 @@
+import { curbParking, traffic, drive, railZ, service, trainStep } from './mobility.js';
+import { loadFleet } from './fleet.js';
+import { streetLife } from './streetLife.js';
+
+// Load only installed clips. Route playback through the existing master volume.
+function trainAudio(sound) {
+  const clips = import.meta.env
+    ? import.meta.glob('./sounds/*.wav', { query: '?url', import: 'default', eager: true })
+    : {};
+  let started = false,
+    rolling,
+    horn,
+    gain;
+  const load = async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw Error('Metro audio ' + response.status);
+    return sound.ctx.decodeAudioData(await response.arrayBuffer());
+  };
+  return (distance, m) => {
+    if (!sound?.ctx) return;
+    const ctx = sound.ctx;
+    if (!started) {
+      started = true;
+      for (const [name, url] of Object.entries(clips)) {
+        load(url)
+          .then((buffer) => {
+            if (name.endsWith('/horn.wav')) horn = buffer;
+            if (name.endsWith('/rumble.wav')) {
+              rolling = ctx.createBufferSource();
+              rolling.buffer = buffer;
+              rolling.loop = true;
+              gain = ctx.createGain();
+              gain.gain.value = 0;
+              rolling.connect(gain);
+              gain.connect(sound.master);
+              rolling.start();
+            }
+          })
+          .catch((err) => console.warn('Metro sound unavailable', err));
+      }
+    }
+    const near = sound.muted ? 0 : Math.max(0, 1 - distance / 116) ** 2;
+    if (gain) gain.gain.setTargetAtTime(((near * m.v) / 23) * 0.76, ctx.currentTime, 0.09);
+    if (m.depart && horn && near) {
+      const src = ctx.createBufferSource(),
+        amp = ctx.createGain();
+      src.buffer = horn;
+      amp.gain.value = near;
+      src.connect(amp);
+      amp.connect(sound.master);
+      src.start();
+    }
+  };
+}
+
+export async function createTransit(scene, camera, sound, models) {
+  const pool = await loadFleet(scene, camera, models);
+  const life = streetLife(scene, camera),
+    metro = service(),
+    play = trainAudio(sound);
+  const coaches = Array.from({ length: 4 }, () => ({ kind: 7 }));
+  let cars = traffic(1),
+    clock = 0;
+  const parked = curbParking();
+  let obstacles = cars.concat(parked);
+  let roadTime = 0;
+  function setDensity(n, protectedPos) {
+    for (const c of cars) c.retired = true;
+    cars = traffic(n);
+    obstacles = cars.concat(parked);
+    // Never spawn a replacement on top of the position saved by the armory.
+    if (protectedPos)
+      for (const c of cars) {
+        if (Math.hypot(c.x - protectedPos.x, c.z - protectedPos.z) < 7) {
+          c.d = (c.d + 12) % c.path.length;
+          c.path.sample(c.d, c);
+        }
+      }
+  }
+  function alarm(pos, strength = 1, explosion = true) {
+    life.frighten(pos, explosion ? 35 : 23);
+    if (!explosion) return;
+    for (const c of cars)
+      if ((c.x - pos.x) ** 2 + (c.z - pos.z) ** 2 + pos.y ** 2 < (23 + 7 * strength) ** 2) c.wait = 2.75;
+  }
+  function roadStep(dt, feet, physics) {
+    roadTime += dt;
+    drive(cars, dt, roadTime, feet, physics?.capsuleRadius);
+    physics?.syncTraffic(obstacles, feet);
+  }
+  function update(dt, listener, fixedRoads = false) {
+    let depart = false;
+    for (let remaining = dt; remaining > 0; ) {
+      const step = Math.min(1 / 60, remaining);
+      clock += step;
+      if (!fixedRoads) roadStep(step, listener);
+      trainStep(metro, step);
+      depart ||= metro.depart;
+      remaining -= step;
+    }
+    pool.begin();
+    obstacles.forEach((c, i) => pool.add(c, i));
+    let distance = Infinity;
+    for (const [i, c] of coaches.entries()) {
+      c.x = metro.x + (i - 1.5) * 12.6;
+      c.z = railZ(c.x);
+      c.heading = Math.atan2(railZ(c.x + 4) - railZ(c.x - 4), 8);
+      c.door = metro.door;
+      pool.add(c, i);
+      distance = Math.min(distance, Math.hypot(c.x - listener.x, 12 - listener.y, c.z - listener.z));
+    }
+    metro.depart = depart;
+    play(distance, metro);
+    pool.end();
+    life.update(roadTime, dt);
+  }
+  return {
+    update,
+    roadStep,
+    setDensity,
+    alarm,
+    get cars() {
+      return cars;
+    },
+  };
+}

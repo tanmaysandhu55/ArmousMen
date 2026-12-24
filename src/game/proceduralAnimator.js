@@ -209,6 +209,9 @@ export class ProceduralAnimator {
       unibeamActive = false,
       missileProgress = 0,
       missileActive = false,
+      meteorPhase = null,
+      guarding = false,
+      parrying = false,
       meleeMode = 'none',
       meleeProgress = 0,
       aerialSlamActive = false,
@@ -890,6 +893,40 @@ export class ProceduralAnimator {
       tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.38 * kneel - 0.15 * (1 - kneel), rw);
     }
 
+    // Thruster ascent, coiled hover and two-handed diving strike.
+    if (meteorPhase && !isDying) {
+      const dive = meteorPhase === 'dive';
+      const lock = meteorPhase === 'lock';
+      tRigPitch = dive ? 0.94 : lock ? 0.24 : -0.08;
+      tSpinePitch = dive ? 0.29 : lock ? 0.38 : -0.08;
+      tHeadX = dive ? 0.12 : 0.48;
+      tArmLX = tArmRX = dive ? -1.02 : lock ? -2.72 : 0.22;
+      tArmLZ = lock ? 0.35 : 0.15;
+      tArmRZ = -tArmLZ;
+      tElbowL = tElbowR = lock ? -0.87 : -0.14;
+      tHipL = lock ? -1.35 : -0.14;
+      tHipR = lock ? -0.62 : 0.02;
+      tKneeL = lock ? 1.90 : 0.29;
+      tKneeR = lock ? 1.21 : 0.15;
+    }
+
+    // Raise both forearms while keeping the locomotion and flight layers.
+    const parryPose = parrying && !meteorPhase && !dodgeActive && meleeMode === 'none' &&
+      !aerialSlamActive && !unibeamActive && !missileActive && !aiming;
+    const guardPose = (guarding || parryPose) && !isDying;
+    if (guardPose) {
+      tSpinePitch = parrying ? -0.08 : 0.15;
+      tChestYaw = parrying ? -0.21 : 0.12;
+      tHeadX = 0.14;
+      tArmLX = parrying ? -1.48 : -1.05;
+      tArmRX = -1.08;
+      tArmLZ = 0.51;
+      tArmRZ = -0.51;
+      tElbowL = parrying ? -0.85 : -1.81;
+      tElbowR = -1.72;
+      tHandLX = tHandRX = 0.12;
+    }
+
     if (this.deadWeight > 0.001) {
       const dw = this.deadWeight;
       const slump = smoothstep(0, 1, dyingProgress);
@@ -918,6 +955,7 @@ export class ProceduralAnimator {
     const isGroundCrisp = this.flightWeight < 0.25 && this.deadWeight < 0.2;
     const bodyOmega = isGroundCrisp ? 19.0 : 12.0;
     const limbOmega = isGroundCrisp ? 22.0 : 13.5;
+    const armOmega = guardPose ? 39 : limbOmega;
     const zeta = isGroundCrisp ? 0.84 : 0.66;
 
     if (!preserveRigYaw) {
@@ -942,14 +980,14 @@ export class ProceduralAnimator {
     parts.head.rotation.x = stepSpring(s.headX, tHeadX, 18.0, 0.7, dt);
     parts.head.rotation.y = stepSpring(s.headY, tHeadY, 18.0, 0.7, dt);
 
-    parts.armL.shoulder.rotation.x = stepSpring(s.armLX, tArmLX, limbOmega, zeta, dt);
-    parts.armR.shoulder.rotation.x = stepSpring(s.armRX, tArmRX, limbOmega, zeta, dt);
-    parts.armL.shoulder.rotation.z = stepSpring(s.armLZ, tArmLZ, limbOmega, zeta, dt);
-    parts.armR.shoulder.rotation.z = stepSpring(s.armRZ, tArmRZ, limbOmega, zeta, dt);
-    parts.armL.elbow.rotation.x = stepSpring(s.elbowL, tElbowL, limbOmega + 2, zeta, dt);
-    parts.armR.elbow.rotation.x = stepSpring(s.elbowR, tElbowR, limbOmega + 2, zeta, dt);
-    if (parts.armL.hand) parts.armL.hand.rotation.x = stepSpring(s.handLX, tHandLX, limbOmega, zeta, dt);
-    if (parts.armR.hand) parts.armR.hand.rotation.x = stepSpring(s.handRX, tHandRX, limbOmega, zeta, dt);
+    parts.armL.shoulder.rotation.x = stepSpring(s.armLX, tArmLX, armOmega, zeta, dt);
+    parts.armR.shoulder.rotation.x = stepSpring(s.armRX, tArmRX, armOmega, zeta, dt);
+    parts.armL.shoulder.rotation.z = stepSpring(s.armLZ, tArmLZ, armOmega, zeta, dt);
+    parts.armR.shoulder.rotation.z = stepSpring(s.armRZ, tArmRZ, armOmega, zeta, dt);
+    parts.armL.elbow.rotation.x = stepSpring(s.elbowL, tElbowL, armOmega + 2, zeta, dt);
+    parts.armR.elbow.rotation.x = stepSpring(s.elbowR, tElbowR, armOmega + 2, zeta, dt);
+    if (parts.armL.hand) parts.armL.hand.rotation.x = stepSpring(s.handLX, tHandLX, armOmega, zeta, dt);
+    if (parts.armR.hand) parts.armR.hand.rotation.x = stepSpring(s.handRX, tHandRX, armOmega, zeta, dt);
 
     parts.legL.leg.rotation.x = stepSpring(s.hipL, tHipL, limbOmega, zeta, dt);
     parts.legR.leg.rotation.x = stepSpring(s.hipR, tHipR, limbOmega, zeta, dt);
