@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { hitTime } from './projectileCollision.js';
 
 import { createObsidian, updateObsidian, stunObsidian } from './obsidian.js';
-import { ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
+import { COMBAT, ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
 
 export class CombatManager {
   constructor(scene, vfx, sound, physics = null, meteor = null) {
@@ -248,7 +248,7 @@ export class CombatManager {
     });
   }
 
-  fireRepulsor(origin, dir, colorHex, damage) {
+  fireRepulsor(origin, dir, colorHex, damage, chainBoost = false) {
     const mat = this._getSharedMat(this._boltMats, colorHex, () => new THREE.MeshBasicMaterial({ color: colorHex }));
     const mesh = this._acquireProjMesh(this._boltPool, this.boltGeo, mat);
     mesh.position.copy(origin);
@@ -257,6 +257,7 @@ export class CombatManager {
 
     this.playerProjectiles.push({
       kind: 'repulsor',
+      chainBoost,
       pool: this._boltPool,
       mesh,
       vel: dir.clone().multiplyScalar(215),
@@ -321,7 +322,9 @@ export class CombatManager {
         0
       );
       mesh.position.copy(podOrigin).add(spread);
-      this.vfx.spawnMissileSmoke(mesh.position, skyDome ? 0.7 : 0.52);
+      const delay = skyDome ? i * 0.026 : 0;
+      mesh.visible = delay === 0;
+      if (mesh.visible) this.vfx.spawnMissileSmoke(mesh.position, skyDome ? 0.7 : 0.52);
       const initDir = forwardDir
         .clone()
         .add(
@@ -340,11 +343,12 @@ export class CombatManager {
         pool: this._missilePool,
         mesh,
         vel: initDir.multiplyScalar(skyDome ? 78 : 92),
-        damage: skyDome ? Math.round(damage * 1.15) : damage,
+        damage: skyDome ? Math.round(damage * COMBAT.skyDomeMultiplier) : damage,
         colorHex,
         life: 0,
         maxLife: skyDome ? 4.4 : 3.4,
-        staggerDelay: skyDome ? 0.14 + i * 0.045 : 0,
+        delay, pod: i % origins.length, trailTimer: 0, smoke: true,
+        staggerDelay: skyDome ? 0.16 + (i % 3) * 0.035 : 0,
         target: sorted.length > 0 ? sorted[i % sorted.length] : null,
       });
     }
@@ -416,7 +420,17 @@ export class CombatManager {
     // Update player projectiles
     for (let i = this.playerProjectiles.length - 1; i >= 0; i--) {
       const p = this.playerProjectiles[i];
-      p.life += dt;
+      let step = dt;
+      if (p.delay > 0) {
+        p.delay -= dt;
+        if (p.delay > 0) continue;
+        step = -p.delay;
+        const origin = player.getMissilePodWorldPositions?.()[p.pod];
+        if (origin) p.mesh.position.copy(origin);
+        p.mesh.visible = true;
+        this.vfx.spawnMissileSmoke(p.mesh.position, 0.7);
+      }
+      p.life += step;
       if (p.life >= p.maxLife) {
         this._removeProj(this.playerProjectiles, i);
         continue;
@@ -444,13 +458,16 @@ export class CombatManager {
               .sub(p.mesh.position)
               .normalize()
               .multiplyScalar(p.skyDome ? 136 : 118);
-            p.vel.lerp(desired, 1 - Math.exp(-(p.skyDome ? 8.2 : 5.5) * dt));
+            p.vel.lerp(desired, 1 - Math.exp(-(p.skyDome ? 8.2 : 5.5) * step));
           }
         }
         p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
-        if (Math.random() < (p.skyDome ? 0.95 : 0.75)) {
+        p.trailTimer -= step;
+        if (p.trailTimer <= 0) {
+          p.trailTimer = Math.max(0, p.trailTimer + (p.skyDome ? 0.022 : 0.028));
+          p.smoke = !p.smoke;
           this.vfx.spawnTrail(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.3 : 0.24, p.vel);
-          if (Math.random() < 0.6) this.vfx.spawnMissileSmoke(p.mesh.position, p.skyDome ? 0.44 : 0.36);
+          if (p.smoke) this.vfx.spawnMissileSmoke(p.mesh.position, p.skyDome ? 0.44 : 0.36);
         }
       }
 
@@ -460,16 +477,17 @@ export class CombatManager {
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
         const radius = enemy.cfg.radius + (missile ? 1.8 : 1.15);
-        const time = hitTime(p.mesh.position, p.vel, dt, enemy.mesh.position, radius);
+        const time = hitTime(p.mesh.position, p.vel, step, enemy.mesh.position, radius);
         if (time < first) {
           first = time;
           target = enemy;
         }
       }
-      p.mesh.position.addScaledVector(p.vel, Math.min(dt, first));
+      p.mesh.position.addScaledVector(p.vel, Math.min(step, first));
       if (!target) continue;
       const push = p.vel.clone().normalize().multiplyScalar(missile ? 18 : 7);
       this.damageEnemy(target, p.damage, p.mesh.position.clone(), p.colorHex, push);
+      if (p.chainBoost) callbacks.onBoostHit?.(p.colorHex);
       if (missile) {
         this.vfx.spawnExplosion(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.95 : 0.72, 12);
         if (p.skyDome) {

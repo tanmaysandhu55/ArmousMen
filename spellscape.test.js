@@ -221,3 +221,52 @@ test('portal requires a crossing, catches fast passes and resets without a phant
   assert.equal(mv.themeIndex, 0);
   assert.deepEqual(mv.currWeights, MULTIVERSE_THEMES[0].weights);
 });
+
+test('wheel preserves combo and charge windows, then pod animation launches once', () => {
+  const player = new IronManPlayer(new THREE.Scene(), mockVfx(), mockSound());
+  player.applyArmor(ARMOR_PRESETS[0], false, true);
+  const camera = new THREE.PerspectiveCamera();
+  const step = () => player.fixedStep(1 / 60, {}, camera, []);
+  player.weaponWheelOpen = true;
+  player.meleeComboWindow = player.boostChainTimer = 0.1;
+  for (let i = 0; i < 12; i++) step();
+  assert.equal(player.meleeComboWindow, 0.1);
+  assert.equal(player.boostChainTimer, 0.1);
+  player.weaponWheelOpen = false;
+  const targets = [{hp: 42}];
+  assert.ok(player.triggerMissiles(targets));
+  assert.equal(player.triggerMissiles(), false);
+  for (let i = 0; i < 7; i++) step();
+  assert.equal(player.consumeCombatEvents().length, 0);
+  for (let i = 0; i < 26; i++) step();
+  const events = player.consumeCombatEvents().filter(e => e.type === 'missiles');
+  assert.equal(events.length, 1);
+  assert.equal(events[0].targets, targets);
+  assert.equal(player.barrageTargets, null);
+});
+
+test('barrage leaves sequentially, and boost credit requires a hit', () => {
+  const scene = new THREE.Scene();
+  const combat = new CombatManager(scene, new VFXManager(scene), mockSound());
+  const player = {position: new THREE.Vector3(), hp: 100};
+  const camera = new THREE.PerspectiveCamera();
+  let hits = 0;
+  const step = () => combat.update(1/60, player, new THREE.Vector3(), camera, {
+    onBoostHit: () => hits++, onEnemyKilled() {}, onSpireHit() {},
+  });
+  const start = new THREE.Vector3(0, 10, 0);
+  const forward = new THREE.Vector3(0, 0, -1);
+  combat.fireMissileSalvo(start, forward, 4, '#5ce1ff', 12, [], true);
+  step();
+  assert.equal(combat.playerProjectiles.filter(p => p.mesh.visible).length, 1);
+  step();
+  assert.equal(combat.playerProjectiles.filter(p => p.mesh.visible).length, 2);
+  combat.spawnEnemy('scout', new THREE.Vector3(0, 10, -5), 1);
+  combat.fireRepulsor(start, forward.clone().negate(), '#ffd166', 5, true);
+  step();
+  assert.equal(hits, 0);
+  combat.fireRepulsor(start, forward, '#ffd166', 5, true);
+  step();
+  step();
+  assert.equal(hits, 1);
+});

@@ -136,6 +136,9 @@ let swingChainTimer = 0;
 let supersonicAnnounced = false;
 let chargeFlashTimer = 0;
 let pendingLmbBuffer = false;
+let queuedMelee = null;
+let skyDomeTargets = [];
+let nextScan = 0;
 const skyDomeLockPool = [];
 const _tmpLockToE = new THREE.Vector3();
 const _tmpLockProj = new THREE.Vector3();
@@ -178,6 +181,7 @@ function initWeaponWheel() {
   wheelSlicesEl.innerHTML = '';
   weaponWheelOverlay?.addEventListener('mousedown', (ev) => {
     if (ev.target === weaponWheelOverlay || ev.target.classList.contains('weapon-wheel-ring')) {
+      pendingLmbBuffer = ev.button === 0 && ev.target === weaponWheelOverlay;
       closeWeaponWheel(true);
     }
   });
@@ -213,7 +217,9 @@ initWeaponWheel();
 
 function openWeaponWheel() {
   if (weaponWheelOpen || gameState !== 'playing') return;
-  weaponWheelOpen = true;
+  weaponWheelOpen = player.weaponWheelOpen = true;
+  input.firing = eHeld = false;
+  cancelSkyDomeLocks();
   hoveredWheelMode = activeWeaponMode;
   const cur = WEAPON_MODES.find((m) => m.key === activeWeaponMode) || WEAPON_MODES[0];
   if (wheelActiveName) wheelActiveName.textContent = cur.label;
@@ -225,7 +231,11 @@ function openWeaponWheel() {
 function closeWeaponWheel(relock = true) {
   tabHeld = false;
   if (!weaponWheelOpen) return;
-  weaponWheelOpen = false;
+  weaponWheelOpen = player.weaponWheelOpen = false;
+  if (queuedMelee) {
+    player.triggerMelee(queuedMelee, getNearestMeleeTarget());
+    queuedMelee = null;
+  }
   weaponWheelOverlay?.classList.add('hidden');
   if (hoveredWheelMode !== activeWeaponMode) {
     setWeaponMode(hoveredWheelMode, true);
@@ -417,11 +427,10 @@ function resetInput() {
   controls.reset();
   player?.guard.release();
   tabHeld = false;
-  eHeld = false;
-  skyDomeHolding = false;
-  if (player) player.skyDomeLockActive = false;
-  vfx?.setSkyDomeLock?.(false);
-  skydomeHud?.classList.add('hidden');
+  eHeld = pendingLmbBuffer = false;
+  queuedMelee = null;
+  if (player) player.weaponWheelOpen = false;
+  cancelSkyDomeLocks();
   weaponWheelOverlay?.classList.add('hidden');
   weaponWheelOpen = false;
 }
@@ -576,7 +585,8 @@ function getSkyDomeLockedTargets() {
     const dist = _tmpLockToE.length();
     if (dist > 340 || dist < 0.01) continue;
     const dot = _tmpLockToE.divideScalar(dist).dot(camDir);
-    if (dot > 0.35 || dist < 65) {
+    _tmpLockProj.copy(e.mesh.position).project(camera);
+    if (Math.abs(_tmpLockProj.z) <= 1 && Math.abs(_tmpLockProj.x) <= 1 && Math.abs(_tmpLockProj.y) <= 1) {
       scored.push({ e, score: dot * 40 - dist * 0.08 });
     }
   }
@@ -584,30 +594,19 @@ function getSkyDomeLockedTargets() {
   return scored.slice(0, 8).map((s) => s.e);
 }
 
-function releaseSkyDomeBarrage() {
-  const lockedTargets = getSkyDomeLockedTargets();
+function cancelSkyDomeLocks() {
   skyDomeHolding = false;
-  if (player) {
-    player.skyDomeLockActive = false;
-    player.skyDomePitchKick = 0.14;
-  }
+  skyDomeTargets = [];
+  nextScan = 0;
+  if (player) player.skyDomeLockActive = false;
   vfx?.setSkyDomeLock?.(false);
   skydomeHud?.classList.add('hidden');
-  if (player?.triggerMissiles()) {
-    player.missilesLaunched = true; // Launch upgraded Sky-Dome curving wave right on release
-    const dir = player.getAimDirection(camera);
-    const col = player.vfxProfile?.blastColor || player.armor.colors.glow;
-    combat.fireMissileSalvo(
-      player.getMissilePodWorldPositions(),
-      dir,
-      Math.max(player.armor.stats.missiles, lockedTargets.length || player.armor.stats.missiles),
-      col,
-      Math.round(player.armor.stats.damage * COMBAT.missileMultiplier),
-      lockedTargets,
-      true
-    );
-    pushStylePopup(`SKY-DOME BARRAGE x${Math.max(1, lockedTargets.length)}`, col);
-  }
+}
+
+function releaseSkyDomeBarrage() {
+  const targets = skyDomeTargets.filter((e) => e.hp > 0);
+  cancelSkyDomeLocks();
+  if (gameState === 'playing' && !weaponWheelOpen) player?.triggerMissiles(targets);
 }
 
 function updateSkyDomeLocks(rawDt) {
@@ -620,30 +619,26 @@ function updateSkyDomeLocks(rawDt) {
     ((eHeld && performance.now() - eDownAt >= 150) ||
       (input.firing && activeWeaponMode === 'missile'));
   if (!wantsLock) {
-    if (skyDomeHolding) {
-      releaseSkyDomeBarrage();
-    } else {
-      vfx?.setSkyDomeLock?.(false);
-      skydomeHud?.classList.add('hidden');
-      if (player) player.skyDomeLockActive = false;
-    }
+    if (skyDomeHolding) cancelSkyDomeLocks();
     return;
   }
 
-  skyDomeHolding = true;
-  if (player) player.skyDomeLockActive = true;
-  const col = player?.vfxProfile?.blastColor || '#5ce1ff';
-  vfx?.setSkyDomeLock?.(true, player.position, col, rawDt);
+  skyDomeHolding = player.skyDomeLockActive = true;
+  vfx?.setSkyDomeLock?.(true, player.position, '#5ce1ff', rawDt);
   skydomeHud?.classList.remove('hidden');
-
+  nextScan -= rawDt;
+  if (nextScan <= 0) {
+    skyDomeTargets = getSkyDomeLockedTargets();
+    nextScan = 0.075;
+  }
   if (skydomeLocksEl && camera) {
-    const targets = getSkyDomeLockedTargets();
+    const targets = skyDomeTargets;
     const w = window.innerWidth;
     const h = window.innerHeight;
     let poolIdx = 0;
     for (const e of targets) {
       _tmpLockProj.copy(e.mesh.position).project(camera);
-      if (_tmpLockProj.z > 1) continue;
+      if (e.hp <= 0 || Math.abs(_tmpLockProj.z) > 1) continue;
       let node = skyDomeLockPool[poolIdx];
       if (!node) {
         node = document.createElement('div');
@@ -692,6 +687,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (gameState !== 'playing') return;
 
+  if (weaponWheelOpen && e.code === 'KeyV') {
+    if (!e.repeat) queuedMelee = { down: input.down };
+    return;
+  }
+  if (weaponWheelOpen && e.code === 'KeyE') return;
   if (weaponWheelOpen && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
     const idx = Number(e.code.slice(5)) - 1;
     if (WEAPON_MODES[idx]) {
@@ -832,6 +832,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('mousemove', (e) => {
   if (scenes?.active) return;
   if (gameState !== 'playing') return;
+  if (weaponWheelOpen) return;
   const locked = document.pointerLockElement === canvas;
   const dragging = (e.buttons & 1) !== 0 || (e.buttons & 2) !== 0;
   if (!locked && !dragging) return;
@@ -899,19 +900,17 @@ function tryFireRepulsor() {
   const aimPoint = getAssistedAimPoint();
   const dir = aimPoint.sub(muzzle).normalize();
   const chainBoost = player.consumeBoostStrikeCharge();
-  const col = chainBoost ? '#ffd166' : player.vfxProfile?.blastColor || player.armor.colors.glow;
-  const dmg = chainBoost ? Math.round(player.armor.stats.damage * 1.35) : player.armor.stats.damage;
-  if (chainBoost) {
-    chargeFlashTimer = 0.24;
-    reticleChargeArc?.classList.add('flash');
-    swingChainCount += 1;
-    swingChainTimer = 3.2;
-    pushStylePopup(
-      swingChainCount > 1 ? `SWING CHAIN x${swingChainCount}` : 'BOOST STRIKE!',
-      '#ffd166'
-    );
-  }
-  combat.fireRepulsor(muzzle, dir, col, dmg);
+  const col = player.vfxProfile?.blastColor || player.armor.colors.glow;
+  const dmg = chainBoost ? Math.round(player.armor.stats.damage * COMBAT.boostShotMultiplier) : player.armor.stats.damage;
+  combat.fireRepulsor(muzzle, dir, col, dmg, chainBoost);
+}
+
+function recordStyleHit(color) {
+  chargeFlashTimer = 0.24;
+  reticleChargeArc?.classList.add('flash');
+  swingChainCount++;
+  swingChainTimer = 3.2;
+  pushStylePopup(swingChainCount > 1 ? 'SWING CHAIN x' + swingChainCount : 'BOOST STRIKE!', color);
 }
 
 function tryFireUnibeam() {
@@ -966,10 +965,13 @@ function processPlayerCombatEvents() {
       combat.fireMissileSalvo(
         ev.origins,
         dir,
-        player.armor.stats.missiles,
+        Math.max(player.armor.stats.missiles, ev.targets?.length || 0),
         suitFxColor,
-        Math.round(player.armor.stats.damage * COMBAT.missileMultiplier)
+        Math.round(player.armor.stats.damage * COMBAT.missileMultiplier),
+        ev.targets,
+        Boolean(ev.targets)
       );
+      if (ev.targets) pushStylePopup('SKY-DOME BARRAGE · ' + ev.targets.length + ' LOCKED', '#5ce1ff');
     } else if (ev.type.startsWith('melee_')) {
       const aimFwd = new THREE.Vector3(-Math.sin(player.facingYaw), 0, -Math.cos(player.facingYaw));
       const isSlam = ev.type === 'melee_slam';
@@ -978,7 +980,7 @@ function processPlayerCombatEvents() {
       const isKick = ev.type === 'melee_kick';
       const chainBonus = player.consumeBoostStrikeCharge();
       const baseDmg = COMBAT.melee[ev.type.slice(6)].damage;
-      const dmg = chainBonus ? Math.round(baseDmg * 1.3) : baseDmg;
+      const dmg = chainBonus ? Math.round(baseDmg * COMBAT.boostMeleeMultiplier) : baseDmg;
       const bladeCol = player.vfxProfile?.bladeColor || suitFxColor;
       sound.playMelee(isHeavy);
       const range = isSlam ? 2.0 : isKick ? 7.2 : isSpin ? 6.8 : 5.8;
@@ -1016,13 +1018,7 @@ function processPlayerCombatEvents() {
         hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
         player.triggerCameraShake(isHeavy || isKick ? 0.56 : 0.3, strikeDir);
         sound.playExplosion(isSlam || isHeavy);
-        if (chainBonus) {
-          swingChainCount += 1;
-          swingChainTimer = 3.2;
-          reticleChargeArc?.classList.add('flash');
-          chargeFlashTimer = 0.24;
-          pushStylePopup(`SWING CHAIN x${swingChainCount}`, bladeCol);
-        }
+        if (chainBonus) recordStyleHit(bladeCol);
       } else if (!isSlam) {
         vfx.spawnSpark(vfxPos, bladeCol, isHeavy ? 9 : 5);
       }
@@ -1211,6 +1207,7 @@ function updateHUD() {
     if (dmgCnt > 0) hudDamagedPill.textContent = `${dmgCnt} DAMAGED · L REBUILD`;
   }
   if (reticleChargeArc) {
+    reticleChargeArc.style.setProperty('--chain', Math.min(8, swingChainCount) / 8);
     reticleChargeArc.classList.toggle('charged', player.boostChainTimer > 0);
     if (chargeFlashTimer <= 0) reticleChargeArc.classList.remove('flash');
   }
@@ -1237,7 +1234,6 @@ const camLagVec = new THREE.Vector3();
 
 function renderRivalScene(dt) {
   if (scenes.beginIfNeeded()) {
-    pendingLmbBuffer = false;
     const restoreLock = weaponWheelOpen;
     resetInput();
     if (restoreLock) tryRequestPointerLock();
@@ -1296,7 +1292,7 @@ function animate() {
   if (tabHeld && !weaponWheelOpen && gameState === 'playing' && performance.now() - tabDownAt >= 145) {
     openWeaponWheel();
   }
-  if (swingChainTimer > 0) {
+  if (swingChainTimer > 0 && !weaponWheelOpen && gameState === "playing") {
     swingChainTimer = Math.max(0, swingChainTimer - dt);
     if (swingChainTimer <= 0) swingChainCount = 0;
   }
@@ -1377,6 +1373,7 @@ function animate() {
     player.applyInterpolation(alpha);
 
     combat.update(simDt, player, city.spireCenter, camera, {
+      onBoostHit: recordStyleHit,
       onEnemyKilled: (enemy) => waves.registerKill(enemy),
       onEnemyBroken: (_enemy, isBig) => {
         hitStopTimer = Math.max(hitStopTimer, isBig ? 0.065 : 0.032);

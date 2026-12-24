@@ -907,6 +907,17 @@ body,
   pointer-events: none;
 }
 
+.reticle-charge-arc::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: conic-gradient(#ffd166 calc(1turn * var(--chain, 0)), transparent 0);
+  mask: radial-gradient(closest-side, transparent 89%, black 92%),
+    repeating-conic-gradient(black 0deg 40deg, transparent 40deg 45deg);
+  mask-composite: intersect;
+}
+
 .reticle-charge-arc.charged {
   border-top-color: #ffd166;
   border-right-color: #5ce1ff;
@@ -1066,6 +1077,28 @@ body,
   background: radial-gradient(circle, rgba(18, 36, 66, 0.84) 0%, rgba(12, 20, 38, 0.92) 72%, rgba(92, 225, 255, 0.18) 100%);
   border: 1.5px solid rgba(92, 225, 255, 0.55);
   box-shadow: 0 0 55px rgba(56, 189, 248, 0.25), inset 0 0 40px rgba(56, 189, 248, 0.14);
+}
+
+.weapon-wheel-ring::before,
+.wheel-core::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#82edff 0deg 1deg, transparent 1deg 5deg);
+  mask: radial-gradient(closest-side, transparent 96%, black 97%);
+  pointer-events: none;
+}
+
+.wheel-core::before {
+  background: repeating-conic-gradient(#5ce1ff 0deg 18deg, transparent 18deg 24deg);
+  animation: arc-spin 9s linear infinite;
+}
+
+@keyframes arc-spin { to { transform: rotate(1turn); } }
+
+@media (max-width: 480px), (max-height: 460px) {
+  .weapon-wheel-ring { transform: scale(min(.88, calc(100vmin / 480px))); flex-shrink: 0; }
 }
 
 .wheel-core {

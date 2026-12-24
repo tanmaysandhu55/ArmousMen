@@ -181,6 +181,8 @@ export class IronManPlayer {
     this.visorLockedEmitted = true;
     this.multiversePoseTimer = 0;
     this.skyDomeLockActive = false;
+    this.barrageTargets = null;
+    this.weaponWheelOpen = false;
     this.skyDomePitchKick = 0;
     this.singularityCooldown = 0;
     this.singularityMaxCd = COMBAT.singularityCooldown;
@@ -335,6 +337,8 @@ export class IronManPlayer {
     this.visorLockedEmitted = false;
     this.multiversePoseTimer = 0;
     this.skyDomeLockActive = false;
+    this.barrageTargets = null;
+    this.weaponWheelOpen = false;
     this.skyDomePitchKick = 0;
     this.singularityCooldown = 0;
     this.mediumLandingMode = 'none';
@@ -367,6 +371,8 @@ export class IronManPlayer {
     this.mediumLandingTimer = 0;
     this.mediumLandingMode = 'none';
     this.skyDomeLockActive = false;
+    this.barrageTargets = null;
+    this.weaponWheelOpen = false;
     this.multiversePoseTimer = 0;
     this.cameraBankRoll = 0;
     this.cameraShake = Math.max(this.cameraShake, 0.75);
@@ -537,11 +543,12 @@ export class IronManPlayer {
     return true;
   }
 
-  triggerMissiles() {
+  triggerMissiles(targets = null) {
     if (this.meteor.phase) return false;
     if (this.guard.active) return false;
     if (this.isDying || this.missileCooldown > 0 || this.missileAnimTimer > 0) return false;
     this.missileCooldown = this.missileMaxCd;
+    this.barrageTargets = targets;
     this.missileAnimTimer = 0.46;
     this.missilesLaunched = false;
     return true;
@@ -750,8 +757,8 @@ export class IronManPlayer {
     this.missileCooldown = Math.max(0, this.missileCooldown - dt);
     this.singularityCooldown = Math.max(0, this.singularityCooldown - dt);
     this.multiversePoseTimer = Math.max(0, this.multiversePoseTimer - dt);
-    this.skyDomePitchKick = Math.max(0, this.skyDomePitchKick - dt * 1.4);
-    this.boostChainTimer = Math.max(0, this.boostChainTimer - dt);
+    this.skyDomePitchKick = Math.max(0, this.skyDomePitchKick - dt * 0.68);
+    if (!this.weaponWheelOpen) this.boostChainTimer = Math.max(0, this.boostChainTimer - dt);
     if (this.visorDropTimer > 0) {
       this.visorDropTimer = Math.max(0, this.visorDropTimer - dt);
       if (!this.visorLockedEmitted && this.visorDropTimer <= this.visorDropDuration * 0.22) {
@@ -772,8 +779,8 @@ export class IronManPlayer {
     this.missileAnimTimer = Math.max(0, this.missileAnimTimer - dt);
     this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
     this.meleeTimer = Math.max(0, this.meleeTimer - dt);
-    this.meleeComboWindow = Math.max(0, this.meleeComboWindow - dt);
-    if (this.meleeBufferTimer > 0) {
+    if (!this.weaponWheelOpen) this.meleeComboWindow = Math.max(0, this.meleeComboWindow - dt);
+    if (!this.weaponWheelOpen && this.meleeBufferTimer > 0) {
       this.meleeBufferTimer = Math.max(0, this.meleeBufferTimer - dt);
       if (this.meleeCooldown <= 0 && !this.isDying && !this.aerialSlamActive) {
         const bufIn = this.meleeBufferedInput || { down: false };
@@ -810,7 +817,11 @@ export class IronManPlayer {
     }
     if (this.missileAnimTimer > 0 && !this.missilesLaunched && !this.isDying && this.missileAnimTimer <= 0.32) {
       this.missilesLaunched = true;
-      this.combatEvents.push({ type: 'missiles', origins: this.getMissilePodWorldPositions() });
+      this.combatEvents.push({
+        type: 'missiles', origins: this.getMissilePodWorldPositions(), targets: this.barrageTargets,
+      });
+      if (this.barrageTargets) this.skyDomePitchKick = 0.14;
+      this.barrageTargets = null;
     }
     if (this.meleeTimer > 0 && !this.meleeHitTriggered && !this.isDying) {
       const elapsedMelee = this.meleeDuration - this.meleeTimer;
