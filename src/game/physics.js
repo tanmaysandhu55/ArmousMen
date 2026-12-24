@@ -670,10 +670,14 @@ export class PhysicsWorld {
     origin.y += this.playerCenterOffset;
     target.y = origin.y;
     target.copy(this.castCameraSphere(origin, target));
+    target.y = this.surfaceBelow(target);
+  }
+
+  surfaceBelow(target) {
     const ray = new RAPIER.Ray(target, { x: 0, y: -1, z: 0 });
     const hit = this.world.castRay(ray, 320, true,
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, PLAYER_QUERY_GROUPS, this.playerCollider);
-    target.y = hit ? target.y - hit.timeOfImpact : 0;
+    return hit ? target.y - hit.timeOfImpact : 0;
   }
 
   moveCharacter(desiredMove, allowSnapAndStep = true) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { COMBAT } from './combatConfig.js';
 
 export class VFXManager {
   constructor(scene) {
@@ -802,7 +803,7 @@ export class VFXManager {
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
     });
-    const accretion = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.24, 8, 36), haloMat);
+    const accretion = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.21, 8, 48, Math.PI * 1.73), haloMat);
     accretion.rotation.x = Math.PI * 0.36;
 
     const vortexMat = new THREE.MeshBasicMaterial({
@@ -818,7 +819,19 @@ export class VFXManager {
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
     });
-    const groundVortex = new THREE.Mesh(new THREE.RingGeometry(1.8, 12.5, 24, 2), vortexMat);
+    // Twist concentric rings into a funnel. Local Z becomes height after rotation.
+    const funnel = new THREE.RingGeometry(1.35, 12.5, 40, 6);
+    const vertices = funnel.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      const x = vertices.getX(i), y = vertices.getY(i);
+      const radius = Math.hypot(x, y);
+      const depth = (12.5 - radius) / 11.15;
+      const angle = Math.atan2(y, x) + depth * 1.75;
+      vertices.setXYZ(i, radius * Math.cos(angle), radius * Math.sin(angle), depth ** 3);
+    }
+    funnel.computeBoundingSphere();
+    const groundVortex = new THREE.Mesh(funnel, vortexMat);
+    groundVortex.visible = false;
     groundVortex.rotation.x = -Math.PI / 2;
 
     const root = new THREE.Group();
@@ -965,18 +978,22 @@ export class VFXManager {
 
     for (let i = this.singularities.length - 1; i >= 0; i--) {
       const s = this.singularities[i];
+      const flightStep = Math.min(dt, s.flightTime - s.life);
       s.life += dt;
-      if (s.life <= s.flightTime) {
-        s.root.position.addScaledVector(s.vel, dt);
-        s.vel.multiplyScalar(Math.exp(-2.8 * dt));
-        // Anchor above street/surface instead of sinking underground when aimed downward
-        const minSurfaceY = 1.4;
+      if (flightStep > 0) {
+        const floor = physics?.surfaceBelow?.(s.root.position) ?? 0;
+        const decay = Math.exp(-2.8 * flightStep);
+        s.root.position.addScaledVector(s.vel, (1 - decay) / 2.8);
+        s.vel.multiplyScalar(decay);
+        s.accretion.rotation.z += flightStep * 12;
+        const minSurfaceY = floor + 1.4;
         if (s.root.position.y < minSurfaceY) {
           s.root.position.y = minSurfaceY;
           s.vel.set(0, 0, 0);
           s.flightTime = s.life;
         }
-      } else {
+      }
+      if (s.life >= s.flightTime) {
         const pullT = (s.life - s.flightTime) / Math.max(0.1, s.maxLife - s.flightTime);
         const pulse = 1.0 + Math.sin(s.life * 14) * 0.16 + pullT * 0.45;
         s.coreMesh.scale.setScalar(0.85 + pullT * 0.9);
@@ -984,22 +1001,40 @@ export class VFXManager {
         s.accretion.rotation.z += dt * 7.5;
         s.accretion.rotation.y += dt * 4.2;
         s.groundVortex.rotation.z -= dt * 5.2;
-        s.groundVortex.scale.setScalar(1.0 + Math.sin(s.life * 8) * 0.12);
-
         const center = s.root.position;
+        const capture = !s.groundVortex.visible;
+        if (capture) {
+          const floor = physics?.surfaceBelow?.(center) ?? 0;
+          s.groundVortex.position.y = floor + 0.12 - center.y;
+          s.groundVortex.visible = true;
+        }
+        const size = 1.0 + Math.sin(s.life * 8) * 0.12;
+        s.groundVortex.scale.set(size, size, Math.min(7, Math.abs(s.groundVortex.position.y)));
+        combat?.destructibles?.pullIntoOrbit(center, s.pullRadius * 0.72, s.life - s.flightTime, capture);
+        for (const p of this.particles) {
+          if (!p.debrisScale) continue;
+          this._singDir.subVectors(center, p.mesh.position);
+          if (this._singDir.lengthSq() > s.pullRadius ** 2) continue;
+          this._singTan.set(-this._singDir.z, 0, this._singDir.x).normalize();
+          p.vel.lerp(this._singDir.multiplyScalar(2.8).addScaledVector(this._singTan, 20), 1 - Math.exp(-10 * dt));
+        }
         physics?.applySingularityPull?.(center, s.pullRadius, 52, dt);
 
         if (enemies && enemies.length > 0) {
           for (const e of enemies) {
-            if (e.hp <= 0 || !e.mesh) continue;
+            if (e.hp <= 0 || !e.mesh || e.brain) continue;
             this._singDir.subVectors(center, e.mesh.position);
             const dist = this._singDir.length();
-            if (dist > 1.5 && dist < s.pullRadius) {
+            if (dist > 0.01 && dist < s.pullRadius) {
               this._singDir.divideScalar(dist);
-              this._singTan.set(-this._singDir.z, 0.12, this._singDir.x).normalize();
-              const pullFactor = (1 - dist / s.pullRadius) * (e.type === 'dreadnought' ? 28 : 68);
-              e.vel.addScaledVector(this._singDir, pullFactor * dt);
-              e.vel.addScaledVector(this._singTan, pullFactor * 0.65 * dt);
+              this._singTan.set(-this._singDir.z, 0, this._singDir.x).normalize();
+              const strength = (1 - dist / s.pullRadius) * (e.type === 'dreadnought' ? 19 : 40);
+              const inward = Math.min(strength, (dist - 2.5) * 3.5);
+              const desired = this._singDir.multiplyScalar(inward).addScaledVector(this._singTan, strength * 0.48);
+              // Stun suspends the AI integrator, so the vortex owns motion until release.
+              e.vel.lerp(desired, 1 - Math.exp(-9 * dt));
+              e.mesh.position.addScaledVector(e.vel, dt);
+              e.mesh.position.y = Math.max(1.6, e.mesh.position.y);
               e.stunTimer = Math.max(e.stunTimer || 0, 0.2);
             }
           }
@@ -1028,7 +1063,7 @@ export class VFXManager {
             if (e.hp <= 0) continue;
             const d = e.mesh.position.distanceTo(detPos);
             if (d <= s.pullRadius) {
-              const dmg = Math.round(210 * (1 - (d / s.pullRadius) * 0.45));
+              const dmg = Math.round(COMBAT.singularityDamage * (1 - (d / s.pullRadius) * 0.45));
               const push = e.mesh.position.clone().sub(detPos).normalize().multiplyScalar(42);
               combat.damageEnemy(e, dmg, e.mesh.position.clone(), s.accentColor, push);
             }

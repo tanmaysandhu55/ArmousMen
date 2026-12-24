@@ -55,7 +55,17 @@ export class DestructibleManager {
     };
   }
 
-  populateArcCity(rooftopPads = []) {
+  // Keep just the nearby facade anchors before Rapier consumes the city shapes.
+  static facadeAnchors(shapes = []) {
+    return shapes.filter(s => s.tag === 'building' && !s.yaw && !s.r &&
+      s.h >= 14 && s.w >= 10 && s.d >= 10 && s.y - s.h / 2 < 3)
+      .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))
+      .slice(0, 16)
+      .map(s => new THREE.Vector3(s.x, s.y + s.h * 0.12 - 2,
+        s.z + (s.z > 0 ? -1 : 1) * (s.d / 2 + 0.15)));
+  }
+
+  populateArcCity(rooftopPads = [], facadeAnchors = []) {
     const anchors = [];
 
     // Perimeter kiosks & relay pylons framing Arc Plaza (keeps central spawn pad unobstructed)
@@ -89,6 +99,7 @@ export class DestructibleManager {
       if (anchors.length >= 34) break;
     }
 
+    for (const pos of facadeAnchors) anchors.push({ pos, kind: 'facade' });
     for (let i = 0; i < anchors.length; i++) {
       this._createProp(anchors[i].pos, anchors[i].kind, i);
     }
@@ -101,7 +112,19 @@ export class DestructibleManager {
     let h = 2.2;
     let d = 2.2;
 
-    if (kind === 'hvac') {
+    if (kind === 'facade') {
+      w = 7.2; h = 4; d = 0.34;
+      const frame = new THREE.Mesh(this._geos.box, this._mats.trim);
+      frame.scale.set(w, h, d);
+      frame.position.y = h / 2;
+      const glass = new THREE.Mesh(this._geos.box, this._mats.metal);
+      glass.scale.set(w - 0.32, h - 0.38, d + 0.06);
+      glass.position.y = h / 2;
+      const sill = new THREE.Mesh(this._geos.box, index % 2 ? this._mats.neon : this._mats.amber);
+      sill.scale.set(w, 0.085, d + 0.15);
+      sill.position.y = 0.15;
+      grp.add(frame, glass, sill);
+    } else if (kind === 'hvac') {
       w = 3.2; h = 1.9; d = 2.2;
       const body = new THREE.Mesh(this._geos.box, this._mats.metal);
       body.scale.set(w, h, d);
@@ -146,7 +169,7 @@ export class DestructibleManager {
     this.group?.add(grp);
 
     let collider = null;
-    if (this.physics?.world) {
+    if (this.physics?.world && kind !== 'facade') {
       const colBody = this.physics.world.createRigidBody(
         RAPIER.RigidBodyDesc.fixed().setTranslation(basePos.x, basePos.y + h * 0.5, basePos.z)
       );
@@ -169,11 +192,42 @@ export class DestructibleManager {
     });
   }
 
-  shatterAt(origin, radius, impulseDir = null, vfx = null, sound = null) {
+  pullIntoOrbit(center, radius, elapsed, capture) {
+    for (const p of this.props) {
+      if (p.kind === 'facade') continue;
+      if (p.intact) {
+        if (!capture || p.center.distanceToSquared(center) > radius * radius || p.rebuildTimer > 0) continue;
+        p.intact = false;
+        p.orbit = center;
+        p.collider?.setEnabled(false);
+        this.damagedCount++;
+      }
+      if (p.orbit !== center) continue;
+      const x = p.center.x - center.x, z = p.center.z - center.z;
+      const t = Math.min(1, elapsed / 1.9);
+      const angle = t * t * 9;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const shrink = (1 - t) ** 2;
+      p.mesh.position.set(
+        center.x + (x * cos - z * sin) * shrink,
+        THREE.MathUtils.lerp(p.pos.y, center.y, 1 - shrink) + Math.sin(t * Math.PI) * 3,
+        center.z + (x * sin + z * cos) * shrink
+      );
+      p.mesh.rotation.set(angle * 0.42, angle, -angle * 0.73);
+      p.mesh.scale.setScalar(Math.max(0.02, 1 - t * t));
+      if (t >= 1) {
+        p.mesh.visible = false;
+        p.orbit = null;
+      }
+    }
+  }
+
+  shatterAt(origin, radius, impulseDir = null, vfx = null, sound = null, segment = null) {
     let broken = 0;
     const rSq = radius * radius;
     for (const p of this.props) {
       if (!p.intact) continue;
+      if (segment) segment.closestPointToPoint(p.center, true, origin);
       if (p.center.distanceToSquared(origin) > rSq) continue;
       p.intact = false;
       p.mesh.visible = false;
@@ -183,7 +237,7 @@ export class DestructibleManager {
 
       if (vfx) {
         const mainCol = p.kind === 'tank' ? '#b45309' : '#475569';
-        const trimCol = p.kind === 'billboard' ? '#38bdf8' : '#94a3b8';
+        const trimCol = p.kind === 'facade' || p.kind === 'kiosk' ? '#38bdf8' : '#94a3b8';
         vfx.spawnDebrisBreakup(p.center, mainCol, trimCol, 8, impulseDir);
         vfx.spawnInkSmoke(p.center, 3, 0.72, impulseDir);
         vfx.spawnDiamondShards(p.center, '#fbbf24', 5, impulseDir, 0.9);
@@ -198,10 +252,13 @@ export class DestructibleManager {
     for (const p of this.props) {
       if (p.intact) continue;
       p.intact = true;
+      p.orbit = null;
+      p.mesh.position.copy(p.pos);
+      p.mesh.rotation.set(0, 0, 0);
       p.mesh.visible = true;
       p.mesh.scale.set(1.06, 0.08, 1.06);
       p.rebuildTimer = p.rebuildDuration;
-      if (playerPos && onOverlapPlayer) {
+      if (p.kind !== 'facade' && playerPos && onOverlapPlayer) {
         const inX = Math.abs(playerPos.x - p.center.x) < p.size.x * 0.5 + 0.55;
         const inZ = Math.abs(playerPos.z - p.center.z) < p.size.z * 0.5 + 0.55;
         const inY = playerPos.y >= p.pos.y - 0.5 && playerPos.y < p.pos.y + p.size.y - 0.1;

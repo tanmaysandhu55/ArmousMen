@@ -270,3 +270,56 @@ test('barrage leaves sequentially, and boost credit requires a hit', () => {
   step();
   assert.equal(hits, 1);
 });
+
+test('gravity trap anchors to roofs, draws a stunned drone and a kiosk into orbit, and releases resources', () => {
+  for (const hz of [30, 60, 120]) {
+    const scene = new THREE.Scene();
+    const vfx = new VFXManager(scene);
+    const manager = new DestructibleManager(scene);
+    manager.populateArcCity();
+    const prop = manager.props[0];
+    const center = prop.center.clone().add(new THREE.Vector3(8, 10, 0));
+    const combat = new CombatManager(scene, vfx, mockSound());
+    combat.destructibles = manager;
+    combat.spawnEnemy('scout', center.clone().add(new THREE.Vector3(14, 0, 0)), 1);
+    const enemy = combat.enemies[0];
+    const hp = enemy.hp;
+    const physics = {surfaceBelow: () => 4};
+    vfx.spawnSingularity(center, new THREE.Vector3(0, -1, 0));
+    const s = vfx.singularities[0];
+    const tick = () => vfx.update(1/hz, physics, combat.enemies, combat);
+    for (let i = 0; i < hz; i++) tick();
+    assert.ok(Math.abs(s.groundVortex.position.y + s.root.position.y - 4.12) < 0.001);
+    assert.ok(enemy.stunTimer > 0 && enemy.mesh.position.distanceTo(s.root.position) < 12);
+    assert.ok(Math.abs(enemy.mesh.position.z - center.z) > 0.5);
+    assert.ok(!prop.intact && prop.mesh.visible && prop.mesh.position.distanceTo(prop.pos) > 1);
+    for (let i = 0; i < hz * 2; i++) tick();
+    assert.ok(enemy.hp < hp);
+    assert.equal(vfx.singularities.length, 0);
+    assert.equal(s.root.parent, null);
+    assert.equal(prop.mesh.visible, false);
+    manager.rebuildAll();
+    manager.update(0.7);
+    assert.deepEqual(prop.mesh.position, prop.pos);
+    assert.equal(prop.mesh.rotation.y, 0);
+    assert.equal(prop.mesh.scale.y, 1);
+    assert.equal(manager.pulses.length, 0);
+  }
+});
+
+test('a distant facade breaks on the beam path and restores without a new wall collider', () => {
+  const mgr = new DestructibleManager(new THREE.Scene());
+  const anchors = DestructibleManager.facadeAnchors([
+    {tag: 'building', x: 0, y: 15, z: -106, h: 30, w: 12, d: 14},
+  ]);
+  mgr.populateArcCity([], anchors);
+  const facade = mgr.props.find(p => p.kind === 'facade');
+  assert.equal(facade.collider, null);
+  const beam = new THREE.Line3(new THREE.Vector3(0, 17, 0), new THREE.Vector3(0, 17, -260));
+  assert.equal(mgr.shatterAt(new THREE.Vector3(), 5, null, null, null, beam), 1);
+  assert.equal(facade.mesh.visible, false);
+  assert.equal(mgr.rebuildAll(), 1);
+  assert.equal(mgr.rebuildAll(), 0);
+  mgr.update(1);
+  assert.ok(facade.mesh.visible && facade.mesh.scale.y === 1);
+});

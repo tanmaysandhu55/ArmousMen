@@ -296,7 +296,7 @@ export class CombatManager {
       this.physics?.applyRadialImpulse(h.point, 20, 70);
       this.destructibles?.shatterAt?.(h.point, 14, dir, this.vfx, this.sound);
     }
-    this.destructibles?.shatterAt?.(origin.clone().addScaledVector(dir, 26), 18, dir, this.vfx, this.sound);
+    this.destructibles?.shatterAt?.(closest, 5, dir, this.vfx, this.sound, seg);
     return hits.length;
   }
 

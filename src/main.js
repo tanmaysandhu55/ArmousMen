@@ -1555,6 +1555,7 @@ async function boot() {
   waves.combat = combat;
   scenes = new RivalScenes(combat, player, camera);
 
+  const facades = DestructibleManager.facadeAnchors(city.shapes);
   try {
     physics = await PhysicsWorld.create(city, hallOfArmor, scene, vfx, sound);
     player.initPhysics(physics, city.spawnPad);
@@ -1563,7 +1564,7 @@ async function boot() {
     console.warn('Rapier3D init failed, using fallback collision solver:', err);
   }
   destructibles = new DestructibleManager(scene, physics);
-  destructibles.populateArcCity(city.rooftopPads);
+  destructibles.populateArcCity(city.rooftopPads, facades);
   combat.destructibles = destructibles;
   setWeaponMode('repulsor', false);
   selectArmorById(selectedId, false);
