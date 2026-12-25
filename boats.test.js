@@ -14,7 +14,11 @@ test('each launch follows the water around a continuous loop with clearance for 
   buildDistricts(
     {
       contact() {},
-      solid(x, y, z, w, h, d) {
+      solid(x, y, z, w, h, d, options) {
+        if (options.tag === 'water') {
+          assert.equal(options.player, false);
+          return;
+        }
         if (y + h * 0.5 > river.level && z + d * 0.5 >= river.north && z - d * 0.5 < 430)
           obstacles.push({ x, z, w, d });
       },

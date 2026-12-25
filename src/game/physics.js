@@ -27,6 +27,8 @@ export const CHARACTER_PHYSICS_CONFIG = {
   flightCoastDrag: 0.72,
   flightBrakeDrag: 3.4,
   flightHoverGravity: 2.8,
+  waterHoverClearance: 1.05,
+  waterLiftSpeed: 4.5,
   flightDiveAccel: 42.0,
   flightClimbDrag: 18.0,
   flightDiveMaxSpeed: 155.0,
@@ -91,6 +93,8 @@ export class PhysicsWorld {
     this.vfx = vfx;
     this.sound = sound;
 
+    this.waterAreas = [];
+    this.waterProbe = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
     this.trafficBodies = new Map();
     this.dynamicBodies = []; // { body, collider, mesh, life, maxLife, kind, exploded }
     this.dynamicColliderSet = new Set();
@@ -265,6 +269,7 @@ export class PhysicsWorld {
       const d = s.d ?? 0;
       if (w <= 0.005 || d <= 0.005) continue;
 
+      if (s.tag === 'water') this.waterAreas.push(s);
       const rot = yawQuat(s.yaw || 0);
 
       if (s.slope) {
@@ -680,7 +685,25 @@ export class PhysicsWorld {
     return hit ? target.y - hit.timeOfImpact : 0;
   }
 
-  moveCharacter(desiredMove, allowSnapAndStep = true) {
+  // Test only low passes over water. A solid deck directly under the feet
+  // takes precedence, including the bridge, piers and elevated quay edges.
+  _waterHoverHeight(x, feetY, z) {
+    const clearance = CHARACTER_PHYSICS_CONFIG.waterHoverClearance;
+    for (const area of this.waterAreas) {
+      const target = area.y + area.h / 2 + clearance;
+      if (feetY > target || Math.abs(x - area.x) > area.w / 2 || Math.abs(z - area.z) > area.d / 2) continue;
+      const origin = this.waterProbe.origin;
+      origin.x = x;
+      origin.y = target;
+      origin.z = z;
+      const deck = this.world.castRay(this.waterProbe, clearance, true,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, PLAYER_QUERY_GROUPS, this.playerCollider);
+      return deck ? null : target;
+    }
+    return null;
+  }
+
+  moveCharacter(desiredMove, allowSnapAndStep = true, waterLift = 0) {
     if (!this.characterController || !this.playerCollider || !this.playerBody) {
       return { x: desiredMove.x, y: desiredMove.y, z: desiredMove.z, grounded: false };
     }
@@ -732,6 +755,16 @@ export class PhysicsWorld {
       grounded = this.characterController.computedGrounded();
     }
 
+    const hoverY = waterLift > 0 && desiredMove.y <= 0
+      ? this._waterHoverHeight(curX, curY - this.playerCenterOffset, curZ)
+      : null;
+    if (hoverY !== null) {
+      // Arrest even a high-speed dive before submersion. Step off a low
+      // quay with a gradual lift instead of snapping up to cruising height.
+      curY = Math.min(hoverY + this.playerCenterOffset, startT.y + waterLift);
+      this.playerBody.setTranslation({ x: curX, y: curY, z: curZ }, true);
+      grounded = false;
+    }
     this.playerBody.setNextKinematicTranslation({
       x: curX,
       y: curY,
@@ -745,6 +778,7 @@ export class PhysicsWorld {
       nextFeetX: curX,
       nextFeetY: curY - this.playerCenterOffset,
       nextFeetZ: curZ,
+      waterHover: hoverY !== null,
       grounded,
     };
   }

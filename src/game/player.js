@@ -1041,7 +1041,7 @@ export class IronManPlayer {
     const allowSnapAndStep =
       !this.jetFlight && this.takeoffFrames === 0 && !this.takeoffPendingLift && this.velocity.y <= 0.1;
     const result = this.physics
-      ? this.physics.moveCharacter(desiredMove, allowSnapAndStep)
+      ? this.physics.moveCharacter(desiredMove, allowSnapAndStep, this.isDying ? 0 : cfg.waterLiftSpeed * dt)
       : {
           ...desiredMove,
           nextFeetX: this.currPhysicsPos.x + desiredMove.x,
@@ -1076,6 +1076,21 @@ export class IronManPlayer {
     this.velocity.z = actualVz;
     if (this.jetFlight || !result.grounded) {
       this.velocity.y = actualVy;
+    }
+
+    if (result.waterHover) {
+      if (this.meteor.phase === 'dive') this.meteor.cancelDive(this);
+      if (this.aerialSlamActive) {
+        this.aerialSlamActive = false;
+        this.meleeMode = 'none';
+        this.meleeTimer = 0;
+      }
+      this.jetFlight = true;
+      this.takeoffPendingLift = false;
+      this.jumpBufferTimer = this.coyoteTimer = 0;
+      this.mediumLandingTimer = 0;
+      this.mediumLandingMode = 'none';
+      this.velocity.y = 0;
     }
 
     // Transfer downward flight to the landing solver at actual ground contact.

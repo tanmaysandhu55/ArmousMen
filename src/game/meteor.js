@@ -108,15 +108,19 @@ export class MeteorSlam {
     if (this.phase === 'rise') velocity.set(0, METEOR.riseSpeed, 0);
     else if (this.phase === 'lock') velocity.set(0, 0, 0);
     else if (this.remaining <= 0) {
-      // If wedged against scenery, return to hover without a midair explosion.
-      this.phase = null;
-      this.charge = METEOR.capacity;
-      velocity.set(0, 0, 0);
+      this.cancelDive(player);
     } else {
       velocity.subVectors(this.target, pos);
       velocity.y = Math.min(-1, velocity.y);
       velocity.clampLength(0, METEOR.diveSpeed * dt).divideScalar(dt);
     }
+  }
+
+  // A dive without solid contact can be retried without spending the charge.
+  cancelDive(player) {
+    this.phase = null;
+    this.charge = METEOR.capacity;
+    player.velocity.set(0, 0, 0);
   }
 
   impact(player) {

@@ -107,7 +107,7 @@ test('building tiers connect to foundations, streets or lower roofs', () => {
   assert.ok(batches.horizon.indexCount / 3 < 10000);
 });
 
-test('Rapier supports the full playable area and both banks without blocking roads, boats or bridges', async () => {
+test('camera rays see terrain, water or the deck throughout the playable area', async () => {
   await R.init();
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   try {
@@ -125,15 +125,19 @@ test('Rapier supports the full playable area and both banks without blocking roa
     }
     for (const [x, z] of [
       [390, -270],
-      [390, 270],
       [-260, 270],
       [-260, -270],
-      [0, 149],
-      [0, 182],
       [284, -68],
-      [340, 260],
     ]) {
       assert.ok(Math.abs(down(x, z)) < 0.005, [x, z].join(','));
+    }
+    for (const [x, z] of [
+      [390, 270],
+      [340, 260],
+      [0, 149],
+      [0, 182],
+    ]) {
+      assert.ok(Math.abs(down(x, z) - river.level) < 0.005);
     }
     const crowns = shapes.filter((s) => s.tag === 'building' && s.slope);
     assert.ok(crowns.length > 0);
@@ -145,7 +149,7 @@ test('Rapier supports the full playable area and both banks without blocking roa
       }
     }
     for (let x = -181; x <= 181; x += 3) {
-      for (const z of [149, 160, 171, 182]) assert.ok(Math.abs(down(x, z)) < 0.005);
+      for (const z of [149, 160, 171, 182]) assert.ok(Math.abs(down(x, z) - river.level) < 0.005);
     }
     for (const z of [138, 236, 247, 260]) assert.ok(Math.abs(down(-214, z) - 0.28) < 0.005);
     assert.ok(Math.abs(down(-214, 184) - 0.34) < 0.01);
@@ -224,6 +228,129 @@ test('a wall immediately behind the suit redirects the flight camera to open spa
     frameFlight(cam, p, pw, new T.Vector3(), 1 / 60, 0, 0);
     assert.ok(cam.position.z < 1.4);
     assert.ok(cam.position.distanceTo(p.position) > 3);
+  } finally {
+    world.free();
+  }
+});
+
+test('open water cannot support walking, but piers, the bridge and quays still support landing', async () => {
+  await R.init();
+  const world = new R.World({ x: 0, y: -32, z: 0 });
+  try {
+    const pw = new PhysicsWorld(world, scene, fx, fx);
+    pw._buildSwingverseShapes(shapes);
+    pw.createPlayerController(new T.Vector3(0, 1, 180), 2.58, 1);
+    const step = (x, z) => {
+      pw.setPlayerFeetPosition(new T.Vector3(x, 1.5, z));
+      world.step();
+      let result;
+      for (let n = 0; n < 18; n++) {
+        result = pw.moveCharacter({ x: 0, y: -0.14, z: 0 });
+        world.step();
+      }
+      return result;
+    };
+    for (const [x, z] of [
+      [0, 180],
+      [150, 225],
+      [230, 234],
+      [390, 270],
+    ]) {
+      const result = step(x, z);
+      assert.ok(!result.grounded && result.nextFeetY < 0, 'invisible floor at ' + [x, z]);
+    }
+    for (const [x, z] of [
+      [-214, 187],
+      [246, 150],
+      [0, 141],
+      [25, 240],
+      [205, 260],
+      [284, -68],
+    ]) {
+      const result = step(x, z);
+      assert.ok(result.grounded && result.nextFeetY >= 0, 'lost landing at ' + [x, z]);
+    }
+  } finally {
+    world.free();
+  }
+});
+
+test('the suit automatically hovers off the bank and cannot walk or slam on the river or bay', async () => {
+  await R.init();
+  const world = new R.World({ x: 0, y: -32, z: 0 });
+  try {
+    const pw = new PhysicsWorld(world, scene, fx, fx);
+    pw._buildSwingverseShapes(shapes);
+    const p = new IronManPlayer(scene, fx, fx);
+    const cam = new T.PerspectiveCamera();
+    p.applyArmor(ARMOR_PRESETS[0]);
+    const spawn = new T.Vector3(6, 0.25, 140);
+    p.initPhysics(pw, spawn);
+    p.reset(spawn);
+    p.respawnAnimTimer = 0;
+    p.yaw = Math.PI;
+    world.step();
+    function advance(frames, input = {}) {
+      for (let i = 0; i < frames; i++) {
+        p.fixedStep(1 / 60, input, cam, []);
+        pw.step(1 / 60);
+        assert.ok(pw.getPlayerFeetPosition().distanceTo(p.currPhysicsPos) < 0.001);
+      }
+    }
+    advance(35, { forward: true });
+    assert.ok(p.currPhysicsPos.z > 143 && p.jetFlight && !p.grounded);
+    advance(100, { down: true });
+    assert.ok(p.jetFlight && !p.grounded && p.currPhysicsPos.y > river.level + 0.5);
+    const y = p.currPhysicsPos.y;
+    p.toggleJetFlight();
+    assert.equal(p.jetFlight, false);
+    advance(60, { down: true });
+    assert.ok(p.jetFlight && !p.grounded && Math.abs(p.currPhysicsPos.y - y) < 0.01);
+    advance(30, { up: true });
+    assert.ok(p.currPhysicsPos.y > y + 1);
+    for (const [x, z] of [
+      [90, 167],
+      [356, 254],
+    ]) {
+      p.teleportTo(new T.Vector3(x, 12, z));
+      p.jetFlight = false;
+      p.velocity.y = -120;
+      world.step();
+      advance(20);
+      assert.ok(p.jetFlight && !p.grounded && p.currPhysicsPos.y > river.level + 0.5);
+      p.teleportTo(new T.Vector3(x, 8, z));
+      world.step();
+      assert.ok(p.triggerMelee({ down: true }));
+      advance(60);
+      assert.ok(p.jetFlight && !p.aerialSlamActive && !p.grounded);
+      p.meteor.gain(1000);
+      assert.ok(p.meteor.start(p));
+      advance(180);
+      assert.ok(p.meteor.ready && p.jetFlight && !p.grounded);
+      assert.ok(!p.combatEvents.some((e) => e.type === 'meteor' || e.type === 'melee_slam'));
+    }
+    for (const [x, z] of [
+      [-214, 187],
+      [246, 150],
+      [6, 140],
+      [25, 240],
+    ]) {
+      p.teleportTo(new T.Vector3(x, 4, z));
+      p.jetFlight = true;
+      world.step();
+      advance(60, { down: true });
+      assert.ok(p.grounded && !p.jetFlight, 'landing failed at ' + [x, z]);
+    }
+    // Walk off the end of the east pier and fly back down onto the planks.
+    p.teleportTo(new T.Vector3(246, 0.31, 174));
+    p.yaw = Math.PI;
+    world.step();
+    advance(36, { forward: true });
+    assert.ok(p.jetFlight && !p.grounded && p.currPhysicsPos.z > 175);
+    p.yaw = 0;
+    // Allow for the outward momentum before the suit turns back.
+    advance(75, { forward: true, down: true });
+    assert.ok(p.grounded && !p.jetFlight && p.currPhysicsPos.z < 175);
   } finally {
     world.free();
   }

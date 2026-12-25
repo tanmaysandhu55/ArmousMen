@@ -436,11 +436,35 @@ function horizon(ctx, batches, rand) {
     }
 }
 
+function buildFoundations(ctx) {
+  // Split the foundation along the same shoreline as the rendered mesh.
+  // Only the camera sees the water plane. Docks and bridge have their own solids.
+  const { north, south, mouth, level } = river;
+  const water = { tag: 'water', player: false, camera: true, grip: false, roof: false };
+  function slab(x0, x1, z0, z1, top, options) {
+    ctx.solid((x0 + x1) / 2, top - 2, (z0 + z1) / 2, x1 - x0, 4, z1 - z0, options);
+  }
+  // Kilometre-wide cuboids lose precision in capsule sweeps. Use smaller
+  // sections near the playable area and keep the outer foundations intact.
+  function land(xs, zs) {
+    for (let i = 1; i < xs.length; i++) {
+      for (let j = 1; j < zs.length; j++) {
+        slab(xs[i - 1], xs[i], zs[j - 1], zs[j], 0, ground);
+      }
+    }
+  }
+  const west = [-5000, -512, -384, -256, -128, 0, 128];
+  land([...west, 256, 384, 512, 5000], [-5000, -512, -384, -256, -128, 0, north]);
+  land([...west, mouth], [south, 384, 5000]);
+  slab(-5000, 5000, north, south, level, water);
+  slab(mouth, 5000, south, 5000, level, water);
+}
+
 export function buildDistricts(ctx, batches) {
   const rand = makeRng(57021);
   const base = matStyle(0x3a3948, 'asphalt', 0.98);
   batches.structure.box(0, -2, 0, 10000, 4, 10000, base);
-  ctx.solid(0, -2, 0, 10000, 4, 10000, ground);
+  buildFoundations(ctx);
   extendGrid(ctx, batches, rand, avenues, streets, true);
   extendGrid(
     ctx,
