@@ -2,9 +2,13 @@ import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fleet } from '../src/arcCity/mobility.js';
+const atmosphere = process.argv[2] === '3';
 const waterfront = process.argv[2] === 'water';
-const phase = waterfront ? 'Waterfront' : process.argv[2] === '2' ? 2 : 1;
-const shots = waterfront
+const phase = atmosphere ? 3 : waterfront ? 'Waterfront' : process.argv[2] === '2' ? 2 : 1;
+const shots = atmosphere
+  ? [[226,10,-164,226,6,5],[132,125,110,25,60,-65],[-175,58,98,-213,0,194]]
+  : waterfront
   ? [
       [-175, 66, 99, 2.76, -0.5],
       [90, 44, 115, -2.74, -0.39],
@@ -15,8 +19,11 @@ const shots = waterfront
     ];
 if (phase === 2) shots.push([230, 109, -132, -2.45, -0.58]);
 const title = waterfront ? 'Waterfront' : 'Phase ' + phase;
-const revision = waterfront ? '37a44fa' : phase === 2 ? '93a30b4' : '4ac72d9';
+const revision = atmosphere ? '4bb8103' : waterfront ? '37a44fa' : phase === 2 ? '93a30b4' : '4ac72d9';
 const old = (file) => execFileSync('git', ['show', revision + ':' + file], { encoding: 'utf8' });
+const vehicles = atmosphere
+  ? [...fleet, 'metro'].map((name) => fs.readFileSync('public/models/transit/' + name + '.glb', 'base64'))
+  : [];
 async function bundle(before) {
   const legacyCamera = before && phase === 1;
   const main = legacyCamera && old('src/main.js');
@@ -35,6 +42,7 @@ import {ARMOR_PRESETS} from './src/game/armors.js'
 import {CHARACTER_PHYSICS_CONFIG} from './src/game/physics.js'
 import {MultiverseController} from './src/game/multiverse.js'
 ${legacyCamera ? '' : "import {frameFlight} from './src/game/flightCamera.js'"}
+${atmosphere ? "import {createTransit} from './src/arcCity/transit.js';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';" : ''}
 async function capture(){
 let seed=12411; Math.random=()=> (seed=Math.imul(seed,16807)>>>0)/4294967296;
 const canvas=document.createElement("canvas")
@@ -52,8 +60,26 @@ player.applyArmor(ARMOR_PRESETS[0])
 const dt=1/60, physics=null, elapsed=12, ultCamWeight=0, camLagVec=new THREE.Vector3()
 const actor={root:player.rig, feet:[new THREE.Vector3(),new THREE.Vector3()],action:{mode:'air'}}
 const shots = ${JSON.stringify(shots)}
+let transit
+if (${atmosphere}) {
+  const models = await Promise.all(${JSON.stringify(vehicles)}.map(async encoded => {
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+    return (await new GLTFLoader().parseAsync(bytes.buffer, '')).scene
+  }))
+  transit = await createTransit(scene,camera,null,models)
+  for(let i=0;i<720;i++)transit.roadStep(dt,camera.position)
+}
 for (const [id,[x,y,z,yaw,pitch]] of shots.entries()){
 const pos=new THREE.Vector3(x,y,z)
+if (transit) {
+  player.rig.visible=false
+  camera.fov=65
+  camera.updateProjectionMatrix()
+  camera.position.copy(pos)
+  camera.lookAt(yaw,pitch,shots[id][5])
+  camera.updateMatrixWorld()
+  transit.update(0,pos,true)
+} else {
 player.reset(pos); player.respawnAnimTimer=0;player.visorDropTimer=0;player.jetFlight=true;player.grounded=player.wasGrounded=false
 player.yaw=player.facingYaw=player.prevFacingYaw=yaw;player.pitch=pitch
 player.velocity.set(0,0,-49).applyEuler(new THREE.Euler(pitch,yaw,0,'YXZ'))
@@ -66,6 +92,7 @@ camera.position.add(new THREE.Vector3(.66,.72,7.7).applyEuler(new THREE.Euler(pi
 camera.rotation.set(pitch,yaw,0,"YXZ")
 } else for(let i=0;i<70;i++) {
 ${cameraStep}
+}
 }
 for(let world=0;world<3;world++){
 mv.reset()
@@ -105,6 +132,8 @@ window.${before ? 'renderBase' : 'renderPhase'}=capture
         ]
       : [],
     stdin: { contents: entry, resolveDir: process.cwd() },
+    // The standalone comparison embeds its models and has no Vite audio loader.
+    define: { 'import.meta': '{}' },
     bundle: true,
     write: false,
     format: 'iife',
@@ -126,7 +155,7 @@ figure{margin:0;min-width:0}img{display:block;width:100%;border-radius:6px}pre{w
 p{color:#9bb1d0}#progress{color:#acd6dd}
 </style>
 <header><h1>Arc City &nbsp; / &nbsp; ${title}</h1><span>HIGH &nbsp; / &nbsp; 1280 × 720 &nbsp; / &nbsp; WEBGL 2</span></header>
-<p>${waterfront ? 'Compare the river crossing and the mouth of the bay from matching camera positions in each world.' : phase === 2 ? 'Compare the waterfront, downtown and the eastern towers from matching camera positions in each world.' : 'View 1 compares the follow cameras over the waterfront with identical flight inputs. View 2 locks both cameras at the same position and angle over downtown.'} These stills isolate the city and suit without gameplay overlays or combat.</p>
+<p>${atmosphere ? 'Compare the eastern avenue, downtown skyline and river in each world. Both cameras use identical angles and a fixed traffic simulation time.' : waterfront ? 'Compare the river crossing and the mouth of the bay from matching camera positions in each world.' : phase === 2 ? 'Compare the waterfront, downtown and the eastern towers from matching camera positions in each world.' : 'View 1 compares the follow cameras over the waterfront with identical flight inputs. View 2 locks both cameras at the same position and angle over downtown.'} Gameplay overlays and combat are hidden.</p>
 <div id="progress">Rendering the checkpoint...</div><pre></pre><main>
 ${Array.from({ length: shots.length * 3 }, (_, i) => '<figure id="shot' + i + 'b"></figure><figure id="shot' + i + 'a"></figure>').join('')}
 </main>
