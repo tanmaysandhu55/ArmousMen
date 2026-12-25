@@ -2,10 +2,13 @@ import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-const old = (file) => execFileSync('git', ['show', '4ac72d9:' + file], { encoding: 'utf8' });
+const phase = process.argv[2] === '2' ? 2 : 1;
+const revision = phase === 2 ? '93a30b4' : '4ac72d9';
+const old = (file) => execFileSync('git', ['show', revision + ':' + file], { encoding: 'utf8' });
 async function bundle(before) {
-  const main = old('src/main.js');
-  const cameraStep = before
+  const legacyCamera = before && phase === 1;
+  const main = legacyCamera && old('src/main.js');
+  const cameraStep = legacyCamera
     ? main.slice(
         main.indexOf('    // Smooth velocity-based camera lag'),
         main.indexOf('    if (player.hp <= 0 && !player.isDying)'),
@@ -19,7 +22,7 @@ import {VFXManager} from './src/game/vfx.js'
 import {ARMOR_PRESETS} from './src/game/armors.js'
 import {CHARACTER_PHYSICS_CONFIG} from './src/game/physics.js'
 import {MultiverseController} from './src/game/multiverse.js'
-${before ? '' : "import {frameFlight} from './src/game/flightCamera.js'"}
+${legacyCamera ? '' : "import {frameFlight} from './src/game/flightCamera.js'"}
 async function capture(){
 let seed=12411; Math.random=()=> (seed=Math.imul(seed,16807)>>>0)/4294967296;
 const canvas=document.createElement("canvas")
@@ -37,6 +40,7 @@ player.applyArmor(ARMOR_PRESETS[0])
 const dt=1/60, physics=null, elapsed=12, ultCamWeight=0, camLagVec=new THREE.Vector3()
 const actor={root:player.rig, feet:[new THREE.Vector3(),new THREE.Vector3()],action:{mode:'air'}}
 const shots=[[25,148,-146,-2.68,-.42],[132,152,105,.53,-.29]]
+if(${phase}===2)shots.push([230,109,-132,-2.45,-.58])
 for (const [id,[x,y,z,yaw,pitch]] of shots.entries()){
 const pos=new THREE.Vector3(x,y,z)
 player.reset(pos); player.respawnAnimTimer=0;player.visorDropTimer=0;player.jetFlight=true;player.grounded=player.wasGrounded=false
@@ -80,9 +84,10 @@ window.${before ? 'renderBase' : 'renderPhase'}=capture
           {
             name: 'checkpoint',
             setup(b) {
-              b.onLoad({ filter: /[.]js$/ }, ({ path: source }) => {
+              b.onLoad({ filter: /[.](js|vert|frag|glsl)$/ }, ({ path: source }) => {
                 const file = path.relative(process.cwd(), source).split(path.sep).join('/');
-                if (file.startsWith('src/')) return { contents: old(file), loader: 'js' };
+                if (file.startsWith('src/'))
+                  return { contents: old(file), loader: file.endsWith('.js') ? 'js' : 'text' };
               });
             },
           },
@@ -100,7 +105,7 @@ window.${before ? 'renderBase' : 'renderPhase'}=capture
 }
 const html = `<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Arc City | Flight comparison</title>
+<title>Arc City | Phase ${phase} comparison</title>
 <style>
 body{background:#0a1020;color:#e8f3ff;font:15px system-ui;margin:0 auto;padding:24px;max-width:2160px}
 header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
@@ -109,17 +114,17 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 figure{margin:0;min-width:0}img{display:block;width:100%;border-radius:6px}pre{white-space:pre-wrap;color:#ff9999}
 p{color:#9bb1d0}#progress{color:#acd6dd}
 </style>
-<header><h1>Arc City &nbsp; / &nbsp; Flight comparison</h1><span>HIGH &nbsp; / &nbsp; 1280 × 720 &nbsp; / &nbsp; WEBGL 2</span></header>
-<p>View 1 compares the follow cameras over the waterfront with identical flight inputs. View 2 locks both cameras at the same position and angle over downtown. These stills isolate the city and suit without gameplay overlays or combat.</p>
+<header><h1>Arc City &nbsp; / &nbsp; Phase ${phase}</h1><span>HIGH &nbsp; / &nbsp; 1280 × 720 &nbsp; / &nbsp; WEBGL 2</span></header>
+<p>${phase === 2 ? 'Compare the waterfront, downtown and the eastern towers from matching camera positions in each world.' : 'View 1 compares the follow cameras over the waterfront with identical flight inputs. View 2 locks both cameras at the same position and angle over downtown.'} These stills isolate the city and suit without gameplay overlays or combat.</p>
 <div id="progress">Rendering the checkpoint...</div><pre></pre><main>
-${Array.from({ length: 6 }, (_, i) => '<figure id="shot' + i + 'b"></figure><figure id="shot' + i + 'a"></figure>').join('')}
+${Array.from({ length: phase === 2 ? 9 : 6 }, (_, i) => '<figure id="shot' + i + 'b"></figure><figure id="shot' + i + 'a"></figure>').join('')}
 </main>
 <script>const report=console.error;console.error=(...args)=>{document.querySelector("pre").textContent+=args.join(" ");report(...args)}</script>
 <script>${await bundle(true)}</script><script>${await bundle(false)}</script>
 <script>
 const label=document.getElementById("progress")
-renderBase().then(()=>{label.textContent="Rendering Phase 1...";return renderPhase()})
+renderBase().then(()=>{label.textContent="Rendering Phase ${phase}...";return renderPhase()})
 .then(()=>label.textContent="Choose a view label to save the PNG.").catch(e=>{label.textContent='Capture failed';console.error(e.stack)})
 </script>`;
 fs.mkdirSync('out', { recursive: true });
-fs.writeFileSync('out/CityPhase1.html', html);
+fs.writeFileSync(`out/CityPhase${phase}.html`, html);
