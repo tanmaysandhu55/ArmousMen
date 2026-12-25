@@ -3,6 +3,7 @@ import {railZ} from './mobility.js';
 import * as THREE from 'three';
 import { NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS, PLAZA_BOUNDS } from './layout.js';
 import { tileUV } from './atlas.js';
+import { river } from './water.js';
 import { buildDistricts } from './districts.js';
 import { makeRng, matStyle, glowStyle, STEEL_TONES } from './palette.js';
 
@@ -196,6 +197,11 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     treeSpots.push([blk.minX - 1.8, 0.22, blk.minZ + 6]);
     treeSpots.push([blk.maxX + 1.8, 0.22, blk.maxZ - 6]);
   }
+  // Continue the promenade trees across the river, leaving the bridge clear.
+  for (let x = -385; x < 220; x += 22) {
+    if (Math.abs(x - river.bridgeX) > 13) treeSpots.push([x, 0.28, 247 + Math.sin(x * 0.05) * 2]);
+  }
+  for (let z = 273; z < 420; z += 22) treeSpots.push([river.mouth - 15, 0.28, z]);
   const barkMat = matStyle(0x4c3542, 'wood', 0.92);
   // Crisp sunlit honey, persimmon, scarlet, amber-gold & plum autumn tones (never dull mud brown)
   const leafPalette = [

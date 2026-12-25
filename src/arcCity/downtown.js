@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildWater } from './water.js';
 import { Batch } from '../swingverse/world/batch.js';
 import { pack } from '../swingverse/render/pack.js';
 import { palette } from '../swingverse/render/palette.js';
@@ -128,6 +129,7 @@ export async function buildArcDowntown(ctx, onProgress) {
     true
   );
 
+  buildWater(ctx);
   pack(ctx);
   pack(ctx, { loose: true });
   pigments?.add();

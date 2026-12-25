@@ -2,12 +2,12 @@ import { NS_AVENUES, EW_STREETS } from './layout.js';
 import { makeRng, matStyle, glassStyle, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
 import { addHelipad, addWaterTower } from './towers.js';
+import { river } from './water.js';
 import { emitTexturedWallBelt } from './spire.js';
 
 // The clamp lines run down roads or water so landing at a world limit is safe.
 const avenues = [-396, -328, -260, -214, ...NS_AVENUES.map((a) => a.x), 226, 284, 342, 390, 454];
 const streets = [-398, -334, -270, ...EW_STREETS.map((s) => s.z)];
-const river = { north: 142, south: 232, mouth: 226 };
 const lane = tileUV(0, 0, 2, 2);
 const across = [lane[1], lane[2], lane[3], lane[0]];
 const junction = tileUV(1, 0, 2, 2);
@@ -252,13 +252,58 @@ function extendGrid(ctx, batches, rand, xs, zs, northBank) {
     }
 }
 
+// Paved waterfront, broken at the road crossing. The crossing and both
+// approaches use the existing quay and bridge collision surfaces.
+function esplanade({ structure, roads, neon }) {
+  const { north, south, mouth, bridgeX } = river;
+  const coping = matStyle(0xaca4a1, 'stone');
+  const stone = matStyle(0xc2bacb, 'stone');
+  const path = tileUV(0, 1, 2, 2);
+  const lamp = matStyle(0xffd189, 'light', 1, 1.5);
+  function strip(x0, x1, z0, z1, y, style, uv) {
+    roads.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], style, uv);
+  }
+  strip(bridgeX - 7, bridgeX + 7, 135, north, 0.3, road, tileUV(0, 0, 2, 2, 0, 0, 1, 7 / 30));
+  strip(bridgeX - 7, bridgeX + 7, south, 262, 0.3, road, lane);
+  for (const [left, right] of [
+    [-398, bridgeX - 8.5],
+    [bridgeX + 8.5, mouth],
+  ]) {
+    for (let x = left; x < right; x += 15) {
+      for (let z = south; z < 262; z += 15)
+        strip(x, Math.min(x + 15, right), z, z + 15, 0.3, stone, path);
+    }
+    const center = (left + right) / 2,
+      width = right - left;
+    structure.box(center, 0.38, south + 0.48, width, 0.32, 0.96, coping);
+    structure.box(center, 0.315, south + 6, width, 0.045, 0.42, bronze);
+    for (let x = left + 6; x < right - 1; x += 16) {
+      structure.box(x, 0.62, south + 0.48, 0.72, 0.64, 0.7, trim);
+      neon.box(x, 0.97, south + 0.48, 0.76, 0.12, 0.74, lamp);
+    }
+  }
+  for (const [left, right] of [
+    [-398, bridgeX - 8.5],
+    [bridgeX + 8.5, -194],
+    [194, 454],
+  ]) {
+    structure.box((left + right) / 2, 0.38, north - 0.38, right - left, 0.32, 0.76, coping);
+  }
+  // Wrap the path around the eastern corner to the open bay.
+  for (let z = 262; z < 426; z += 16) {
+    for (let x = 176; x < mouth; x += 16) {
+      strip(x, Math.min(mouth, x + 16), z, Math.min(426, z + 16), 0.3, stone, path);
+    }
+    structure.box(mouth - 0.46, 0.62, z + 1, 0.72, 0.64, 0.7, trim);
+    neon.box(mouth - 0.46, 0.97, z + 1, 0.76, 0.12, 0.74, lamp);
+  }
+  structure.box(mouth - 0.46, 0.38, (426 + south) / 2, 0.92, 0.32, 426 - south, coping);
+}
+
 function waterfront(ctx, batches) {
   const { structure, roads } = batches;
-  const { north, south, mouth } = river;
-  // Retain a solid surface under the launches, like the original harbour.
-  const water = glassStyle(0x216782, 0.12);
-  structure.box(0, 0.049, (north + south) / 2, 10000, 0.098, south - north, water);
-  structure.box((mouth + 5000) / 2, 0.049, (south + 5000) / 2, 5000 - mouth, 0.098, 5000 - south, water);
+  const { north, south, bridgeX } = river;
+  esplanade(batches);
   function quay(x, z, w, d) {
     structure.box(x, 0.14, z, w, 0.28, d, walk);
     ctx.solid(x, 0.14, z, w, 0.28, d, ground);
@@ -272,7 +317,29 @@ function waterfront(ctx, batches) {
     const length = 15 + (Math.abs(x * 7) % 24);
     const width = x % 2 ? 7 : 10;
     quay(x, north + length / 2, width, length);
+    const deck = matStyle(0x916c56, 'wood');
+    structure.box(x, 0.302, north + length / 2, width - 0.9, 0.04, length, deck);
+    const half = width / 2 - 0.45;
+    for (let n = 1; n < length; n += 2) {
+      const z = north + n;
+      structure.quad(
+        [x - half, 0.33, z + 0.05],
+        [x + half, 0.33, z + 0.05],
+        [x + half, 0.33, z - 0.05],
+        [x - half, 0.33, z - 0.05],
+        trim,
+      );
+    }
     for (const edge of [-1, 1]) {
+      const post = x + edge * (half - 0.32);
+      structure.rod(
+        [post, 0.28, north + length - 0.72],
+        [post, 1.04, north + length - 0.72],
+        0.27,
+        trim,
+        6,
+      );
+      batches.neon.box(post, 1.08, north + length - 0.72, 0.42, 0.1, 0.42, beacon);
       structure.box(x + edge * width * 0.45, 0.29, north + length / 2, 0.38, 0.2, length, trim);
     }
   }
@@ -282,24 +349,8 @@ function waterfront(ctx, batches) {
     const z = 296 + row * 74;
     quay((shore + 1700) / 2, z, 1700 - shore, 74);
   }
-  const ripple = matStyle(0x578399, 'glass', 0.9, 0.15);
-  const rand = makeRng(890);
-  for (let i = 0; i < 290; i++) {
-    const x = rand() * 960 - 510,
-      z = 145 + rand() * 84;
-    if (Math.abs(x + 214) < 18) continue;
-    const l = 0.45 + rand() * 4.6;
-    structure.quad(
-      [x - l, 0.104, z + 0.24],
-      [x + l, 0.104, z],
-      [x + l * 0.8, 0.104, z - 0.1],
-      [x - l * 0.9, 0.104, z],
-      ripple,
-    );
-  }
   // A low crossing outside the boat paths and the original metro corridor.
   const span = south - north;
-  const bridgeX = -214;
   const mid = (north + south) / 2;
   structure.box(bridgeX, 0.17, mid, 17, 0.34, span, trim);
   ctx.solid(bridgeX, 0.17, mid, 17, 0.34, span, ground);
@@ -318,6 +369,10 @@ function waterfront(ctx, batches) {
   for (const side of [-1, 1]) {
     const x = bridgeX + 8 * side;
     structure.box(x, 0.83, mid, 0.4, 1, span, trim);
+    for (let z = north + 3; z < south; z += 12) {
+      structure.box(x, 0.89, z, 0.72, 1.1, 0.72, zinc);
+      batches.neon.box(x, 1.5, z, 0.72, 0.14, 0.72, beacon);
+    }
     ctx.solid(x, 0.83, mid, 0.4, 1, span, { tag: 'prop' });
   }
 }
