@@ -39,14 +39,22 @@ export const FACADE_TILE = {
   UTILITY_MURAL: [3, 1],
 };
 
-function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
-  const cols = 10;
-  const rows = 16;
-  const padX = 8;
-  const padY = 10;
-  const cellW = (w - padX * 2) / cols;
-  const cellH = (h - padY * 2) / rows;
+// Each style has four independently lit tiles. Keep the same bay spacing
+// across variants so the adjacent floors of one building line up.
+export function facadeUV([col, row], variant = 0, u = 1, v = 1) {
+  return tileUV(col + (variant % 2) * 4, row + Math.floor(variant / 2) * 2, 8, 4, 0, 0, u, v, 0.003);
+}
 
+const layouts = {
+  stone: [6, 7, 0.23, 0.15],
+  brick: [5, 6, 0.19, 0.16],
+  loft: [4, 5, 0.09, 0.12],
+  holo: [7, 7, 0.04, 0.055],
+  copper: [5, 7, 0.035, 0.17],
+  obsidian: [6, 8, 0.11, 0.07],
+};
+
+function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
   const palettes = {
     stone: { wall: '#9f909c', pier: '#beadb8', trim: '#4b4054', glass: '#364060', litA: '#ffd49c', litB: '#a8e3ff' },
     brick: { wall: '#8f4950', pier: '#ab6363', trim: '#433144', glass: '#353754', litA: '#ffc886', litB: '#ffd4df' },
@@ -61,7 +69,7 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
     g.fillRect(ox, oy, w, h);
     for (let i = 0; i < 48; i++) {
       g.fillStyle = rand() > 0.5 ? 'rgba(255,210,180,0.06)' : 'rgba(18,14,32,0.12)';
-      g.fillRect(ox + rand() * w, oy + rand() * h, 6 + rand() * 16, 18 + rand() * 60);
+      g.fillRect(ox + rand() * (w - 22), oy + rand() * (h - 78), 6 + rand() * 16, 18 + rand() * 60);
     }
     const bays = 4;
     const bw = w / bays;
@@ -134,78 +142,71 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
   }
 
   const pal = palettes[kind];
-  g.fillStyle = pal.wall;
-  g.fillRect(ox, oy, w, h);
-
-  for (let i = 0; i < 64; i++) {
-    g.fillStyle = rand() > 0.5 ? 'rgba(255,220,196,0.065)' : 'rgba(18,16,38,0.1)';
-    g.fillRect(ox + rand() * w, oy + rand() * h, 4 + rand() * 14, 18 + rand() * 70);
+  const [cols, rows, inset, margin] = layouts[kind];
+  const cw = (w - 12) / cols, ch = (h - 12) / rows;
+  const masonry = kind === 'brick' || kind === 'loft';
+  function rect(color, x, y, width, height, opacity = 1) {
+    g.fillStyle = color;
+    g.globalAlpha = opacity;
+    g.fillRect(x, y, width, height);
   }
-
-  for (let c = 0; c <= cols; c++) {
-    g.fillStyle = pal.pier;
-    g.fillRect(ox + padX + c * cellW - 2, oy, 4, h);
-  }
-  for (let r = 0; r <= rows; r++) {
-    g.fillStyle = pal.trim;
-    g.fillRect(ox, oy + padY + r * cellH - 2, w, 4);
-  }
-
-  for (let r = 0; r < rows; r++) {
-    const floorBandLit = rand() < 0.24;
-    for (let c = 0; c < cols; c++) {
-      const wx = ox + padX + c * cellW + 3;
-      const wy = oy + padY + r * cellH + 4;
-      const ww = cellW - 6;
-      const wh = cellH - 8;
-
-      g.fillStyle = pal.trim;
-      g.fillRect(wx - 1, wy - 1, ww + 2, wh + 2);
-
-      const roll = rand();
-      const isLit = floorBandLit ? roll > 0.24 : roll > 0.52;
-      if (isLit) {
-        g.fillStyle = roll > 0.8 ? pal.litB : pal.litA;
-        g.fillRect(wx, wy, ww, wh);
-        if (rand() > 0.35) {
-          g.fillStyle = 'rgba(28, 30, 52, 0.44)';
-          g.fillRect(wx, wy, ww, wh * (0.3 + rand() * 0.24));
-        }
-      } else {
-        g.fillStyle = pal.glass;
-        g.fillRect(wx, wy, ww, wh);
-        g.fillStyle = 'rgba(220, 175, 200, 0.16)';
-        g.fillRect(wx + 1, wy + 1, ww * 0.45, wh * 0.36);
-      }
-
-      // Fine sash & sill highlights
-      g.fillStyle = pal.pier;
-      g.fillRect(wx - 1, wy + wh, ww + 2, 2);
-      g.fillStyle = pal.trim;
-      g.fillRect(wx + ww * 0.5 - 0.5, wy, 1.5, wh);
-      if (kind === 'brick' || kind === 'loft') {
-        g.fillRect(wx, wy + wh * 0.5, ww, 1.5);
+  rect(pal.wall, ox, oy, w, h);
+  if (masonry) {
+    // Running bond with occasional sun-faded bricks.
+    for (let row = 0; row < h / 8; row++) {
+      for (let x = (row % 2) * 10; x + 19 <= w; x += 20) {
+        rect(rand() < 0.58 ? pal.pier : pal.trim, ox + x, oy + row * 8, 19, 7, rand() * 0.34);
       }
     }
   }
+  for (let col = 0; col <= cols; col++) {
+    const x = ox + 6 + col * cw;
+    if (kind === 'copper' || kind === 'brick') continue;
+    const width = kind === 'stone' || kind === 'obsidian' ? 7 : 3;
+    rect(pal.pier, x - width / 2, oy, width, h);
+    rect(pal.trim, x + width / 2, oy, 2, h, 0.55);
+  }
+  for (let row = 0; row < rows; row++) {
+    const floor = oy + 6 + row * ch;
+    const occupancy = rand() < 0.18 ? 0.38 : 0.115;
+    if (!masonry) rect(pal.trim, ox, floor, w, kind === 'copper' ? 7 : 3);
+    if (kind === 'copper') rect('#efb583', ox, floor + 7, w, 3, 0.74);
+    for (let col = 0; col < cols; col++) {
+      const x = ox + 6 + (col + inset) * cw, y = floor + ch * margin;
+      const ww = cw * (1 - inset * 2), wh = ch * (1 - margin * 2);
+      rect(pal.trim, x - 2, y - 2, ww + 4, wh + 4);
+      rect(pal.glass, x, y, ww, wh);
+      if (rand() < occupancy) {
+        rect(rand() < 0.68 ? pal.litA : pal.litB, x, y, ww, wh, 0.65 + 0.35 * rand());
+        if (rand() < 0.6) rect(pal.trim, x, y, ww, wh * (0.14 + rand() * 0.45), 0.6);
+      } else {
+        rect('#aac9ed', x, y, ww, wh, rand() * (masonry ? 0.13 : 0.32));
+        rect('#f4c3b5', x, y, ww, wh * 0.25, 0.09);
+      }
+      if (masonry) {
+        rect(pal.trim, x, y + wh * 0.43, ww, 3);
+        rect('#dfac89', x - 3, y + wh, ww + 6, 4, 0.85);
+        const panes = kind === 'loft' ? 3 : 2;
+        for (let i = 1; i < panes; i++) rect(pal.trim, x + (ww * i) / panes - 1, y, 2, wh);
+      } else if (kind === 'stone') {
+        rect(pal.pier, x - 3, y - 5, ww + 6, 4);
+      }
+    }
+  }
+  g.globalAlpha = 1;
 }
 
 function buildFacadeTexture() {
-  const c = makeCanvas(1024, 1024);
+  const c = makeCanvas(2048, 2048);
   const g = c.getContext('2d');
   const rand = makeRng(44192);
-  const w = 256;
-  const h = 512;
-
-  drawFacadeTile(g, 0 * w, 0 * h, w, h, 'stone', rand);
-  drawFacadeTile(g, 1 * w, 0 * h, w, h, 'brick', rand);
-  drawFacadeTile(g, 2 * w, 0 * h, w, h, 'holo', rand);
-  drawFacadeTile(g, 3 * w, 0 * h, w, h, 'loft', rand);
-  drawFacadeTile(g, 0 * w, 1 * h, w, h, 'copper', rand);
-  drawFacadeTile(g, 1 * w, 1 * h, w, h, 'obsidian', rand);
-  drawFacadeTile(g, 2 * w, 1 * h, w, h, 'storefront', rand);
-  drawFacadeTile(g, 3 * w, 1 * h, w, h, 'utility', rand);
-
+  const kinds = ['stone', 'brick', 'holo', 'loft', 'copper', 'obsidian', 'storefront', 'utility'];
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 8; col++) {
+      const kind = kinds[(row % 2) * 4 + (col % 4)];
+      drawFacadeTile(g, col * 256, row * 512, 256, 512, kind, rand);
+    }
+  }
   const tex = new CanvasTexture(c);
   tex.wrapS = RepeatWrapping;
   tex.wrapT = RepeatWrapping;
@@ -459,12 +460,18 @@ function buildRainPuddleTexture() {
   return tex;
 }
 
-export function buildArcAtlases() {
-  return {
+export function buildArcAtlases(maxAnisotropy = 1) {
+  const atlases = {
     facadeTex: buildFacadeTexture(),
     roadTex: buildRoadTexture(),
     signTex: buildSignTexture(),
     leafTex: buildLeafTexture(),
     rainTex: buildRainPuddleTexture(),
   };
+  for (const texture of [atlases.facadeTex, atlases.roadTex, atlases.signTex]) {
+    texture.generateMipmaps = true;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.anisotropy = Math.min(4, maxAnisotropy);
+  }
+  return atlases;
 }

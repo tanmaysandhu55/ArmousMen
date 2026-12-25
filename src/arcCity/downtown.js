@@ -64,7 +64,7 @@ export async function buildArcDowntown(ctx, onProgress) {
   ctx.crossing = false;
 
   if (onProgress) await onProgress(0.1);
-  const atlases = buildArcAtlases();
+  const atlases = buildArcAtlases(ctx.renderer.capabilities.getMaxAnisotropy());
   if (ctx.rain) {
     ctx.rain.value = atlases.rainTex;
   }

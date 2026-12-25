@@ -1,6 +1,6 @@
 import { DOWNTOWN_BLOCKS } from './layout.js';
 import { emitTexturedWallBelt } from './spire.js';
-import { FACADE_TILE, tileUV } from './atlas.js';
+import { FACADE_TILE, facadeUV, tileUV } from './atlas.js';
 import {
   makeRng,
   matStyle,
@@ -347,7 +347,7 @@ function buildBrickLoft(ctx, batches, cx, cz, w, d, totalH, rand, { arena = fals
     const mx = cx + side * (w * 0.5 + 0.08);
     const mw = Math.min(12, d * 0.6);
     const mh = Math.min(14, totalH * 0.42);
-    const uv = tileUV(3, 1, 4, 2);
+    const uv = facadeUV(FACADE_TILE.UTILITY_MURAL);
     const mStyle = matStyle(0xf5ebe6, 'brick', 1.0);
     if (side > 0) {
       facade.quad([mx, 8, cz + mw * 0.5], [mx, 8, cz - mw * 0.5], [mx, 8 + mh, cz - mw * 0.5], [mx, 8 + mh, cz + mw * 0.5], mStyle, uv);

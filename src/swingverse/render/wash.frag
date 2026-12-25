@@ -100,6 +100,13 @@ void main(){
   float spec=finish[k]*(w.a*1.58+.21);
   float glass=k==8?1.:0.;
 #ifdef CARD
+#ifdef ARC_CITY
+  // The atlas supplies each room's hue. Only bright panes emit light.
+  if((k==8||k==1||k==2)&&glow>0.){
+    float lamp=smoothstep(.69,.94,max(mark.r,max(mark.g,mark.b)));
+    glow=.035+lamp*(.61+.27*night);
+  }
+#else
   if(k==8&&glow>.3&&tone.w>.001){
     // The same few rooms repeat along a block. Give each its own lamp:
     // most amber, some paper white, a television, a neon sign next door.
@@ -112,6 +119,7 @@ void main(){
     base=mix(base,gray(base)*lamp*1.18,tone.w*.66);
     glow*=mix(1.,(.52+.95*second)*watching,tone.w);
   }
+#endif
 #endif
   float strength=mix(1.,.45,glass);
   float silk= k==10 ? .52:0.;
@@ -275,6 +283,10 @@ void main(){
     mirror+=(.5*low+.1)*(.22*smoothstep(.72,.8,bars)+.12*smoothstep(-.96,-.9,-bars)*step(bars,-.9));
     float glance=1.-clamp(dot(eye,N),0.,1.);
     float amount=grade.z*(.5+.4*glance*glance)*mix(1.,.55,smoothstep(160.,520.,dist));
+#if defined(ARC_CITY) && defined(CARD)
+    // Leave the mullions visible beneath the reflected sky.
+    amount*=.54;
+#endif
     lit=mix(lit,mirror*(.74+.52*w.a),amount)+glints*.35*amount;
   }
   if(tone.x>.001&&mesh.z<.5){

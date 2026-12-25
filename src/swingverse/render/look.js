@@ -134,9 +134,10 @@ export function look(ctx){
     armed=false
     if(dt>0)watch(dt)
     const fov=2*Math.tan(camera.fov*Math.PI/360)
-    tone.value.set(gain.screen*paint,gain.hatch*paint,fov*pitch,gain.rooms*paint)
+    const printWeight=ctx.arcCity ? .42 : 1
+    tone.value.set(gain.screen*paint*printWeight,gain.hatch*paint*printWeight,fov*pitch,gain.rooms*paint)
     grade.value.set(gain.group*paint,gain.rim*paint,gain.glass*paint,gain.layers*paint)
-    press.value.set(gain.ink,gain.plates,gain.ghost,gain.glow)
+    press.value.set(gain.ink,gain.plates,gain.ghost,gain.glow*(ctx.arcCity ? .28 : 1))
     extra.value.set(gain.flourish*paint,0,0,0)
     mist.value.set(gain.layers*paint,u.dusk?.value??0)
     for(const mark of marks){

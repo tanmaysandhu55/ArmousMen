@@ -64,6 +64,26 @@ vec3 filmic(vec3 col){
 }
 vec3 scan(vec2 p, float z) {
   vec2 px=stepSize;
+  vec4 center=texture2D(film,p);
+  // Zero is the runner, one is scenery. Light spills add only RGB so
+  // their transparent margins cannot cut holes in a moving drawing.
+  actorMask=clamp(1.-center.a,0.,1.);
+  beamMask=clamp(center.a-1.,0.,1.);
+  vec3 c=center.rgb;
+  float keep=step(.5,center.a);
+#ifdef ARC_CITY
+  // Four bilinear taps cover the pixel corners. Blend only across high
+  // contrast scenery edges, retaining the original actor and beam masks.
+  vec2 offset=px*.55;
+  vec4 l=texture2D(film,p-offset), r=texture2D(film,p+offset);
+  vec4 a=texture2D(film,p+vec2(-offset.x,offset.y));
+  vec4 b=texture2D(film,p+vec2(offset.x,-offset.y));
+  vec3 average=(l.rgb+r.rgb+a.rgb+b.rgb)*.25;
+  float contrast=abs(gray(average)-gray(c));
+  float coverage=min(min(l.a,r.a),min(a.a,b.a));
+  float aa=smoothstep(.025,.14,contrast)*smoothstep(.6,1.,coverage)*keep*(1.-beamMask);
+  vec3 printed=mix(c,average,.64*aa);
+#else
   float wide=length(p-.5)*1.31;
   float outOf= smoothstep(max(9.,focus*2.3),min(280.,max(80.,focus*26.)),z);
   float tooNear = 1.-smoothstep(focus*.14,focus*.62,z);
@@ -74,18 +94,12 @@ vec3 scan(vec2 p, float z) {
   float slip=(.07+1.31*d+1.9*tooNear*tooNear+wide*wide*.53)*press.y;
   float gap=clamp(slip*paint,0.,4.4);
   vec2 offset=vec2(gap*min(1.3,1./(stepSize.y*930.)),.17*gap)*px;
-  vec4 center=texture2D(film,p);
-  // Zero is the runner, one is scenery. Light spills add only RGB so
-  // their transparent margins cannot cut holes in a moving drawing.
-  actorMask=clamp(1.-center.a,0.,1.);
-  beamMask=clamp(center.a-1.,0.,1.);
-  vec3 c=center.rgb;
   vec4 l=texture2D(film,p-offset), r=texture2D(film,p+offset);
   // A plate of the street never prints over the figure in front of it.
-  float keep=step(.5,center.a);
   l.rgb=mix(l.rgb,c,max(beamMask,keep*(1.-step(.5,l.a))));
   r.rgb=mix(r.rgb,c,max(beamMask,keep*(1.-step(.5,r.a))));
   vec3 printed=mix(c,vec3(l.r,.64*c.g+.18*(l.g+r.g),r.b),.76);
+#endif
   // However much light a shaft adds it stays its own colour, never
   // burnt out to white: the brightest plate is held and the others follow.
   if(beamMask>.001)printed*=1./max(1.,mix(1.,max(max(printed.r,printed.g),printed.b)*.88,beamMask));
@@ -221,6 +235,9 @@ void main(){
   float mid=.15+.85*smoothstep(.025,.27,y);
   vec3 ink = mix(vec3(.022,.021,.078),col*.36,.43);
   vec3 work=scatterLight(mix(col,ink,inking*.74)+glint*col*vec3(.62,.34,.2),p,z);
+#ifdef ARC_CITY
+  grain=mix(.5,grain,.3);
+#endif
   work+=vec3(.95,.81,1.)*(grain-.5)*(.016+.010*mid);
   vec2 vignette=p*(1.-p)*4.;
   float corner=1.-pow(max(.0,vignette.x*vignette.y),.36);

@@ -1,4 +1,4 @@
-import { tileUV, FACADE_TILE } from './atlas.js';
+import { facadeUV, FACADE_TILE } from './atlas.js';
 import { matStyle, glassStyle, glowStyle, STONE_TONES, STEEL_TONES, PATINA_TONES } from './palette.js';
 
 /**
@@ -6,13 +6,19 @@ import { matStyle, glassStyle, glowStyle, STONE_TONES, STEEL_TONES, PATINA_TONES
  * never bleed into neighboring tiles and horizontal cornice bands wrap cleanly.
  */
 export function emitTexturedWallBelt(batch, cx, y0, cz, w, h, d, tileCoord, style, bayW = 16, tierH = 26) {
-  const [col, row] = tileCoord;
+  let face = Math.round(cx * 17 + cz * 31 + y0 * 7);
+  if (tileCoord === FACADE_TILE.BRICK_SASH || tileCoord === FACADE_TILE.LOFT_IRON) {
+    style = { ...style, kind: 'brick' };
+  } else if (tileCoord === FACADE_TILE.STONE_DECO) {
+    style = { ...style, kind: 'stone' };
+  }
   const hw = w * 0.5;
   const hd = d * 0.5;
   const vSplits = Math.max(1, Math.round(h / tierH));
   const segH = h / vSplits;
 
   const emitSpan = (ax, az, bx, bz, len) => {
+    face++;
     const uSplits = Math.max(1, Math.round(len / bayW));
     for (let vy = 0; vy < vSplits; vy++) {
       const ya = y0 + vy * segH;
@@ -26,7 +32,8 @@ export function emitTexturedWallBelt(batch, cx, y0, cz, w, h, d, tileCoord, styl
         const p0z = az + (bz - az) * t0;
         const p1x = ax + (bx - ax) * t1;
         const p1z = az + (bz - az) * t1;
-        const uv = tileUV(col, row, 4, 2, 0, 0, uFrac, vFrac);
+        const variant = (face + ux + vy * 3 + (vy >> 1)) & 3;
+        const uv = facadeUV(tileCoord, variant, uFrac, vFrac);
         batch.quad([p0x, ya, p0z], [p1x, ya, p1z], [p1x, yb, p1z], [p0x, yb, p0z], style, uv);
       }
     }
