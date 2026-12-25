@@ -2,7 +2,7 @@ import * as T from 'three';
 import { harbour } from './boats.js';
 import { batch } from './fleet.js';
 import { signal } from './mobility.js';
-import { NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS } from './layout.js';
+import { SIGNAL_AVENUES, SIGNAL_STREETS, DOWNTOWN_BLOCKS } from './layout.js';
 const paint = (hex) => new T.Color(hex);
 const coats = [0xcd553c, 0x366f8a, 0xaf8750, 0x3e415b, 0x537661, 0xe6cda9].map(paint);
 const skin = [0xbc7954, 0xeab688, 0x754937].map(paint);
@@ -97,11 +97,11 @@ export function streetLife(scene, camera) {
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
     for (const b of [ball, limb, bulb]) b.mesh.count = 0;
-    for (const a of NS_AVENUES)
-      for (const st of EW_STREETS) {
+    for (const x of SIGNAL_AVENUES)
+      for (const st of SIGNAL_STREETS) {
         if (
-          !visible(a.x, 5, st.z, 18) ||
-          (camera.position.x - a.x) ** 2 + (camera.position.z - st.z) ** 2 > 175 ** 2
+          !visible(x, 5, st.z, 18) ||
+          (camera.position.x - x) ** 2 + (camera.position.z - st.z) ** 2 > 175 ** 2
         )
           continue;
         for (const s of [-1, 1])
@@ -109,7 +109,7 @@ export function streetLife(scene, camera) {
             const y = 5.55 - i * 0.359;
             put(
               bulb,
-              a.x + 3.4 * s,
+              x + 3.4 * s,
               y,
               st.z + s * (st.roadW / 2 + 0.78),
               1,
@@ -119,7 +119,7 @@ export function streetLife(scene, camera) {
             );
             put(
               bulb,
-              a.x + 8.78 * s,
+              x + 8.78 * s,
               y,
               st.z + 3.4 * s,
               1,

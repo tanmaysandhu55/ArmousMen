@@ -1,7 +1,7 @@
 import {buildPromenade} from './promenade.js';
 import {railZ} from './mobility.js';
 import * as THREE from 'three';
-import { NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS, PLAZA_BOUNDS } from './layout.js';
+import { SIGNAL_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES, NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS, PLAZA_BOUNDS } from './layout.js';
 import { tileUV } from './atlas.js';
 import { river } from './water.js';
 import { buildDistricts } from './districts.js';
@@ -174,7 +174,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     structure.box(x,14.75,z,53,.18,2.73,viaSteel)
     neon.box(x,14.632,z,52,.054,.11,cyanLamp)
   }
-  for(const {x} of NS_AVENUES)for(const {z,roadW} of EW_STREETS){
+  for(const x of SIGNAL_AVENUES)for(const {z,roadW} of SIGNAL_STREETS){
     for(const sign of [-1,1]){
       const ax=x+sign*8.54,az=z+sign*(roadW*.5+.54)
       structure.rod([ax,0,az],[ax,5.9,az],.101,poleMat,7)
@@ -202,6 +202,18 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     if (Math.abs(x - river.bridgeX) > 13) treeSpots.push([x, 0.28, 247 + Math.sin(x * 0.05) * 2]);
   }
   for (let z = 273; z < 420; z += 22) treeSpots.push([river.mouth - 15, 0.28, z]);
+  // Stagger lamps and trees along the two sidewalks, clear of turning lanes.
+  for (const [column, x] of DISTRICT_AVENUES.entries()) {
+    for (let row = 1; row < SIGNAL_STREETS.length; row++) {
+      const prev = SIGNAL_STREETS[row - 1], next = SIGNAL_STREETS[row];
+      const start = prev.z + prev.roadW / 2, end = next.z - next.roadW / 2;
+      const side = (row + column) % 2 ? 1 : -1;
+      const mid = (start + end) / 2;
+      addStreetLamp(x + side * 9.2, 0.22, mid, -side * 2.2, 0, (row + column) % 3 === 0);
+      treeSpots.push([x - side * 9.2, 0.22, mid], [x + side * 9.2, 0.22, start + 7]);
+      if (end - start > 35) treeSpots.push([x + side * 9.2, 0.22, end - 7]);
+    }
+  }
   const barkMat = matStyle(0x4c3542, 'wood', 0.92);
   // Crisp sunlit honey, persimmon, scarlet, amber-gold & plum autumn tones (never dull mud brown)
   const leafPalette = [

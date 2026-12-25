@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
+import { traffic } from './src/arcCity/mobility.js';
 import { Batch } from './src/swingverse/world/batch.js';
 import { buildArcSpireAndPlaza } from './src/arcCity/spire.js';
 import { buildDowntownTowers } from './src/arcCity/towers.js';
@@ -31,6 +32,28 @@ for (const key of ['structure', 'horizon', 'roads', 'facade', 'neon', 'signs', '
 buildArcSpireAndPlaza(ctx, batches, batches.rooftops);
 buildDowntownTowers(ctx, batches);
 buildDowntownStreetscape(ctx, batches, {});
+
+test('outer traffic loops follow the dry street grid and clear building walls', () => {
+  const walls = shapes.filter((s) => s.tag === 'building' && s.y - s.h / 2 < 3.5);
+  const routes = new Set(traffic(1).map((car) => car.path));
+  const point = {};
+  let east = false, west = false, north = false;
+  for (const path of routes) {
+    path.sample(0, point);
+    if (Math.abs(point.x) < 180 && point.z > -200) continue;
+    east ||= point.x > 200;
+    west ||= point.x < -260;
+    north ||= point.z < -250;
+    assert.ok(path.stops.length >= 4);
+    for (let d = 0; d < path.length; d += 1) {
+      const { x, z } = path.sample(d, point);
+      assert.ok(z < river.north - 2);
+      const hit = walls.some((s) => Math.abs(s.x - x) < s.w / 2 + 1.3 && Math.abs(s.z - z) < s.d / 2 + 1.3);
+      assert.ok(!hit, 'blocked lane at ' + x + ', ' + z);
+    }
+  }
+  assert.ok(east && west && north);
+});
 
 test('the water covers all launch routes and the bay without flooding either bank', () => {
   const u = {

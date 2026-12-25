@@ -1,4 +1,4 @@
-import { NS_AVENUES, EW_STREETS } from './layout.js';
+import { SIGNAL_AVENUES, SIGNAL_STREETS } from './layout.js';
 export const fleet = ['sedan', 'taxi', 'suv', 'bus', 'police', 'truck', 'ambulance'];
 export const sizes = [4.8, 4.8, 5.1, 9.5, 4.8, 7, 7];
 export const signal = (time, vertical) => {
@@ -28,7 +28,7 @@ export function circuit(left, top, right, bottom, reverse = false) {
     const dx = Math.cos(a),
       dz = Math.sin(a),
       vertical = Math.abs(dz) > 0.5;
-    for (const pos of vertical ? EW_STREETS.map((s) => s.z) : NS_AVENUES.map((s) => s.x)) {
+    for (const pos of vertical ? SIGNAL_STREETS.map((s) => s.z) : SIGNAL_AVENUES) {
       const d = vertical ? (pos - z) * dz : (pos - x) * dx;
       const margin = vertical && pos === 14 ? 15 : 10;
       if (reverse ? d < len && d >= -18 : d > 0 && d < len + 18)
@@ -61,8 +61,15 @@ export function traffic(level) {
     circuit(-52, -68, 52, 72, true),
     circuit(-168, -182, 168, 126, true),
   ];
-  for (const path of paths) {
-    const n = Math.round(path.length / [94, 55, 35][level]),
+  const districts = [
+    circuit(226, -182, 342, 126),
+    circuit(-328, -182, -214, 126),
+    circuit(-214, -334, 342, -270, true),
+  ];
+  const spacing = [94, 55, 35][level];
+  for (const path of paths.concat(districts)) {
+    // Less traffic on the outskirts, with the downtown headways unchanged.
+    const n = Math.round(path.length / (districts.includes(path) ? spacing * 1.5 : spacing)),
       base = cars.length;
     for (let i = 0; i < n; i++) {
       const kind = (i + base) % fleet.length;

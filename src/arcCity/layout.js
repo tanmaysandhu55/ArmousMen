@@ -19,6 +19,11 @@ export const EW_STREETS = [
   { z: 126, roadW: 18, pad: 4.0 }, // South Waterfront Esplanade edge
 ];
 
+// The route planner, signal masts and animated bulbs share the same junctions.
+export const DISTRICT_AVENUES = [-328, -214, 226, 342];
+export const SIGNAL_AVENUES = [...NS_AVENUES.map(({ x }) => x), ...DISTRICT_AVENUES];
+export const SIGNAL_STREETS = [{ z: -334, roadW: 16 }, { z: -270, roadW: 16 }, ...EW_STREETS];
+
 // Central column (-41..+41) around Arc Spire & Plaza (z: -57..+27)
 export const PLAZA_BOUNDS = { minX: -36, maxX: 36, minZ: -57, maxZ: 28, topY: 0.35 };
 

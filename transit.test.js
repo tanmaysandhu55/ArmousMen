@@ -75,6 +75,9 @@ test('GLBs, animation channels, realistic instancing workload', async () => {
     sim.update(1 / 60, camera.position);
     assert.ok(car.wait > 2 && car.braking && car.v === 0);
     for (const [x, y, z] of [
+      [226, 10, -164],
+      [-328, 8, 110],
+      [52, 62, -324],
       [130, 18, -15],
       [0, 110, 140],
       [0, 6, 16],

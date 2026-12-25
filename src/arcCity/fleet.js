@@ -180,7 +180,7 @@ export async function loadFleet(scene, camera, models) {
     scene,
     new T.PlaneGeometry().rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
-    120,
+    180, // Up to 154 moving vehicles and 20 parked at maximum density.
   );
   all.push(shadows);
   return {

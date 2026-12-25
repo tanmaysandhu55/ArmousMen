@@ -1,4 +1,4 @@
-import { NS_AVENUES, EW_STREETS } from './layout.js';
+import { NS_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES } from './layout.js';
 import { makeRng, matStyle, glassStyle, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
 import { addHelipad, addWaterTower } from './towers.js';
@@ -6,8 +6,10 @@ import { river, quayLights } from './water.js';
 import { emitTexturedWallBelt } from './spire.js';
 
 // The clamp lines run down roads or water so landing at a world limit is safe.
-const avenues = [-396, -328, -260, -214, ...NS_AVENUES.map((a) => a.x), 226, 284, 342, 390, 454];
-const streets = [-398, -334, -270, ...EW_STREETS.map((s) => s.z)];
+const avenues = [-396, -260, ...DISTRICT_AVENUES, ...NS_AVENUES.map((a) => a.x), 284, 390, 454].sort(
+  (a, b) => a - b,
+);
+const streets = [-398, ...SIGNAL_STREETS.map((s) => s.z)];
 const lane = tileUV(0, 0, 2, 2);
 const across = [lane[1], lane[2], lane[3], lane[0]];
 const junction = tileUV(1, 0, 2, 2);
