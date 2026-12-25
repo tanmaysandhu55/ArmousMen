@@ -1,6 +1,7 @@
 import { NS_AVENUES, EW_STREETS } from './layout.js';
 import { makeRng, matStyle, glassStyle, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
+import { addHelipad, addWaterTower } from './towers.js';
 import { emitTexturedWallBelt } from './spire.js';
 
 // The clamp lines run down roads or water so landing at a world limit is safe.
@@ -26,6 +27,101 @@ function centerWeight(x, z, cx, cz, radius) {
   return Math.max(0, 1 - Math.hypot(x - cx, z - cz) / radius);
 }
 
+const zinc = matStyle(0x78829b, 'zinc');
+const grille = matStyle(0x252637, 'iron');
+const bronze = matStyle(0xc39063, 'iron');
+const beacon = matStyle(0xff5544, 'light', 1, 1.5);
+
+// Thin double-sided parapets and coping keep distant roofs legible without
+// drawing the hidden backs and bottoms of four separate boxes per roof.
+function parapet(batch, x, y, z, w, d, cap) {
+  const corners = [
+    [-1, 1],
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+  ];
+  const ring = (inset, lift) =>
+    corners.map(([a, b]) => [x + a * (w / 2 - inset), y + lift, z + b * (d / 2 - inset)]);
+  const base = ring(0, 0),
+    edge = ring(0, 0.48),
+    lip = ring(0.42, 0.48);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    batch.quad(base[i], base[j], edge[j], edge[i], cap);
+    batch.quad(edge[i], edge[j], lip[j], lip[i], zinc);
+  }
+}
+
+function chiller(ctx, batch, x, y, z) {
+  batch.box(x, y + 0.72, z, 4.4, 1.44, 2.5, zinc);
+  for (const dx of [-1, 1]) {
+    const a = x + dx;
+    batch.quad(
+      [a - 0.78, y + 1.46, z + 0.8],
+      [a + 0.78, y + 1.46, z + 0.8],
+      [a + 0.78, y + 1.46, z - 0.8],
+      [a - 0.78, y + 1.46, z - 0.8],
+      grille,
+    );
+  }
+  ctx.solid(x, y + 0.72, z, 4.4, 1.44, 2.5, { tag: 'prop', grip: false, roof: true });
+}
+
+function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
+  const { structure } = batches;
+  parapet(structure, x, y, z, w, d, cap);
+  if (design === 0 && y > 64) {
+    const span = Math.min(w, d) * 0.42;
+    const rise = 9 + rand() * 9;
+    structure.box(x, y + 2, z, span, 4, span, cap);
+    structure.box(x, y + 4, z, span + 0.4, 0.25, span + 0.4, bronze);
+    structure.rod([x, y + 4, z], [x, y + 4 + rise, z], 0.83, zinc, 6, 0.16);
+    structure.box(x, y + 4 + rise, z, 0.54, 0.72, 0.54, beacon);
+    ctx.solid(x, y + 2, z, span, 4, span, building);
+    ctx.solid(x, y + 4 + rise / 2, z, 1, rise, 1, { tag: 'prop' });
+    return;
+  }
+  if (design === 1 && Math.min(w, d) >= 16) {
+    addHelipad(batches.roads, x, y, z, w, d);
+    return;
+  }
+  const hx = x - Math.min(w * 0.24, w / 2 - 2.8);
+  const hz = z - Math.min(d * 0.23, d / 2 - 1.8);
+  chiller(ctx, structure, hx, y, hz);
+  if (w < 14 || d < 11) return;
+  if (y < 52 && rand() < 0.19) {
+    addWaterTower(ctx, batches, x + w * 0.24, y, z + d * 0.22);
+  } else {
+    const bx = x + w * 0.25,
+      bz = z + d * 0.21;
+    structure.box(bx, y + 1.36, bz, 4.2, 2.72, 4, cap);
+    structure.quad(
+      [bx - 2.1, y + 2.73, bz + 2],
+      [bx + 2.1, y + 2.73, bz + 2],
+      [bx + 2.1, y + 2.73, bz - 2],
+      [bx - 2.1, y + 2.73, bz - 2],
+      zinc,
+    );
+    // Narrow service runs along the roof, clear of the landing area.
+    structure.quad(
+      [hx, y + 0.04, hz + 0.33],
+      [bx + 0.33, y + 0.04, hz + 0.33],
+      [bx + 0.33, y + 0.04, hz - 0.33],
+      [hx, y + 0.04, hz - 0.33],
+      zinc,
+    );
+    structure.quad(
+      [bx - 0.33, y + 0.04, bz],
+      [bx + 0.33, y + 0.04, bz],
+      [bx + 0.33, y + 0.04, hz + 0.33],
+      [bx - 0.33, y + 0.04, hz + 0.33],
+      zinc,
+    );
+    ctx.solid(bx, y + 1.36, bz, 4.2, 2.72, 4, building);
+  }
+}
+
 // Reuse each footprint for the wall belt, roof and Rapier hull.
 function parcel(ctx, batches, rand, x, z, w, d) {
   const west = centerWeight(x, z, -252, -106, 144);
@@ -44,16 +140,71 @@ function parcel(ctx, batches, rand, x, z, w, d) {
             : FACADE_TILE.BRICK_SASH;
   const height = 12 + rand() * 28 + density * (58 + rand() * 74);
   const tiered = height > 54;
-  const mat = glassStyle(east > 0.2 ? 0xc8dffa : 0xe6c8bb, 0.32);
+  // Preserve the shared layout RNG sequence when roof details change.
   const cap = matStyle(STEEL_TONES[Math.floor(rand() * STEEL_TONES.length)], 'iron');
-  function tier(y, top, width, depth) {
-    emitTexturedWallBelt(batches.facade, x, y, z, width, top - y, depth, tile, mat, 24, 34);
-    batches.structure.box(x, top - 0.26, z, width + 0.2, 0.52, depth + 0.2, cap);
-    ctx.solid(x, (top + y) / 2, z, width, top - y, depth, building);
-  }
   const shoulder = tiered ? height * (0.62 + 0.15 * rand()) : height;
-  tier(0, shoulder, w, d);
-  if (tiered) tier(shoulder, height, w * 0.74, d * 0.78);
+  const details = makeRng(Math.round(x * 739 + z * 193));
+  const design = Math.floor(details() * 5);
+  const tint = [0xffe2bf, 0xb8e1ff, 0xfac7b4, 0xbce9e6, 0xd5d6fa][design];
+  const mat = glassStyle(tint, 0.32);
+  const wall =
+    tiered && design === 0
+      ? FACADE_TILE.STONE_DECO
+      : tiered && design === 3
+        ? FACADE_TILE.CURTAIN_HOLO
+        : tile;
+  let cx = x,
+    cz = z,
+    width = w,
+    depth = d;
+  function tier(y, top) {
+    emitTexturedWallBelt(batches.facade, cx, y, cz, width, top - y, depth, wall, mat, 18, 26);
+    batches.structure.box(cx, top - 0.26, cz, width + 0.2, 0.52, depth + 0.2, cap);
+    ctx.solid(cx, (top + y) / 2, cz, width, top - y, depth, building);
+  }
+  tier(0, shoulder);
+  if (tiered) {
+    if (design === 0) {
+      width = w * 0.78;
+      depth = d * 0.79;
+      const step = shoulder + (height - shoulder) * 0.54;
+      tier(shoulder, step);
+      width = w * 0.55;
+      depth = d * 0.56;
+      tier(step, height);
+    } else {
+      width = w * (design === 2 ? 0.58 : 0.81);
+      depth = d * (design === 3 ? 0.64 : 0.83);
+      if (design === 2) cx += w * 0.16;
+      if (design === 3) cz -= d * 0.14;
+      tier(shoulder, height);
+    }
+    if (design === 3 || design === 4) {
+      for (const side of [-1, 1]) {
+        // Wrap just the corner, leaving the side windows exposed.
+        const x = cx + side * (width / 2 + 0.035);
+        const metal = design === 3 ? zinc : bronze;
+        for (const end of [-1, 1]) {
+          const z = cz + end * (depth / 2 + 0.035);
+          for (const [a, b] of [
+            [x - side * 0.62, z],
+            [x, z - end * 0.62],
+          ]) {
+            batches.structure.quad(
+              [x, shoulder, z],
+              [a, shoulder, b],
+              [a, height, b],
+              [x, height, z],
+              metal,
+            );
+          }
+        }
+      }
+    }
+  } else if (design === 2 || design === 4) {
+    batches.structure.box(x, height - 1, z, w + 0.64, 0.42, d + 0.64, bronze);
+  }
+  roof(ctx, batches, cx, height, cz, width, depth, cap, design, details);
 }
 
 function block(ctx, batches, rand, left, right, back, front) {

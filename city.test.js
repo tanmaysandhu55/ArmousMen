@@ -80,6 +80,15 @@ test('Rapier supports the full playable area and both banks without blocking roa
     ]) {
       assert.ok(Math.abs(down(x, z)) < 0.005, [x, z].join(','));
     }
+    const crowns = shapes.filter((s) => s.tag === 'building' && s.slope);
+    assert.ok(crowns.length > 0);
+    for (const s of crowns) {
+      for (const fraction of [-0.42, 0, 0.42]) {
+        const dz = s.d * fraction;
+        const surface = s.y + s.h / 2 + s.slope * dz;
+        assert.ok(Math.abs(down(s.x, s.z + dz) - surface) < 0.02, JSON.stringify(s));
+      }
+    }
     assert.ok(Math.abs(down(-214, 184) - 0.34) < 0.01);
     assert.ok(Math.abs(down(25, 240) - 0.28) < 0.01);
     for (const s of shapes.filter((s) => s.tag === 'building' && s.h >= 12)) {

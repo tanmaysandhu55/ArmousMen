@@ -20,6 +20,21 @@ function pick(arr, rand) {
   return arr[Math.floor(rand() * arr.length)];
 }
 
+export function addHelipad(roads, cx, yTop, cz, w, d) {
+  if (w >= 16 && d >= 16) {
+    const padSize = Math.min(w, d) * 0.66;
+    const uv = tileUV(1, 1, 2, 2);
+    roads.quad(
+      [cx - padSize * 0.5, yTop + 0.025, cz + padSize * 0.5],
+      [cx + padSize * 0.5, yTop + 0.025, cz + padSize * 0.5],
+      [cx + padSize * 0.5, yTop + 0.025, cz - padSize * 0.5],
+      [cx - padSize * 0.5, yTop + 0.025, cz - padSize * 0.5],
+      matStyle(0xf0ece6, 'tar', 1.0),
+      uv
+    );
+  }
+}
+
 /**
  * Adds perimeter brick/stone parapet rails and optional helipad surface onto any flat roof.
  */
@@ -36,18 +51,7 @@ function addParapetAndPad(ctx, batches, cx, yTop, cz, w, d, wallColor, isHelipad
   const deckMat = matStyle(ROOF_TONES[0], 'tar', 0.94);
   structure.box(cx, yTop - 0.15, cz, w - 0.2, 0.3, d - 0.2, deckMat);
 
-  if (isHelipad && w >= 16 && d >= 16) {
-    const padSize = Math.min(w, d) * 0.66;
-    const uv = tileUV(1, 1, 2, 2);
-    roads.quad(
-      [cx - padSize * 0.5, yTop + 0.025, cz + padSize * 0.5],
-      [cx + padSize * 0.5, yTop + 0.025, cz + padSize * 0.5],
-      [cx + padSize * 0.5, yTop + 0.025, cz - padSize * 0.5],
-      [cx - padSize * 0.5, yTop + 0.025, cz - padSize * 0.5],
-      matStyle(0xf0ece6, 'tar', 1.0),
-      uv
-    );
-  }
+  if (isHelipad) addHelipad(roads, cx, yTop, cz, w, d);
 
   // Four parapet rails with stone coping
   structure.box(cx, yTop + pH * 0.5, cz + hd - pT * 0.5, w, pH, pT, wallMat);
@@ -67,7 +71,7 @@ function addParapetAndPad(ctx, batches, cx, yTop, cz, w, d, wallColor, isHelipad
 /**
  * Emits wooden barrel water tower on 4 inclined steel trestle legs + conical metal cap.
  */
-function addWaterTower(ctx, batches, x, y, z) {
+export function addWaterTower(ctx, batches, x, y, z) {
   const { structure } = batches;
   const ironMat = matStyle(STEEL_TONES[2], 'iron', 0.9);
   const woodMat = matStyle(0x7d4c3e, 'wood', 0.92);
@@ -81,11 +85,11 @@ function addWaterTower(ctx, batches, x, y, z) {
   structure.box(x, y + legH, z, 2.5, 0.22, 2.5, ironMat);
   // Slatted cylinder drum + hoops + conical zinc roof
   structure.rod([x, y + legH + 0.1, z], [x, y + legH + 3.2, z], 1.28, woodMat, 10, 1.26);
-  structure.rod([x, y + legH + 0.9, z], [x, y + legH + 1.02, z], 1.31, hoopMat, 10);
-  structure.rod([x, y + legH + 2.2, z], [x, y + legH + 2.32, z], 1.31, hoopMat, 10);
+  structure.rod([x, y + legH + 0.9, z], [x, y + legH + 1.02, z], 1.31, hoopMat, 10, 1.31, false);
+  structure.rod([x, y + legH + 2.2, z], [x, y + legH + 2.32, z], 1.31, hoopMat, 10, 1.31, false);
   structure.rod([x, y + legH + 3.2, z], [x, y + legH + 4.35, z], 1.44, zincMat, 10, 0.08);
   ctx.contact(x, y + 0.03, z, 1.9, 1.9, 0.42);
-  ctx.solid(x, y + 2.9, z, 2.6, 5.8, 2.6, { tag: 'building', grip: true, roof: true });
+  ctx.solid(x, y + 3.475, z, 2.6, 6.95, 2.6, { tag: 'building', grip: true, roof: true });
 }
 
 /**
@@ -107,7 +111,7 @@ function dressRooftop(ctx, batches, cx, yTop, cz, w, d, rand, options = {}) {
     ctx.solid(bx, yTop + 1.45, bz, 4.2, 2.9, 3.8, { tag: 'building', grip: true, roof: true });
     ctx.contact(bx, yTop + 0.03, bz, 2.8, 2.5, 0.4);
     if (options.waterTower !== false && rand() < 0.72) {
-      addWaterTower(ctx, batches, cx - (bx - cx), yTop, cz + d * 0.25);
+      addWaterTower(ctx, batches, cx - w * 0.28, yTop, cz + d * 0.25);
     }
   }
 
@@ -268,6 +272,8 @@ function buildDecoZiggurat(ctx, batches, cx, cz, w, d, totalH, rand) {
   // Art-Deco Illuminated Spire Crown
   const lanternW = Math.max(4.5, w3 * 0.48);
   structure.box(cx, yTop + 2.5, cz, lanternW, 5.0, lanternW, stone);
+  ctx.solid(cx, yTop + 2.5, cz, lanternW, 5, lanternW, { tag: 'building' });
+  ctx.solid(cx, yTop + 10, cz, 1, 10, 1, { tag: 'prop' });
   neon.box(cx, yTop + 3.0, cz, lanternW * 0.82, 3.6, lanternW * 0.82, glowStyle(0xffd28a, 1.5));
   structure.rod([cx, yTop + 5.0, cz], [cx, yTop + 14.5, cz], 0.9, trim, 6, 0.14);
   neon.sphere(cx, yTop + 14.7, cz, 0.55, 0.55, 0.55, glowStyle(0xff5a6e, 2.0), 8, 5);
@@ -306,14 +312,23 @@ function buildGlassBlade(ctx, batches, cx, cz, w, d, totalH, rand) {
   const y0 = hMain;
   const yHi = hMain + crownSlopeH;
   const faceTint = matStyle(STEEL_TONES[1], 'iron', 0.96);
-  structure.quad([cx - hw, y0, cz + hd], [cx + hw, y0, cz + hd], [cx + hw, y0 + 1.5, cz - hd], [cx - hw, y0 + 1.5, cz - hd], faceTint);
   // Slanted prism sides + front edge glow
   structure.quad([cx - hw, y0, cz + hd], [cx + hw, y0, cz + hd], [cx + hw, yHi, cz - hd], [cx - hw, yHi, cz - hd], matStyle(STEEL_TONES[0], 'zinc', 0.95));
   structure.tri([cx - hw, y0, cz + hd], [cx - hw, y0, cz - hd], [cx - hw, yHi, cz - hd], faceTint);
   structure.tri([cx + hw, y0, cz + hd], [cx + hw, yHi, cz - hd], [cx + hw, y0, cz - hd], faceTint);
-  structure.quad([cx + hw, y0, cz - hd], [cx - hw, y0, cz - hd], [cx - hw, yHi, cz - hd], [cx + hw, yHi, cz - hd], glass);
+  facade.quad(
+    [cx + hw, y0, cz - hd], [cx - hw, y0, cz - hd],
+    [cx - hw, yHi, cz - hd], [cx + hw, yHi, cz - hd],
+    glass, facadeUV(tile, 2, 1, crownSlopeH / 24)
+  );
+  const ribs = Math.max(3, Math.round(w / 4));
+  for (let i = 0; i <= ribs; i++) {
+    const x = cx - hw + i * w / ribs;
+    structure.beam([x, y0, cz + hd], [x, yHi, cz - hd], 0.19, 0.22, faceTint);
+  }
   neon.box(cx, yHi + 0.2, cz - hd, w + 0.2, 0.32, 0.32, glowStyle(accentCol, 1.7));
-  ctx.solid(cx, hMain + 2.5, cz, w, 5.0, d, { tag: 'building', grip: true, roof: true });
+  // Shear the collider so its upper surface follows the metal crown.
+  ctx.solid(cx, y0, cz, w, crownSlopeH, d, { tag: 'building', slope: -crownSlopeH / d });
 }
 
 /**
@@ -365,17 +380,23 @@ function buildBrickLoft(ctx, batches, cx, cz, w, d, totalH, rand, { arena = fals
   ctx.solid(cx, totalH * 0.5, cz, w, totalH, d, { tag: 'building', grip: true, roof: true });
   // Non-arena crimson brick towers can feature a classic pitched copper-zinc mansard gable penthouse
   if (!arena && rand() < 0.42 && w >= 18) {
+    // Close the exposed strip between the eaves and the outer walls.
+    structure.box(cx, totalH - 0.16, cz, w, 0.32, d, matStyle(ROOF_TONES[1], 'tar'));
     const gableMat = matStyle(pick(PATINA_TONES, rand), 'zinc', 0.98);
     const mw = w * 0.72;
     const md = d * 0.72;
     const ridgeH = 4.2;
     const hx = mw * 0.5;
     const hz = md * 0.5;
-    structure.quad([cx - hx, totalH, cz + hz], [cx + hx, totalH, cz + hz], [cx + hx * 0.8, totalH + ridgeH, cz], [cx - hx * 0.8, totalH + ridgeH, cz], gableMat);
-    structure.quad([cx + hx, totalH, cz - hz], [cx - hx, totalH, cz - hz], [cx - hx * 0.8, totalH + ridgeH, cz], [cx + hx * 0.8, totalH + ridgeH, cz], gableMat);
-    structure.tri([cx - hx, totalH, cz - hz], [cx - hx, totalH, cz + hz], [cx - hx * 0.8, totalH + ridgeH, cz], brick);
-    structure.tri([cx + hx, totalH, cz + hz], [cx + hx, totalH, cz - hz], [cx + hx * 0.8, totalH + ridgeH, cz], brick);
-    ctx.solid(cx, totalH + ridgeH * 0.5, cz, mw, ridgeH, md, { tag: 'building', grip: true, roof: true });
+    structure.quad([cx - hx, totalH, cz + hz], [cx + hx, totalH, cz + hz], [cx + hx, totalH + ridgeH, cz], [cx - hx, totalH + ridgeH, cz], gableMat);
+    structure.quad([cx + hx, totalH, cz - hz], [cx - hx, totalH, cz - hz], [cx - hx, totalH + ridgeH, cz], [cx + hx, totalH + ridgeH, cz], gableMat);
+    structure.tri([cx - hx, totalH, cz - hz], [cx - hx, totalH, cz + hz], [cx - hx, totalH + ridgeH, cz], brick);
+    structure.tri([cx + hx, totalH, cz + hz], [cx + hx, totalH, cz - hz], [cx + hx, totalH + ridgeH, cz], brick);
+    for (const side of [-1, 1]) {
+      ctx.solid(cx, totalH, cz + side * hz * 0.5, mw, ridgeH, hz, {
+        tag: 'building', slope: -side * ridgeH / hz,
+      });
+    }
   } else {
     addParapetAndPad(ctx, batches, cx, totalH, cz, w, d, brickColor, arena);
     dressRooftop(ctx, batches, cx, totalH, cz, w, d, rand, { waterTower: true, allowBillboard: !arena && rand() < 0.65 });

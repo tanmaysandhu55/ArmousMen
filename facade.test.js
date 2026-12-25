@@ -45,7 +45,7 @@ test('the city atlas lights a minority of panes with varying brightness and capp
     globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
     const { facadeTex, roadTex, signTex } = buildArcAtlases(16);
     for (const tex of [facadeTex, roadTex, signTex]) {
-      assert.equal(tex.anisotropy, 4);
+      assert.equal(tex.anisotropy, tex === facadeTex ? 8 : 4);
       assert.equal(tex.minFilter, LinearMipmapLinearFilter);
       assert.ok(tex.generateMipmaps);
     }

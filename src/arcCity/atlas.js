@@ -471,7 +471,7 @@ export function buildArcAtlases(maxAnisotropy = 1) {
   for (const texture of [atlases.facadeTex, atlases.roadTex, atlases.signTex]) {
     texture.generateMipmaps = true;
     texture.minFilter = LinearMipmapLinearFilter;
-    texture.anisotropy = Math.min(4, maxAnisotropy);
+    texture.anisotropy = Math.min(texture === atlases.facadeTex ? 8 : 4, maxAnisotropy);
   }
   return atlases;
 }
