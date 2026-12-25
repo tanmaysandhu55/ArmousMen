@@ -147,7 +147,11 @@ void main(){
   exposure+=silk*.78*smoothstep(.05,.5,-sunDot);
   float brightness=bright*exposure;
   // Blue skylight, red brick bounce, the reflected blue of the street.
+#ifdef ARC_CITY
+  vec3 irradiance=mix(vec3(.29,.22,.43),vec3(.52,.67,.98),openSky);
+#else
   vec3 irradiance=mix(vec3(.478,.343,.452),vec3(.54,.713,.876),openSky);
+#endif
   irradiance=mix(irradiance,vec3(.212,.246,.505)+vec3(.086,.106,.19)*openSky,night);
   irradiance*=mix(vec3(.768,.779,.897),vec3(1.),above);
   float bounced=clamp(-sunDot*.35+.38,0.,1.);
@@ -158,7 +162,11 @@ void main(){
 #endif
   vec3 ambient=base*irradiance+bounce*(.48+base*.7);
   ambient+=vec3(.064,.009,.026)*max(0.,n.x)*(.52+.48*above)*(1.-night);
+#ifdef ARC_CITY
+  vec3 sunColor=mix(vec3(1.06,.69,.395),vec3(1.08,.61,.265),paint);
+#else
   vec3 sunColor=mix(vec3(.902,.617,.39),vec3(.917,.52,.221),paint);
+#endif
   vec3 direct=brightness*(base+.067)*sunColor;
   float geometric=max(0.,dot(N,normalize(eye+sun)));
   float radial=dot(n,normalize(eye+sun));

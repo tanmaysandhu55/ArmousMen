@@ -40,7 +40,7 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,sheets=n
     finally{buffer.setReversed(true)}
   }
   const scene=new T.Scene(),ticks=[],shapes=[]
-  const u={time:prop(0),night:prop(0),sun:prop(new T.Vector3(.26,.225,-.94).normalize()),
+  const u={time:prop(0),night:prop(0),sun:prop((arcCity ? new T.Vector3(.49,.48,-.84) : new T.Vector3(.26,.225,-.94)).normalize()),
     focus:prop(4.65),wind:prop(.55),lit:prop(1),paint:prop(1),sunRay:prop(new T.Vector3()),
     dusk:prop(0),vision:prop(0),weave:prop(swatches(sheets?.shares.weave)),
     themeWeights:prop(new T.Vector3(1,0,0)),curtainFx:prop(new T.Vector4(.5,.5,0,0))}

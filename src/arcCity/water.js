@@ -13,6 +13,8 @@ import { aerial } from '../swingverse/render/aerial.js';
 import { makeRng } from './palette.js';
 
 export const river = { north: 142, south: 232, mouth: 226, bridgeX: -214, level: 0.098 };
+// Shared with the promenade mesh so reflected light stays under each fixture.
+export const quayLights = { west: -398, inset: 6, spacing: 16, bridgeHalfWidth: 8.5 };
 const profileWidth = 1024;
 
 function waterGeometry() {
@@ -156,6 +158,18 @@ export function buildWater(ctx) {
         color=mix(color,vec3(.043,.068,.16)+daylight*vec3(.04,.06,.07),.64*skyline);
         float glint=smoothstep(.987,.9997,sunward);
         color+=vec3(1.,.68,.37)*daylight*(.26*pow(sunward,12.)+1.15*glint)*(1.-skyline);
+        // Project the south quay lamps onto the ripples without a mirror camera.
+        float bankX=p.x-view.x*south/max(.18,-view.z);
+        float origin=mix(${quayLights.west + quayLights.inset}.,
+          ${river.bridgeX + quayLights.bridgeHalfWidth + quayLights.inset},step(0.,bankX-(${river.bridgeX}.)));
+        float spacing=${quayLights.spacing}.;
+        float lampX=origin+spacing*floor(.5+(bankX-origin)/spacing);
+        float lamps=step(origin,lampX)*step(lampX, ${river.mouth - 1}.)
+          *step(${quayLights.bridgeHalfWidth + 1},abs(lampX-(${river.bridgeX}.)));
+        float ripple=abs(bankX-lampX+tilt.x*(1.+south*.24));
+        float streak=(1.-smoothstep(.08,.73+max(0.,south)*.05,ripple))
+          *(1.-smoothstep(0.,18.,south))*step(0.,south)*smoothstep(.1,.44,-view.z);
+        color+=vec3(1.,.62,.28)*lamps*streak*(.28+.95*night)*smoothstep(-.2,.18,tilt.y);
         color*=.68+.32*smoothstep(0.,5.,edge);
         float foam=1.-smoothstep(.02,.62,edge+.24*tilt.y);
         color+=vec3(.36,.72,.78)*foam*(.42+.52*daylight);

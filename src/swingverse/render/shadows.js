@@ -339,7 +339,7 @@ export function makeShadows(ctx) {
   const center=new T.Vector3()
   function update(player) {
     if (!u.solar_active.value) return
-    if (!player?.root.visible || u.night?.value>=.999) {
+    if (!player?.root.visible || player.root.position.y>14 || u.night?.value>=.999) {
       u.solar_active.value=1
       return
     }
@@ -348,7 +348,7 @@ export function makeShadows(ctx) {
       silhouette=casters(subject,material,false)
     }
     const interval=Math.max(1,ctx.shadowInterval??1)
-    if (subject.position.y>14 || (frameCounter++ % interval)!==0) return
+    if ((frameCounter++ % interval)!==0) return
     subject.updateMatrixWorld()
     center.setFromMatrixPosition(subject.matrixWorld)
     center.y+=.9

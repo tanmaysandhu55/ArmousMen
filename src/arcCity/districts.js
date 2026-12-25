@@ -2,7 +2,7 @@ import { NS_AVENUES, EW_STREETS } from './layout.js';
 import { makeRng, matStyle, glassStyle, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
 import { addHelipad, addWaterTower } from './towers.js';
-import { river } from './water.js';
+import { river, quayLights } from './water.js';
 import { emitTexturedWallBelt } from './spire.js';
 
 // The clamp lines run down roads or water so landing at a world limit is safe.
@@ -256,6 +256,7 @@ function extendGrid(ctx, batches, rand, xs, zs, northBank) {
 // approaches use the existing quay and bridge collision surfaces.
 function esplanade({ structure, roads, neon }) {
   const { north, south, mouth, bridgeX } = river;
+  const { west, bridgeHalfWidth, inset, spacing } = quayLights;
   const coping = matStyle(0xaca4a1, 'stone');
   const stone = matStyle(0xc2bacb, 'stone');
   const path = tileUV(0, 1, 2, 2);
@@ -266,8 +267,8 @@ function esplanade({ structure, roads, neon }) {
   strip(bridgeX - 7, bridgeX + 7, 135, north, 0.3, road, tileUV(0, 0, 2, 2, 0, 0, 1, 7 / 30));
   strip(bridgeX - 7, bridgeX + 7, south, 262, 0.3, road, lane);
   for (const [left, right] of [
-    [-398, bridgeX - 8.5],
-    [bridgeX + 8.5, mouth],
+    [west, bridgeX - bridgeHalfWidth],
+    [bridgeX + bridgeHalfWidth, mouth],
   ]) {
     for (let x = left; x < right; x += 15) {
       for (let z = south; z < 262; z += 15)
@@ -277,7 +278,7 @@ function esplanade({ structure, roads, neon }) {
       width = right - left;
     structure.box(center, 0.38, south + 0.48, width, 0.32, 0.96, coping);
     structure.box(center, 0.315, south + 6, width, 0.045, 0.42, bronze);
-    for (let x = left + 6; x < right - 1; x += 16) {
+    for (let x = left + inset; x < right - 1; x += spacing) {
       structure.box(x, 0.62, south + 0.48, 0.72, 0.64, 0.7, trim);
       neon.box(x, 0.97, south + 0.48, 0.76, 0.12, 0.74, lamp);
     }

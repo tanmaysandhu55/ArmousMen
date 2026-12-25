@@ -163,7 +163,7 @@ test('camera rays see terrain, water or the deck throughout the playable area', 
 });
 
 test('T cycles all three environments with continuous solid coverage and intact camera framing', () => {
-  const u = { themeWeights: { value: new T.Vector3() }, curtainFx: { value: new T.Vector4() } };
+  const u = { night: { value: 0 }, dusk: { value: 0 }, themeWeights: { value: new T.Vector3() }, curtainFx: { value: new T.Vector4() } };
   const multiverse = new MultiverseController(scene, null, u);
   const p = new IronManPlayer(scene, fx, fx);
   const cam = new T.PerspectiveCamera(68, 16 / 9, 0.097, 4200);
@@ -178,6 +178,8 @@ test('T cycles all three environments with continuous solid coverage and intact 
     assert.ok(multiverse.triggerShift(p.position));
     multiverse.update(1.5, 2, p.position, cam);
     assert.ok(u.themeWeights.value.equals(MULTIVERSE_THEMES[(id + 1) % 3].weights));
+    assert.equal(u.night.value, u.dusk.value);
+    assert.ok(Math.abs(u.night.value - multiverse.currentTheme.dusk) < 0.001);
     for (const aspect of [16 / 9, 9 / 16]) {
       cam.aspect = aspect;
       cam.updateProjectionMatrix();

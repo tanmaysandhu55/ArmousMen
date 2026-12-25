@@ -6,15 +6,15 @@ export const MULTIVERSE_THEMES = [
     label: 'SUNNY METROPOLIS',
     weights: new THREE.Vector3(1, 0, 0),
     dusk: 0.0,
-    sunColor: '#ffd4a8',
+    sunColor: '#ffd198',
     sunIntensity: 3.35,
-    skyColor: '#f2f4ff',
-    groundColor: '#785a6f',
+    skyColor: '#ccdfff',
+    groundColor: '#695b88',
     hemiIntensity: 1.95,
-    avenueColor: '#fff5eb',
-    avenueIntensity: 2.45,
+    avenueColor: '#c5d3ff',
+    avenueIntensity: 1.65,
     bounceColor: '#ffe0ba',
-    bounceIntensity: 1.45,
+    bounceIntensity: 1.1,
     curtainColor: '#5ce1ff',
   },
   {
@@ -183,11 +183,18 @@ export class MultiverseController {
     return MULTIVERSE_THEMES[this.themeIndex];
   }
 
+  syncAtmosphere() {
+    if (this.u.themeWeights) this.u.themeWeights.value.copy(this.currWeights);
+    if (this.u.dusk) this.u.dusk.value = this.currDusk;
+    if (this.u.night) this.u.night.value = this.currDusk;
+  }
+
   reset() {
     this.hasPrevious = false;
     this.themeIndex = 0;
     this.currWeights.copy(this.currentTheme.weights);
     this.currDusk = this.currentTheme.dusk;
+    this.syncAtmosphere();
     this.transitionTimer = 0;
     this.portalCooldown = 0;
     this.curtainShell.visible = false;
@@ -284,8 +291,7 @@ export class MultiverseController {
       if (this.u.curtainFx) this.u.curtainFx.value.set(0.5, 0.5, 0, 0);
     }
 
-    if (this.u.themeWeights) this.u.themeWeights.value.copy(this.currWeights);
-    if (this.u.dusk) this.u.dusk.value = this.currDusk;
+    this.syncAtmosphere();
 
     // Smoothly blend key/fill scene lights to harmonize suit & enemies with current theme
     const rate = 1 - Math.exp(-5.5 * dt);

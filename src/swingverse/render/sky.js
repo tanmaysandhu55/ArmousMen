@@ -51,7 +51,11 @@ export function firmament(ctx,sky){
         float height=asin(clamp(ray.y,-1.,1.));
         float glowDir=dot(east,normalize(sun.xz));
         float west=smoothstep(-.29,.66,glowDir);
+        #ifdef ARC_CITY
+        float starward=dot(ray,sun);
+        #else
         float starward=dot(ray,normalize(vec3(sun.x,.156,sun.z)));
+        #endif
         float h=smoothstep(-.12,.94,height);
         // The two paintings meet along a soft crescent that follows the sun.
         // Let the highest cirrus slide just a little faster than the cloud bank.

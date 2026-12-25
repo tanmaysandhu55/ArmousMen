@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MULTIVERSE_THEMES } from './multiverse.js';
 import { makeStage, makeRenderer } from '../swingverse/render/index.js';
 import { sheetBudget } from '../swingverse/render/budget.js';
 import { createQuality } from '../swingverse/quality.js';
@@ -166,20 +167,21 @@ export async function createSwingverseWorld(canvas, onProgress) {
   scene.environment = generateSwingverseEnvironment(renderer, sunDir);
 
   // Key sunset directional light (from Swingverse sun toward city)
-  const sunLight = new THREE.DirectionalLight('#ffd4a8', 3.35);
+  const [day] = MULTIVERSE_THEMES;
+  const sunLight = new THREE.DirectionalLight(day.sunColor, day.sunIntensity);
   sunLight.position.copy(sunDir).multiplyScalar(220);
   scene.add(sunLight);
 
   // Neutral-balanced sky + street irradiance so white & tinted PBR plates stay color-true
-  const fillLight = new THREE.HemisphereLight('#f2f4ff', '#785a6f', 1.95);
+  const fillLight = new THREE.HemisphereLight(day.skyColor, day.groundColor, day.hemiIntensity);
   scene.add(fillLight);
 
   // Camera-side front key fill so armor faces & Armory bays read crisp and color-accurate
-  const avenueFill = new THREE.DirectionalLight('#fff5eb', 2.45);
+  const avenueFill = new THREE.DirectionalLight(day.avenueColor, day.avenueIntensity);
   avenueFill.position.set(-sunDir.x * 80, 95, -sunDir.z * 160);
   scene.add(avenueFill);
 
-  const warmBounce = new THREE.DirectionalLight('#ffe0ba', 1.45);
+  const warmBounce = new THREE.DirectionalLight(day.bounceColor, day.bounceIntensity);
   warmBounce.position.set(-70, 38, -120);
   scene.add(warmBounce);
 

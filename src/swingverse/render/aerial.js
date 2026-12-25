@@ -10,11 +10,12 @@ vec3 air(vec3 rgb, vec3 worldPoint){
   float westB = dot(azB,normalize(sun.xz))*smoothstep(.025,.682,length(rayB.xz));
   float forwardB = clamp(westB*.5+.5,0.,1.);
   float sunsetB = pow(forwardB,4.);
-  float haloB = pow(max(0.,dot(rayB,normalize(vec3(sun.x,.115,sun.z)))),9.);
 #ifdef ARC_CITY
+  float haloB = pow(max(0.,dot(rayB,sun)),9.);
   float roofB = smoothstep(-2.,52.,min(worldPoint.y,(worldPoint.y+cameraPosition.y)*.5));
   float lowerB = 1.-smoothstep(-4.,24.,worldPoint.y);
 #else
+  float haloB = pow(max(0.,dot(rayB,normalize(vec3(sun.x,.115,sun.z)))),9.);
   float roofB = smoothstep(-21.,34.,min(worldPoint.y,(worldPoint.y+cameraPosition.y)*.5));
   float lowerB = 1.-smoothstep(-25.,5.,worldPoint.y);
 #endif
@@ -64,6 +65,10 @@ vec3 air(vec3 rgb, vec3 worldPoint){
   float distanceB = columnB*(1.-towerB*(.41+.24*diveB));
   float horizonB = smoothstep(42.,510.,reachB);
   float depthB=distanceB*(.00357+lowerB*.00228+sunsetB*.00104)/(1.+distanceB*.00129);
+#ifdef ARC_CITY
+  // Keep the nearest blocks crisp without pulling the horizon forward.
+  depthB *= mix(.23,1.,smoothstep(35.,420.,reachB));
+#endif
   float hazeB = 1.-exp(-depthB*(1.-.235*towerB));
   hazeB = 1.-(1.-hazeB)*(1.-.55*mist.x*shelfB*sqrt(shelfB));
   float acrossB=smoothstep(-.46,.64,rayB.x);
