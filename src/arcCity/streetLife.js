@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { harbour } from './boats.js';
 import { batch } from './fleet.js';
 import { signal } from './mobility.js';
 import { NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS } from './layout.js';
@@ -7,8 +8,7 @@ const coats = [0xcd553c, 0x366f8a, 0xaf8750, 0x3e415b, 0x537661, 0xe6cda9].map(p
 const skin = [0xbc7954, 0xeab688, 0x754937].map(paint);
 const navy = paint(0x192738),
   ivory = paint(0xf8ede0),
-  blue = paint(0x266478),
-  wake = paint(0x90ced8);
+  blue = paint(0x266478);
 const lights = [new T.Color(3, 0.03, 0.01), new T.Color(3, 1, 0.01), new T.Color(0.04, 2.4, 0.57)],
   off = paint(0x342e36);
 export function streetLife(scene, camera) {
@@ -16,6 +16,7 @@ export function streetLife(scene, camera) {
   const ball = batch(scene, new T.SphereGeometry(1, 8, 5), solid, 850);
   const limb = batch(scene, new T.CylinderGeometry(0.84, 1, 1, 6), solid, 1600);
   const bulb = batch(scene, new T.SphereGeometry(0.143, 8, 5), new T.MeshBasicMaterial(), 450);
+  const updateBoats = harbour(scene, camera, bulb);
   const pose = new T.Object3D();
   const view = new T.Frustum(),
     matrix = new T.Matrix4(),
@@ -222,20 +223,7 @@ export function streetLife(scene, camera) {
         );
       }
     }
-    // Harbour launches with cabin glass, roof, bow and spreading wake.
-    for (let i = 0; i < 4; i++) {
-      const s = i % 2 ? -1 : 1,
-        x = s * (((t * (4.1 + i) + 96 * i) % 362) - 181),
-        z = 149 + i * 11,
-        y = 0.28 + 0.09 * Math.sin(t * 2 + i);
-      if (!visible(x, y, z, 11)) continue;
-      put(ball, x, y, z, 5.2, 0.91, 1.66, i % 2 ? ivory : navy);
-      put(ball, x - 0.5 * s, y + 0.87, z, 3.13, 0.76, 1.25, ivory);
-      put(ball, x - 0.47 * s, y + 1.27, z, 2.15, 0.73, 1.054, blue);
-      put(ball, x - 0.7 * s, y + 1.88, z, 2.13, 0.105, 1.17, ivory);
-      for (const side of [-1, 1])
-        put(ball, x - 5 * s, 0.127, z + side * 1.9, 5, 0.048, 0.27, wake, side * s * 0.226);
-    }
+    updateBoats(t, visible);
     for (let i = 0; i < 23; i++) {
       const a = t * 0.26 + i * 0.091,
         x = 41 * Math.cos(a) + i * 1.7 - 24,
