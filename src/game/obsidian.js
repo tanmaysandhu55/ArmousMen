@@ -112,7 +112,9 @@ function fire(combat, e, contactTime) {
     b.direction.subVectors(b.locked, pos).normalize();
     b.end.copy(pos).addScaledVector(b.direction, RIVAL.beam.range);
     if (combat.physics) b.end.copy(combat.physics.castCameraSphere(pos, b.end));
-    combat.vfx.spawnBeam(pos, b.end, e.cfg.color, 0.94, 0.26);
+    // Leave b.end intact for the wall-clipped hit test below.
+    const reach = Math.min(pos.distanceTo(b.end), pos.distanceTo(b.target) + 4);
+    combat.vfx.spawnBeam(pos, pos.clone().addScaledVector(b.direction, reach), e.cfg.color, 0.32, 0.18);
     combat.sound.playUnibeam();
     const along = b.goal.subVectors(b.target, pos).dot(b.direction);
     b.goal.copy(pos).addScaledVector(b.direction, along);

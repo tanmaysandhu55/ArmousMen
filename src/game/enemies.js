@@ -274,12 +274,14 @@ export class CombatManager {
   fireUnibeam(origin, dir, colorHex, damage) {
     const range = 260;
     const end = origin.clone().addScaledVector(dir, range);
-    this.vfx.spawnBeam(origin, end, colorHex, 0.95, 0.36);
-    this.vfx.spawnMuzzleFlash(origin, colorHex, 1.5);
-    this.vfx.spawnRing(origin.clone().addScaledVector(dir, 1.5), colorHex, 6.2, 0.32, end);
+    this.vfx.spawnMuzzleFlash(origin, colorHex, 0.78);
+    this.vfx.spawnRing(origin.clone().addScaledVector(dir, 1.5), colorHex, 3.1, 0.2, end);
     this.sound.playUnibeam();
 
     const hits = [];
+    // Keep the full piercing ray for damage. Only draw as far as the last
+    // impact, with a short visible pulse even when firing into open sky.
+    let visualRange = 48;
     const seg = new THREE.Line3(origin, end);
     const closest = new THREE.Vector3();
 
@@ -287,10 +289,13 @@ export class CombatManager {
       seg.closestPointToPoint(enemy.mesh.position, true, closest);
       const dist = closest.distanceTo(enemy.mesh.position);
       if (dist <= enemy.cfg.radius + 3.2) {
+        visualRange = Math.max(visualRange, origin.distanceTo(closest) + enemy.cfg.radius);
         hits.push({ enemy, point: closest.clone() });
       }
     }
 
+    const visualEnd = origin.clone().addScaledVector(dir, Math.min(range, visualRange));
+    this.vfx.spawnBeam(origin, visualEnd, colorHex, 0.27, 0.19);
     for (const h of hits) {
       this.damageEnemy(h.enemy, damage, h.point, colorHex, dir.clone().multiplyScalar(26));
       this.physics?.applyRadialImpulse(h.point, 20, 70);

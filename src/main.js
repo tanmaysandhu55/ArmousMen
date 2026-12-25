@@ -960,7 +960,7 @@ function processPlayerCombatEvents() {
         suitFxColor,
         player.armor.stats.unibeamDamage
       );
-      vfx.spawnAnamorphicFlare(ev.muzzle, suitFxColor, 10.5, 0.22, camera.position);
+      vfx.spawnAnamorphicFlare(ev.muzzle, suitFxColor, 3.2, 0.13, camera.position);
       if (hits > 0) hitStopTimer = Math.max(hitStopTimer, 0.065);
     } else if (ev.type === 'missiles') {
       const dir = player.getAimDirection(camera);

@@ -1400,17 +1400,17 @@ export class IronManPlayer {
         const trailSize = this.boosting || this.dodgeTimer > 0 ? 0.36 : speed > 12 ? 0.2 : 0.12;
         const ribbonCol = this.vfxProfile?.ribbonColor || this.armor.colors.glow;
         const palmSecCol = this.vfxProfile?.secondaryColor || this.armor.colors.secondary || '#ffd166';
-        this.vfx.spawnTrail(pL, ribbonCol, trailSize, velDir);
-        this.vfx.spawnTrail(pR, ribbonCol, trailSize, velDir);
+        this.vfx.spawnTrail(pL, ribbonCol, trailSize, velDir, true);
+        this.vfx.spawnTrail(pR, ribbonCol, trailSize, velDir, true);
 
-        // Emit long smooth ribbons from both palms during hover, ascent & flight when not aiming
+        // Emit short ribbons from both palms during hover, ascent & flight when not aiming
         if (this.aimArmTimer <= 0) {
           const hL = new THREE.Vector3();
           const hR = new THREE.Vector3();
           this.parts.armL.palmGlow.getWorldPosition(hL);
           this.parts.armR.palmGlow.getWorldPosition(hR);
-          this.vfx.spawnTrail(hL, palmSecCol, trailSize * 0.72, velDir);
-          this.vfx.spawnTrail(hR, palmSecCol, trailSize * 0.72, velDir);
+          this.vfx.spawnTrail(hL, palmSecCol, trailSize * 0.72, velDir, true);
+          this.vfx.spawnTrail(hR, palmSecCol, trailSize * 0.72, velDir, true);
         }
 
         if (this.boosting || this.dodgeTimer > 0) {

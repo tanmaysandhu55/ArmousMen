@@ -210,15 +210,19 @@ export class VFXManager {
     }
   }
 
-  spawnTrail(pos, colorHex = '#5ce1ff', size = 0.28, velDir = null) {
+  spawnTrail(pos, colorHex = '#5ce1ff', size = 0.28, velDir = null, suitTrail = false) {
     const dir = velDir && velDir.lengthSq() > 0.01 ? velDir.clone().normalize() : new THREE.Vector3(0, 1, 0);
-    const len = 1.35 + size * 4.4;
-    const width = Math.max(0.42, size * 2.15);
+    // The chase camera follows directly behind the jets. Fade their
+    // ribbons before they reach the lens, leaving missile trails intact.
+    const len = (1.35 + size * 4.4) * (suitTrail ? 0.56 : 1);
+    const width = Math.max(0.42, size * 2.15) * (suitTrail ? 0.62 : 1);
+    const outerOpacity = suitTrail ? 0.36 : 0.56;
+    const coreOpacity = suitTrail ? 0.52 : 0.85;
 
     // Outer saturated painter ribbon
     const slot = this._acquire(this._trailPool, this.trailGeo, true, true);
     slot.mat.color.set(colorHex);
-    slot.mat.opacity = 0.56;
+    slot.mat.opacity = outerOpacity;
     const mesh = slot.mesh;
     mesh.scale.set(width, width, len);
     mesh.position.copy(pos).addScaledVector(dir, -len * 0.55);
@@ -228,18 +232,18 @@ export class VFXManager {
       mesh,
       vel: dir.clone().multiplyScalar(-12),
       life: 0,
-      maxLife: 0.17,
+      maxLife: suitTrail ? 0.085 : 0.17,
       startScale: width,
       isStreak: true,
       streakLen: len,
-      baseOpacity: 0.56,
+      baseOpacity: outerOpacity,
       gravity: 0,
     });
 
     // Bright pure white inner energy ribbon core
     const core = this._acquire(this._trailCorePool, this.trailCoreGeo, true, true);
     core.mat.color.set('#ffffff');
-    core.mat.opacity = 0.85;
+    core.mat.opacity = coreOpacity;
     const cMesh = core.mesh;
     cMesh.scale.set(width, width, len * 0.92);
     cMesh.position.copy(pos).addScaledVector(dir, -len * 0.5);
@@ -249,11 +253,11 @@ export class VFXManager {
       mesh: cMesh,
       vel: dir.clone().multiplyScalar(-10),
       life: 0,
-      maxLife: 0.13,
+      maxLife: suitTrail ? 0.065 : 0.13,
       startScale: width,
       isStreak: true,
       streakLen: len * 0.92,
-      baseOpacity: 0.85,
+      baseOpacity: coreOpacity,
       gravity: 0,
     });
   }
@@ -450,12 +454,12 @@ export class VFXManager {
 
   spawnSpeedStreak(centerPos, velDir, colorHex = '#ffd2b3', intensity = 1.0) {
     const slot = this._acquire(this._streakPool, this.streakGeo, false, true);
-    const baseOpacity = 0.45 * Math.min(1.2, intensity);
+    const baseOpacity = 0.28 * Math.min(1.2, intensity);
     slot.mat.color.set(colorHex);
     slot.mat.opacity = baseOpacity;
     const mesh = slot.mesh;
-    const len = 3.2 + intensity * 6.0;
-    mesh.scale.set(1, 1, len);
+    const len = 1.6 + Math.min(1.5, intensity) * 2.4;
+    mesh.scale.set(0.58, 0.58, len);
     const offset = new THREE.Vector3(
       (Math.random() - 0.5) * 8.5,
       (Math.random() - 0.4) * 5.0,
@@ -468,8 +472,8 @@ export class VFXManager {
       mesh,
       vel: velDir.clone().multiplyScalar(-28 - intensity * 35),
       life: 0,
-      maxLife: 0.16,
-      startScale: 1,
+      maxLife: 0.11,
+      startScale: 0.58,
       isStreak: true,
       streakLen: len,
       baseOpacity,
@@ -714,9 +718,8 @@ export class VFXManager {
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.55,
       depthWrite: false,
-      side: THREE.DoubleSide,
       blending: THREE.CustomBlending,
       blendEquation: THREE.AddEquation,
       blendSrc: THREE.SrcAlphaFactor,
@@ -734,7 +737,7 @@ export class VFXManager {
     const coreMat = new THREE.MeshBasicMaterial({
       color: '#fff4e6',
       transparent: true,
-      opacity: 1,
+      opacity: 0.85,
       depthWrite: false,
       blending: THREE.CustomBlending,
       blendEquation: THREE.AddEquation,
@@ -937,8 +940,8 @@ export class VFXManager {
         continue;
       }
       const t = b.life / b.maxLife;
-      b.mesh.material.opacity = (1 - t) * 0.9;
-      b.coreMat.opacity = 1 - t;
+      b.mesh.material.opacity = (1 - t) * 0.55;
+      b.coreMat.opacity = (1 - t) * 0.85;
       const s = 1 - t * 0.55;
       b.mesh.scale.set(s, s, 1);
     }
