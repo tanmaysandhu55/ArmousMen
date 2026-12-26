@@ -2,6 +2,13 @@
 // blue fill while the upper stories dissolve into the rose sky.
 export const aerial = /* glsl */`
 uniform vec2 mist;
+#ifdef ARC_CITY
+// City atlases and palette swatches use display values. The shared scene
+// buffer also receives linear PBR lighting and additive effects.
+vec3 linearPaint(vec3 rgb){
+  return sRGBTransferEOTF(vec4(clamp(rgb,0.,1.),1.)).rgb+max(rgb-1.,0.);
+}
+#endif
 vec3 air(vec3 rgb, vec3 worldPoint){
   vec3 rayB = worldPoint - cameraPosition;
   float reachB = length(rayB);

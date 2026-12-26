@@ -120,6 +120,8 @@ export class VFXManager {
   _acquire(pool, geo, doubleSided = false, additive = false) {
     if (pool.length > 0) {
       const slot = pool.pop();
+      // Smoke and luminous particles share sphere geometry and free slots.
+      slot.mat.blendDst = additive ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
       slot.mesh.visible = true;
       return slot;
     }
@@ -156,7 +158,7 @@ export class VFXManager {
 
     for (let i = 0; i < count; i++) {
       const slot = this._acquire(this._spherePool, this.sphereGeo, false, true);
-      slot.mat.color.set(i % 3 === 0 ? '#ffe8c2' : colorHex);
+      slot.mat.color.set(i % 3 === 0 ? '#ffe8c2' : colorHex).multiplyScalar(1.85);
       slot.mat.opacity = 1;
       const mesh = slot.mesh;
       const size = (0.35 + Math.random() * 0.75) * scale;
@@ -746,6 +748,7 @@ export class VFXManager {
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
     });
+    coreMat.color.multiplyScalar(2.6);
     const core = new THREE.Mesh(coreGeo, coreMat);
     mesh.add(core);
 

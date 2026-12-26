@@ -342,5 +342,8 @@ void main(){
     result+=neighborhood*(1.-night)*rake*story*vec3(.125,.027,.014);
     result+=neighborhood*night*vec3(.003,.004,.014);
   }
+#ifdef ARC_CITY
+  result=linearPaint(result);
+#endif
   gl_FragColor=vec4(result,alpha);
 }

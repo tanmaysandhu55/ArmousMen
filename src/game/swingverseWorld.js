@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { MULTIVERSE_THEMES } from './multiverse.js';
 import { makeStage, makeRenderer } from '../swingverse/render/index.js';
 import { sheetBudget } from '../swingverse/render/budget.js';
-import { createQuality } from '../swingverse/quality.js';
 import { buildArcDowntown } from '../arcCity/downtown.js';
-import { QUALITY_PRESETS, getInitialQualityKey } from './qualitySettings.js';
+import { QUALITY_PRESETS, getInitialQualityKey, createCityQuality } from './qualitySettings.js';
 import sundownUrl from '../swingverse/art/sundown.webp?url';
 import eastUrl from '../swingverse/art/east.webp?url';
 import flightUrl from '../swingverse/art/flight.webp?url';
@@ -35,19 +34,23 @@ function generateSwingverseEnvironment(renderer, sunDir) {
         float y = clamp(d.y, -1.0, 1.0);
         float sunAmt = pow(max(0.0, dot(d, uSunDir)), 4.0);
         float sunHot = pow(max(0.0, dot(d, uSunDir)), 28.0);
-        vec3 zenith = vec3(0.68, 0.74, 0.88);
-        vec3 horizon = vec3(0.94, 0.86, 0.90);
-        vec3 ground = vec3(0.42, 0.34, 0.44);
-        vec3 col = y >= 0.0
-          ? mix(horizon, zenith, smoothstep(0.0, 0.68, y))
-          : mix(horizon * 0.78, ground, smoothstep(0.0, 0.55, -y));
-        // Overhead & front studio reflection strips for crisp PBR metallic sheen without blue crush
-        float topStudio = smoothstep(0.35, 0.88, y);
-        float frontStudio = smoothstep(0.1, 0.85, d.z) * smoothstep(-0.2, 0.65, y);
-        col += vec3(0.62, 0.62, 0.64) * topStudio;
-        col += vec3(0.58, 0.56, 0.55) * frontStudio;
-        col += vec3(1.15, 0.72, 0.44) * sunAmt;
-        col += vec3(2.1, 1.75, 1.4) * sunHot;
+        // A cool sky, dark street and warm window bands give curved metal
+        // distinct reflection edges. This runs only during the PMREM bake.
+        vec3 zenith = vec3(0.32, 0.50, 0.85);
+        vec3 horizon = vec3(1.05, 0.76, 0.58);
+        vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.75, y));
+        float sector = atan(d.x, d.z + 0.00001) * 5.092958;
+        float block = floor(sector);
+        float height = 0.05 + 0.26 * fract(sin(block * 12.9898) * 43758.5453);
+        float skyline = 1.0 - smoothstep(height - 0.012, height, y);
+        float glass = smoothstep(0.08, 0.16, fract(sector)) * smoothstep(-0.2, 0.08, y);
+        vec3 street = vec3(0.095, 0.085, 0.135) + glass * vec3(0.09, 0.13, 0.21);
+        float windows = step(0.75, fract(44.0 * y)) * glass;
+        street += windows * vec3(0.75, 0.40, 0.16);
+        col = mix(col, street, skyline);
+        float strip = 1.0 - smoothstep(0.035, 0.12, abs(y - 0.59));
+        col += vec3(1.35, 1.65, 2.0) * strip * smoothstep(-0.6, 0.5, d.z);
+        col += vec3(0.86, 0.50, 0.22) * sunAmt + vec3(3.2, 2.2, 1.35) * sunHot;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -105,6 +108,10 @@ async function loadPaintingTexture(url, name) {
 
 export async function createSwingverseWorld(canvas, onProgress) {
   const renderer = makeRenderer(canvas, 'high-performance');
+  // Only the final screen pass applies these. Intermediate targets stay linear.
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.88;
 
   const [sky, east, flight] = await Promise.all([
     loadPaintingTexture(sundownUrl, 'sundown'),
@@ -113,7 +120,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
   ]);
 
   let activePreset = QUALITY_PRESETS[getInitialQualityKey()] || QUALITY_PRESETS.high;
-  const quality = createQuality({ tier: 'high', mode: 'auto', pin: activePreset.swingverseLevel });
+  const quality = createCityQuality(activePreset);
   const longest = Math.max(
     window.innerWidth,
     window.innerHeight,
@@ -165,6 +172,11 @@ export async function createSwingverseWorld(canvas, onProgress) {
   const { scene, camera } = stage;
   const sunDir = stage.u.sun.value.clone().normalize();
   scene.environment = generateSwingverseEnvironment(renderer, sunDir);
+  // Custom city materials already model aerial perspective. Standard Three.js
+  // materials (vehicles, drones, suit) need a matching falloff of their own.
+  const dayMist = new THREE.Color(0x908bb5);
+  const nightMist = new THREE.Color(0x323567);
+  scene.fog = new THREE.Fog(dayMist, 60, 430);
 
   // Key sunset directional light (from Swingverse sun toward city)
   const [day] = MULTIVERSE_THEMES;
@@ -232,6 +244,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
   const workingTint = new THREE.Color();
 
   function update(dt, elapsed, coreHpRatio = 1) {
+    scene.fog.color.lerpColors(dayMist, nightMist, stage.u.night.value);
     coreOrb.rotation.y += dt * 1.1;
     coreOrb.rotation.x = Math.sin(elapsed * 1.4) * 0.22;
     coreHalo.rotation.x = Math.PI / 2 + Math.sin(elapsed * 0.9) * 0.35;

@@ -177,6 +177,11 @@ void main(){
   vec2 p=point;
   float z=meters(p);
   vec3 col=scan(p,z);
+#ifdef ARC_CITY
+  // The ink thresholds and palette are authored in painted (sRGB) values.
+  // Keep HDR highlights above white intact through this artistic pass.
+  col=sRGBTransferOETF(vec4(clamp(col,0.,1.),1.)).rgb+max(col-1.,0.);
+#endif
   if(loadOnWall>.001)col=palmShadows(col,p,z);
   if(rainy && z<36. && paint>.001)col=wetPaper(col,p,z);
   vec3 veil=texture2D(aura1,p).rgb*.13+texture2D(aura2,p).rgb*.24+
@@ -243,12 +248,14 @@ void main(){
   float corner=1.-pow(max(.0,vignette.x*vignette.y),.36);
   work*=1.-.19*corner;
   work+=vec3(.014,.003,.021)*corner;
+#ifndef ARC_CITY
   // The halo of a lamp is printed through a screen: solid at the lamp,
   // breaking into dots as it fades.
   float halo=gray(veil);
   float raster=mix(1.,.5+1.3*smoothstep(-.12,.2,dots+.4*halo),press.w*smoothstep(.02,.1,halo)*(1.-smoothstep(.2,.6,halo))*step(z,3000.));
   veil=mix(vec3(halo),veil,1.+.5*press.w)*raster;
   work+=veil*(.39+.12*night)*(1.-.36*clamp(work,0.,1.));
+#endif
   work=(work-.42)*vec3(1.047,1.049,1.06)+vec3(.429,.431,.429);
   work=mix(vec3(gray(work)),work,1.011);
   // Cool the shadow side as the warm window lights stretch into strokes.
@@ -330,5 +337,13 @@ void main(){
     work+=plasma*(flame*.9+lattice*.85)*(1.-actorMask);
   }
   col=mix(col,work,paint);
+#ifdef ARC_CITY
+  vec3 linearInk=sRGBTransferEOTF(vec4(clamp(col,0.,1.),1.)).rgb+max(col-1.,0.);
+  // Preserve a smooth luminous fringe around small sources, outside the ink screen.
+  gl_FragColor=vec4(linearInk+veil*(.47+.09*night),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+#else
   gl_FragColor=vec4(filmic(max(col,vec3(0.))),1.);
+#endif
 }

@@ -173,7 +173,7 @@ export function buildWater(ctx) {
         color*=.68+.32*smoothstep(0.,5.,edge);
         float foam=1.-smoothstep(.02,.62,edge+.24*tilt.y);
         color+=vec3(.36,.72,.78)*foam*(.42+.52*daylight);
-        gl_FragColor=vec4(air(max(color,vec3(.001)),surface),1.);
+        gl_FragColor=vec4(linearPaint(air(max(color,vec3(.001)),surface)),1.);
       }`,
   });
   material.addEventListener('dispose', () => {

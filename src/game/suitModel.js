@@ -15,7 +15,7 @@ function addSuitRimShader(mat, rimColorHex, strength) {
         float topKey = clamp(rimN.y * 0.5 + 0.5, 0.0, 1.0);
         // Albedo-neutral studio rim & shadow preservation so white/tinted plates keep exact hue
         vec3 edgeRim = mix(vec3(0.92, 0.95, 1.0), uRimColor, topKey);
-        gl_FragColor.rgb += diffuseColor.rgb * (0.14 + 0.1 * topKey);
+        gl_FragColor.rgb += diffuseColor.rgb * (0.09 + 0.06 * topKey);
         gl_FragColor.rgb += edgeRim * fresnel * uRimStrength;
         gl_FragColor.a = 1.0;
         #include <dithering_fragment>
@@ -27,21 +27,21 @@ function addSuitRimShader(mat, rimColorHex, strength) {
 export function createSuitMaterials(colors) {
   const primary = new THREE.MeshStandardMaterial({
     color: colors.primary,
-    roughness: 0.21,
-    metalness: 0.72,
-    envMapIntensity: 2.05,
+    roughness: 0.26,
+    metalness: 0.80,
+    envMapIntensity: 1.18,
   });
   const secondary = new THREE.MeshStandardMaterial({
     color: colors.secondary,
     roughness: 0.17,
     metalness: 0.82,
-    envMapIntensity: 2.2,
+    envMapIntensity: 1.32,
   });
   const accent = new THREE.MeshStandardMaterial({
     color: colors.accent,
     roughness: 0.35,
     metalness: 0.56,
-    envMapIntensity: 1.55,
+    envMapIntensity: 0.95,
   });
   addSuitRimShader(primary, '#ffe4c4', 0.28);
   addSuitRimShader(secondary, '#fff0cc', 0.28);
@@ -61,7 +61,7 @@ export function createSuitMaterials(colors) {
     blendDstAlpha: THREE.OneFactor,
   });
   const flameCore = new THREE.MeshBasicMaterial({
-    color: '#ffffff',
+    color: new THREE.Color(2.6, 2.7, 2.8),
     transparent: true,
     opacity: 0.95,
     depthWrite: false,

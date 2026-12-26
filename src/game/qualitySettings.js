@@ -1,3 +1,5 @@
+import { createQuality } from '../swingverse/quality.js';
+
 export const QUALITY_PRESETS = {
   high: {
     key: 'high',
@@ -47,6 +49,14 @@ export const QUALITY_PRESETS = {
 };
 
 export const QUALITY_ORDER = ['high', 'medium', 'low'];
+
+export function createCityQuality(preset) {
+  // A measurement pin would freeze the shadow filter at the startup preset.
+  // The game applies its own sample count after each quality change.
+  const quality = createQuality({ tier: 'high', mode: 'auto', limit: { samples: 0 } });
+  quality.setLevel(preset.swingverseLevel);
+  return quality;
+}
 
 const STORAGE_KEY = 'ironmen_quality_preset_v1';
 

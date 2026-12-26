@@ -15,6 +15,10 @@ uniform float solar_skew;
 
 float solar_pcf(highp sampler2DShadow depthMap, vec3 p, float radius) {
   if (solar_low) return texture(depthMap,p);
+#ifdef ARC_CITY
+  // Wider bilinear footprint on High with the same four comparisons.
+  radius *= 1.42;
+#endif
   vec2 r=vec2(radius)/vec2(textureSize(depthMap,0));
   return .25*(texture(depthMap,p+vec3( r.x, r.y,0.))+
               texture(depthMap,p+vec3(-r.x, r.y,0.))+

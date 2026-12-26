@@ -130,6 +130,7 @@ export function firmament(ctx,sky){
           float westGlow=pow(clamp(.5+.5*dot(normalize(ray.xz+vec2(.0001)),normalize(sun.xz)),0.,1.),4.);
           vec3 distant=mix(vec3(.50,.42,.61),vec3(.88,.53,.39),westGlow);
           air=mix(air,mix(distant,vec3(.08,.07,.20),night),haze);
+          air=sRGBTransferEOTF(vec4(clamp(air,0.,1.),1.)).rgb+max(air-1.,0.);
         #endif
         gl_FragColor=vec4(air,1.);
       }`,

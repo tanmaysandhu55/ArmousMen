@@ -27,9 +27,22 @@ vec3 fetchLight(vec2 p){
   // A shaft of light keeps its colour and throws half the halo of a lamp.
   float shaft=clamp(lit.a-1.,0.,1.);
   x*=(1.-.5*shaft)/max(1.,mix(1.,max(max(x.x,x.y),x.z)*.9,shaft));
+#ifdef ARC_CITY
+  // Extract only the excess light. A peak-channel knee keeps saturated
+  // cyan and crimson luminous without seeding bloom from every white wall.
+  float peak=max(max(x.r,x.g),x.b);
+  #ifdef HDR_BLOOM
+    float glow=smoothstep(1.,1.65,peak)*max(0.,peak-.90);
+  #else
+    // Normalized byte targets cannot store values above one.
+    float glow=.32*smoothstep(.90,.998,peak);
+  #endif
+  return x*(glow/max(peak,.001));
+#else
   float br=dot(x,vec3(.27,.55,.18));
   float a=max(max(x.x,x.y),x.z);
   return x*(.39*smoothstep(.66,1.24,a)+.61*smoothstep(.60,1.18,br));
+#endif
 }
 void main(){
   vec2 d=footprint;
@@ -58,7 +71,10 @@ export function film(ctx){
   const scatter=new T.ShaderMaterial({vertexShader:quad,defines:scatterDefines,
     fragmentShader:dust.replace('/* shadows */',()=>shadowCode),
     depthTest:false,depthWrite:false,uniforms:{...lens,streetLight:streetLight()}})
+  const bloomDefines=ctx.arcCity?{ARC_CITY:1}:{}
+  if(half)bloomDefines.HDR_BLOOM=1
   const blit=new T.ShaderMaterial({vertexShader:quad,fragmentShader:filter,depthTest:false,depthWrite:false,
+    defines:bloomDefines,
     uniforms:{source:value(null),footprint:value(new T.Vector2()),seed:value(false)}})
   ctx.rain=value(null)
   // The light volume sits at a fixed centre unless a world moves it
