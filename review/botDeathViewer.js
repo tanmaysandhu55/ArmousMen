@@ -4,13 +4,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import R from '@dimforge/rapier3d-compat';
-import { scoutTrial } from './scoutScene.js';
+import { botDeathTrial } from './botDeathScene.js';
 import { sound } from '../src/game/audio.js';
 
 async function run() {
   await R.init();
   const ui = (id) => document.getElementById(id);
-  const demo = scoutTrial(sound);
+  const demo = botDeathTrial(sound);
   const { scene, camera } = demo;
   const renderer = new T.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(1.25, devicePixelRatio));
@@ -66,13 +66,19 @@ async function run() {
     slab(6.94, 1.4, i * 4, 0.06, 0.15, 3.65, 0xfab44c);
     slab(i * 4, 3, -20, 3.8, 7 + Math.sin(i * 4) * 4, 5, 0x3b4260);
   }
+  const type = ui('type');
+  let size, spawnX, spawnY;
   let mode = 'laser',
     low = false,
     acc = 0,
     last = 0,
     paused = false;
   function reset() {
-    demo.reset(mode, low);
+    demo.reset(mode, low, type.value);
+    const enemy = demo.combat.enemies[0];
+    size = enemy.bot.group.scale.x;
+    spawnX = enemy.mesh.position.x;
+    spawnY = enemy.mesh.position.y;
     acc = 0;
     paused = false;
     ui('play').textContent = 'Pause';
@@ -84,6 +90,7 @@ async function run() {
       document.querySelectorAll('[data-kind]').forEach((b) => b.classList.toggle('active', b === btn));
       reset();
     };
+  type.onchange = reset;
   ui('audio').onclick = () => {
     sound.ensureContext();
     sound.muted = !sound.muted;
@@ -115,7 +122,7 @@ async function run() {
       if (demo.vfx.effects.hold === 0.06) break;
     }
     if (held || (demo.vfx.effects.hold > 0 && demo.vfx.effects.hold < 0.06)) return;
-    const w = demo.combat.scouts.pool[0];
+    const w = demo.combat.wrecks.pool[0];
     const phase = !w
       ? 'Approach'
       : !w.active
@@ -131,10 +138,12 @@ async function run() {
     ui('progress').value = demo.time;
     const t = T.MathUtils.smoothstep(demo.time, 1.17, 2.25),
       shake = demo.player.shake;
-    camera.position.set(-3.3 - t * 2, 7.9, 10 + t * 6);
+    const framing = Math.max(1, 1.15 / camera.aspect);
+    const distance = (10 * size + (16 * Math.sqrt(size) - 10 * size) * t) * framing;
+    camera.position.set(spawnX * (1 - t) - distance * 0.33, spawnY + 2, distance);
     camera.lookAt(
-      (mode === 'punch' ? 3.7 : 1.3) * t + shake * Math.sin(now * 0.054),
-      5.6 - t * 4.5 + shake * Math.cos(now * 0.07),
+      spawnX + (mode === 'punch' ? 3.7 - spawnX : 1.3) * t + shake * Math.sin(now * 0.054),
+      T.MathUtils.lerp(spawnY, 1.1 * size, t) + shake * Math.cos(now * 0.07),
       0,
     );
     const bot = w?.bot ?? demo.combat.enemies[0]?.bot;

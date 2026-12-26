@@ -147,7 +147,7 @@ class SoundEngine {
 
   // A short servo failure at the kill, then impact noise and resonant
   // plate rattles at contact. All voices expire on the audio clock.
-  playScout(stage, attack) {
+  playBotDeath(stage, attack, weight = 1) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
@@ -164,8 +164,9 @@ class SoundEngine {
       } else {
         source.type = 'triangle';
       }
-      filter.frequency.setValueAtTime(from, start);
-      filter.frequency.exponentialRampToValueAtTime(to, start + duration);
+      // Larger chassis resonate lower, with the same contact timing.
+      filter.frequency.setValueAtTime(from / weight, start);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(24, to / weight), start + duration);
       gain.gain.setValueAtTime(0, start);
       gain.gain.linearRampToValueAtTime(level, start + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);

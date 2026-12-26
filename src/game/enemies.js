@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { ScoutWrecks } from './scoutWrecks.js';
+import { BotWrecks } from './botWrecks.js';
 import { BotModels, poseBot } from './botRig.js';
 import { PalmLaser } from './palmLaser.js';
 import { hitTime } from './projectileCollision.js';
@@ -46,7 +46,7 @@ export class CombatManager {
 
     // Shared materials prevent per-shot material allocation & WebGL program churn
     this.bots = new BotModels(stage?.quality);
-    this.scouts = new ScoutWrecks(this);
+    this.wrecks = new BotWrecks(this);
     this.sharedBarBgMat = new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide });
     this.sharedMissileMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
     this.sharedPickupMat = new THREE.MeshBasicMaterial({ color: '#34d399' });
@@ -336,7 +336,7 @@ export class CombatManager {
       this.vfx.spawnSpark(hitPoint, '#a9bcff', 6);
     }
     enemy.hp -= amount;
-    if (enemy.hp <= 0 && enemy.type === 'scout') {
+    if (enemy.hp <= 0 && enemy.bot) {
       enemy.finalHit = { attack, point: hitPoint.clone(), impulse: knockVel?.clone() };
     }
     enemy.hitFlash = 0.16;
@@ -438,9 +438,9 @@ export class CombatManager {
         // owns score, loot and disposal, including after an Enter skip.
         if (this.cinematics && e === this.rival && !e.finished && player.hp > 0 && !player.isDying) continue;
         const isBig = e === this.rival || e.type === 'gunship' || e.type === 'dreadnought';
-        if (e.type === 'scout' && this.vfx.effects?.emit) {
-          this.scouts.start(e, camera);
-          this.vfx.onStreetIncident?.(e.mesh.position, 1.05, true);
+        if (e.bot && this.vfx.effects?.emit) {
+          this.wrecks.start(e, camera);
+          this.vfx.onStreetIncident?.(e.mesh.position, isBig ? 1.9 : 1.05, true);
         } else {
           this.vfx.spawnExplosion(e.mesh.position, e.cfg.color, isBig ? 1.9 : 1.05, isBig ? 28 : 16);
           this.vfx.spawnDebrisBreakup(
@@ -613,7 +613,7 @@ export class CombatManager {
       }
     }
     this.palmLaser.update(dt);
-    this.scouts.update(dt, player, camera);
+    this.wrecks.update(dt, player, camera);
   }
 
   resolveEnemyHit(player, source, damage, point, direction, contactTime = 0, attack = null) {
@@ -737,7 +737,7 @@ export class CombatManager {
     this.palmLaser.clear();
     this.shockwave = null;
     for (const enemy of this.enemies) this._disposeEnemy(enemy);
-    this.scouts.clear();
+    this.wrecks.clear();
     this.bots.clear();
     for (const p of this.playerProjectiles) {
       p.mesh.visible = false;

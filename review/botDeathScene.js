@@ -3,11 +3,12 @@ import R from '@dimforge/rapier3d-compat';
 import { CombatManager } from '../src/game/enemies.js';
 import { PhysicsWorld } from '../src/game/physics.js';
 import { VFXManager } from '../src/game/vfx.js';
+import { ENEMY_TYPES } from '../src/game/combatConfig.js';
 import { poseBot } from '../src/game/botRig.js';
 
-// A controlled arena for a single Scout using the actual death path.
+// A controlled arena for one bot using the actual death path.
 // Initialize Rapier once before constructing the trial.
-export function scoutTrial(sound) {
+export function botDeathTrial(sound) {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 16 / 9, 0.1, 110);
   camera.position.set(-4, 7.8, 15);
@@ -40,13 +41,15 @@ export function scoutTrial(sound) {
       points += e.cfg.score;
     },
   };
-  function reset(next, low = false) {
+  function reset(next, low = false, type = 'scout') {
     combat.clear();
     vfx.clear();
     time = points = killCount = player.shake = 0;
     mode = next;
     vfx.effects.low = low;
-    combat.spawnEnemy('scout', new T.Vector3(0, 6, 0));
+    const size = ENEMY_TYPES[type].radius / ENEMY_TYPES.scout.radius;
+    const shift = 2 * (size - 1);
+    combat.spawnEnemy(type, new T.Vector3(-shift, 6 + shift, 0));
     enemy = combat.enemies[0];
     enemy.mesh.rotation.y = -0.24;
     enemy.barBg.visible = false;
@@ -61,7 +64,11 @@ export function scoutTrial(sound) {
       poseBot(enemy, dt, camera);
     } else {
       if (enemy.hp > 0) {
-        const point = enemy.mesh.position.clone().add(new T.Vector3(-0.48, 0.42, 0.59));
+        const point = enemy.mesh.position
+          .clone()
+          .add(
+            new T.Vector3(-0.48, 0.42, 0.59).multiplyScalar(enemy.cfg.radius / ENEMY_TYPES.scout.radius),
+          );
         const impulse = new T.Vector3(mode === 'punch' ? 34 : 8, 1, -1.3);
         combat.damageEnemy(enemy, enemy.hp, point, '#fff0ae', impulse, true, mode);
       }

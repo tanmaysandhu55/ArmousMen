@@ -13,8 +13,10 @@ The game builds the meshes locally and animates them with Three.js. Armor and la
 
 Run `node review/bot-preview.mjs` from the repository root and open `out/BotPreview.html` to inspect the four poses, collision spheres and reduced geometry. The viewer normalizes display size and uses studio lighting. The game uses world lighting and each bot's original radius.
 
-## Scout destruction preview
+## Bot destruction preview
 
-Run `node review/scout-preview.mjs` and open `out/ScoutPreview.html` in a WebGL 2 browser. Choose Laser, Missile or Punch and click Sound off to enable audio. The silent `review/scout-laser.gif` is an offline rendering of the laser trial with approximate lighting and particles.
+Run `node review/bot-death-preview.mjs` and open `out/BotDestruction.html` in a WebGL 2 browser. Select any of the four bots, choose Laser, Missile or Punch and click Sound off to enable audio. The preview applies one controlled lethal hit in an isolated arena. The silent `review/scout-laser.gif` shows the original Scout prototype with approximate lighting and particles.
 
-The Vulture Drone reuses its CC0 mesh and separates along its existing joints. The game synthesizes the core failure, impact and metallic clatter with Web Audio. No external samples, textures or debris models are used. High supports four simultaneous wrecks with up to 12 fragments each. Low budgets 12 fragments total, with six per new wreck. Distant wrecks also use six pieces.
+All four bots use the CC0 meshes above. Panels separate at existing joints, including the Interceptor blades, Gunship pods and Dreadnought cannons. Web Audio synthesizes the failing core, impact and metal clatter from oscillators and noise. No external samples, textures or debris models are used.
+
+The shared pool supports up to four wrecks and 48 independently moving pieces on High. Low budgets 12 pieces total with six per new wreck. Beyond 80 world units, the lower-detail rig keeps forearms, shins and weapon mounts attached. Wreckage collides with scenery and fades after five seconds. Obsidian keeps its separate cinematic.

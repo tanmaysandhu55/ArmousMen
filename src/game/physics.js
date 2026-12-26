@@ -893,19 +893,26 @@ export class PhysicsWorld {
 
   // Visual debris only meets solid scenery. It never enters the player,
   // camera, aim or radial-impulse collections.
-  createScrapBody(x, y, z) {
-    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-      .setEnabled(false).setCcdEnabled(true).setAngularDamping(0.85).setLinearDamping(0.24));
+  fitScrapBody(body, { x, y, z }) {
     const bevel = Math.min(0.09, x * 0.6, y * 0.6, z * 0.6);
-    const shape = RAPIER.ColliderDesc.roundCuboid(x-bevel, y-bevel, z-bevel, bevel)
+    if (body) {
+      const collider = body.collider(0);
+      collider.setHalfExtents({ x: x - bevel, y: y - bevel, z: z - bevel });
+      collider.setRoundRadius(bevel);
+      return body;
+    }
+    body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setEnabled(false).setCcdEnabled(true).setAngularDamping(0.85).setLinearDamping(0.24));
+    const shape = RAPIER.ColliderDesc.roundCuboid(x - bevel, y - bevel, z - bevel, bevel)
       .setRestitution(0.42).setFriction(0.74)
       .setCollisionGroups(packGroup(GROUP_SCRAP, GROUP_CAMERA_WORLD));
     this.world.createCollider(shape, body);
     return body;
   }
 
-  sweepWreck(pos, delta) {
-    this.wreckProbe ??= new RAPIER.Ball(0.95);
+  sweepWreck(pos, delta, radius) {
+    this.wreckProbe ??= new RAPIER.Ball(radius);
+    this.wreckProbe.radius = radius;
     return this.world.castShape(pos, { x: 0, y: 0, z: 0, w: 1 }, delta,
       this.wreckProbe, 0, 1, true, RAPIER.QueryFilterFlags.ONLY_FIXED |
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, CAMERA_QUERY_GROUPS);

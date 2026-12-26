@@ -1,23 +1,54 @@
 import * as T from 'three';
+import { ENEMY_TYPES } from './combatConfig.js';
 import { joints } from './botModel.js';
 import { createScorch } from './palmLaser.js';
 import { FIRE, SMOKE, STREAK } from './combatBatch.js';
 
-// Half extents and local center offset from each rigid panel's pivot.
-// The reduced version keeps elbows, knees and fins attached to their parents.
-const pieces = [
-  ['body', 0.64, 0.69, 0.46, 0, 0.15, 0],
-  ['head', 0.42, 0.38, 0.37, 0, 0.39, 0.06],
-  ...[-1, 1].flatMap((s, i) => [
-    ['shoulder' + i, 0.26, 0.41, 0.3, s * 0.1, -0.2, 0],
-    ['hip' + i, 0.21, 0.31, 0.22, s * 0.03, -0.3, 0],
-  ]),
-  ...[-1, 1].flatMap((s, i) => [
-    ['elbow' + i, 0.21, 0.435, 0.24, s * 0.01, -0.42, 0],
-    ['knee' + i, 0.21, 0.398, 0.28, s * 0.02, -0.38, 0.05],
-    ['wing' + i, 0.164, 0.58, 0.12, s * 0.245, 0.4, -0.16],
-  ]),
+// Elbows, knees and weapon mounts stay attached in the six-piece version.
+const pieceNames = [
+  'body',
+  'head',
+  'shoulder0',
+  'hip0',
+  'shoulder1',
+  'hip1',
+  'elbow0',
+  'knee0',
+  'wing0',
+  'elbow1',
+  'knee1',
+  'wing1',
 ];
+const bounds = new WeakMap();
+
+// Each panel belongs to one joint. Measure the actual bind-space vertices
+// once per shared geometry so blades, missile pods and cannons fit their rig.
+function fragmentBounds(geometry, scale, reduced) {
+  if (bounds.has(geometry)) return bounds.get(geometry);
+  const boxes = new Map(pieceNames.map((name) => [name, new T.Box3()]));
+  const targets = joints.map(([name, parent]) =>
+    boxes.get(reduced && pieceNames.indexOf(name) >= 6 ? parent : name),
+  );
+  for (const mesh of [geometry.armor, geometry.lights]) {
+    const { position, skinIndex } = mesh.attributes;
+    for (let i = 0; i < position.count; i++) {
+      targets[skinIndex.getX(i)].expandByPoint(a.fromBufferAttribute(position, i));
+    }
+  }
+  const result = pieceNames.slice(0, reduced ? 6 : 12).map((name) => {
+    const box = boxes.get(name);
+    const [, , x, y, z] = joints.find(([joint]) => joint === name);
+    const offset = box
+      .getCenter(new T.Vector3())
+      .sub(a.set(x, y, z))
+      .multiplyScalar(scale);
+    const half = box.getSize(new T.Vector3()).multiplyScalar(0.5 * scale);
+    return { offset, half };
+  });
+  bounds.set(geometry, result);
+  return result;
+}
+
 const forward = new T.Vector3(0, 0, 1);
 const a = new T.Vector3(),
   b = new T.Vector3(),
@@ -28,8 +59,8 @@ const STAGGER = 0.4,
   BURN = 5,
   FADE = 0.65;
 
-function slot(bank, cfg, parent) {
-  const bot = bank.create('scout', cfg),
+function slot(bank, enemy, parent) {
+  const bot = bank.create(enemy.type, enemy.cfg),
     root = new T.Group();
   root.add(bot.group);
   parent.add(root);
@@ -39,11 +70,9 @@ function slot(bank, cfg, parent) {
     mesh.material.transparent = true;
   }
   const mark = createScorch(parent);
-  mark.scale.setScalar(6.5);
-  const parts = pieces.map(([name, x, y, z, dx, dy, dz]) => ({
+  const parts = pieceNames.map((name) => ({
     joint: bot.parts[name],
-    half: [x, y, z],
-    offset: new T.Vector3(dx, dy, dz).multiplyScalar(bot.group.scale.x),
+    shape: null,
     velocity: new T.Vector3(),
     spin: new T.Vector3(),
     rotation: new T.Quaternion(),
@@ -88,12 +117,12 @@ function copyPose(w, e) {
   bot.lights.material.color.setScalar(3);
 }
 
-export class ScoutWrecks {
+export class BotWrecks {
   constructor(combat) {
     this.combat = combat;
     this.fx = combat.vfx.effects;
     this.group = new T.Group();
-    this.group.name = 'Scout wrecks';
+    this.group.name = 'Bot wrecks';
     combat.scene.add(this.group);
     this.pool = [];
   }
@@ -104,7 +133,7 @@ export class ScoutWrecks {
     const cap = fx.low ? 2 : 4;
     let w = this.pool.find((item) => !item.active);
     if (!w && this.pool.length < cap) {
-      w = slot(this.combat.bots, e.cfg, this.group);
+      w = slot(this.combat.bots, e, this.group);
       this.pool.push(w);
     }
     if (!w) w = this.pool[this.pool.length - 1];
@@ -117,10 +146,20 @@ export class ScoutWrecks {
     w.smoke = 0;
     w.fresh = true;
     w.broken = false;
-    w.count = reduced ? 6 : 12;
+    // Slots share a skeleton layout, including when reused by a different type.
+    w.type = e.type;
+    w.size = e.cfg.radius / ENEMY_TYPES.scout.radius;
+    w.weight = Math.sqrt(w.size);
+    w.radius = 0.95 * w.size;
+    w.mark.scale.setScalar(6.5 * w.weight);
+    w.bot.group.name = e.cfg.name;
+    w.bot.group.scale.copy(e.bot.group.scale);
+    w.bot.models = e.bot.models;
     const geometry = reduced ? w.bot.models.far : w.bot.models.close;
     w.bot.armor.geometry = geometry.armor;
     w.bot.lights.geometry = geometry.lights;
+    w.shapes = fragmentBounds(geometry, w.bot.group.scale.x, reduced);
+    w.count = w.shapes.length;
     copyPose(w, e);
     const hit = e.finalHit;
     w.attack = hit?.attack ?? 'blast';
@@ -132,8 +171,8 @@ export class ScoutWrecks {
       .multiplyScalar(0.19)
       .addScaledVector(w.dir, w.attack === 'punch' ? 36 : 5);
     fx.pending = Math.max(0.06, fx.pending);
-    fx.burst(hit?.point ?? e.mesh.position, white, 22, 19);
-    this.combat.sound.playScout?.('failure', w.attack);
+    fx.burst(hit?.point ?? e.mesh.position, white, 22, 19 * w.weight);
+    this.combat.sound.playBotDeath?.('failure', w.attack, w.weight);
   }
 
   fall(w, dt, player, camera) {
@@ -146,13 +185,27 @@ export class ScoutWrecks {
     bot.parts.shoulder0.rotation.z = -0.4 - u * 0.8;
     bot.parts.shoulder1.rotation.z = 0.4 + Math.sin(20 * age) * 0.5;
     if (w.smoke <= 0) {
-      const puff = this.fx.emit(SMOKE, root.position, 0x413847, 0.56, 1, root.position, 1.23);
+      const puff = this.fx.emit(
+        SMOKE,
+        root.position,
+        0x413847,
+        0.56 * w.size,
+        1,
+        root.position,
+        1.23 * w.weight,
+      );
       puff.velocity.y = 2.5;
-      this.fx.emit(FIRE, root.position, orange, 0.56, 0.19);
+      this.fx.emit(FIRE, root.position, orange, 0.56 * w.size, 0.19);
       if (w.attack === 'laser' && age < STAGGER) {
-        a.set(-0.76, 0.48, 0.48).applyQuaternion(root.quaternion).add(root.position);
-        b.set(0.76, -0.15, 0.48).applyQuaternion(root.quaternion).add(root.position);
-        this.fx.emit(STREAK, a, orange, 0.1, 0.145, b);
+        a.set(-0.76, 0.48, 0.48)
+          .multiplyScalar(w.size)
+          .applyQuaternion(root.quaternion)
+          .add(root.position);
+        b.set(0.76, -0.15, 0.48)
+          .multiplyScalar(w.size)
+          .applyQuaternion(root.quaternion)
+          .add(root.position);
+        this.fx.emit(STREAK, a, orange, 0.1 * w.size, 0.145, b);
       }
       w.smoke = this.fx.low ? 0.09 : 0.045;
     }
@@ -165,26 +218,26 @@ export class ScoutWrecks {
     const t = age - STAGGER,
       step = Math.min(t, dt);
     root.rotation.x += step * 0.57;
-    root.rotation.z += step * 6;
+    root.rotation.z += (step * 6) / w.weight;
     const spin = w.attack === 'punch' ? 1.2 : 8;
     w.velocity.y = Math.max(-84, w.velocity.y - 67 * step);
     delta.copy(w.velocity);
     delta.x += spin * Math.cos(t * 5);
     delta.z += spin * Math.sin(t * 5);
     delta.multiplyScalar(step);
-    const hit = this.combat.physics?.sweepWreck?.(root.position, delta);
+    const hit = this.combat.physics?.sweepWreck?.(root.position, delta, w.radius);
     if (hit) {
       root.position.addScaledVector(delta, hit.time_of_impact);
       w.normal.copy(hit.normal1).normalize();
       if (!w.normal.lengthSq()) w.normal.copy(delta).normalize().negate();
     } else {
       root.position.add(delta);
-      if (root.position.y > 0.95 && age < 10) return;
+      if (root.position.y > w.radius && age < 10) return;
       if (age >= 10) {
         retire(w);
         return;
       }
-      root.position.y = 0.95;
+      root.position.y = w.radius;
       w.normal.set(0, 1, 0);
     }
     this.breakApart(w, player, camera);
@@ -200,17 +253,18 @@ export class ScoutWrecks {
       (area) =>
         Math.abs(root.position.x - area.x) <= area.w / 2 &&
         Math.abs(root.position.z - area.z) <= area.d / 2 &&
-        root.position.y <= area.y + area.h / 2 + 1.05,
+        root.position.y <= area.y + area.h / 2 + w.radius + 0.1,
     );
-    w.mark.position.copy(root.position).addScaledVector(normal, -0.92);
+    w.mark.position.copy(root.position).addScaledVector(normal, 0.03 - w.radius);
     w.mark.quaternion.setFromUnitVectors(forward, normal);
     w.mark.material.uniforms.age.value = 0;
     const missile = w.attack === 'missile';
-    this.fx.missileImpact(w.impact, orange, missile ? 1.64 : 1.12);
+    this.fx.missileImpact(w.impact, orange, (missile ? 1.64 : 1.12) * w.weight);
     this.combat.vfx.onStreetIncident?.(w.impact, 1.15, true);
-    this.combat.sound.playScout?.('impact', w.attack);
+    this.combat.sound.playBotDeath?.('impact', w.attack, w.weight);
     const strength = Math.max(0, 1 - camera.position.distanceTo(w.impact) / 85);
-    if (strength) player.triggerCameraShake?.(strength * (missile ? 0.64 : 0.43), normal);
+    if (strength)
+      player.triggerCameraShake?.(strength * Math.min(0.85, w.weight * (missile ? 0.64 : 0.43)), normal);
     bot.armor.material.emissive.set(orange);
     bot.lights.material.color.setScalar(0.15);
     // Keep the two skinned draws. Only separate bone transforms, never clone geometry.
@@ -232,21 +286,29 @@ export class ScoutWrecks {
     for (let i = 0; i < w.count; i++) {
       const p = w.parts[i],
         joint = p.joint;
-      const center = a.copy(p.offset).applyQuaternion(joint.quaternion).add(joint.position);
+      const { half, offset } = w.shapes[i];
+      const center = a.copy(offset).applyQuaternion(joint.quaternion).add(joint.position);
       // Start on the open side of the contact plane, even after a wall strike.
       const depth = b.subVectors(center, w.mark.position).dot(normal);
-      center.addScaledVector(normal, Math.max(0, Math.max(...p.half) - depth));
+      b.copy(normal).applyQuaternion(p.rotation.copy(joint.quaternion).invert());
+      const extent = Math.abs(b.x) * half.x + Math.abs(b.y) * half.y + Math.abs(b.z) * half.z;
+      center.addScaledVector(normal, Math.max(0, extent - depth));
       const spread = missile ? 14 : w.attack === 'laser' ? 4 : 7;
       p.velocity
         .subVectors(center, w.impact)
         .normalize()
-        .multiplyScalar(spread)
+        .multiplyScalar(spread * w.weight)
         .addScaledVector(dir, w.attack === 'punch' ? 13 : 5);
       p.velocity.y += 4;
       p.velocity.addScaledVector(normal, Math.max(0, 3 + (i % 4) - p.velocity.dot(normal)));
-      p.spin.set(Math.sin(i + 2), 0.3 * Math.cos(i), Math.cos(i + 1)).multiplyScalar(6 + spread * 0.53);
-      if (physics?.createScrapBody) {
-        p.body ??= physics.createScrapBody(...p.half);
+      p.spin
+        .set(Math.sin(i + 2), 0.3 * Math.cos(i), Math.cos(i + 1))
+        .multiplyScalar((6 + spread * 0.53) / w.weight);
+      if (physics?.fitScrapBody) {
+        if (p.shape !== w.shapes[i]) {
+          p.body = physics.fitScrapBody(p.body, half);
+          p.shape = w.shapes[i];
+        }
         p.body.setEnabled(true);
         p.body.setTranslation(center, true);
         p.body.setRotation(joint.quaternion, true);
@@ -267,7 +329,8 @@ export class ScoutWrecks {
     bot.armor.material.emissiveIntensity = 0.36 * Math.exp(-age * 2);
     w.mark.material.uniforms.age.value = (2 * age) / (BURN + FADE);
     for (let i = 0; i < w.count; i++) {
-      const { joint, body, offset, velocity, spin } = w.parts[i];
+      const { joint, body, velocity, spin } = w.parts[i];
+      const { offset, half } = w.shapes[i];
       if (body) {
         joint.quaternion.copy(body.rotation());
         joint.position.copy(body.translation()).sub(a.copy(offset).applyQuaternion(joint.quaternion));
@@ -284,19 +347,25 @@ export class ScoutWrecks {
       }
       if (w.smoke > 0 || age >= BURN) continue;
       if (w.attack === 'laser' && age < 1.1) {
-        a.set(-0.21, 0, 0.19).applyQuaternion(joint.quaternion).add(joint.position);
-        b.set(0.21, 0, 0.19).applyQuaternion(joint.quaternion).add(joint.position);
-        this.fx.emit(STREAK, a, orange, 0.088, 0.115, b);
+        a.set(-0.21, 0, 0.19)
+          .multiplyScalar(w.size)
+          .applyQuaternion(joint.quaternion)
+          .add(joint.position);
+        b.set(0.21, 0, 0.19)
+          .multiplyScalar(w.size)
+          .applyQuaternion(joint.quaternion)
+          .add(joint.position);
+        this.fx.emit(STREAK, a, orange, 0.088 * w.size, 0.115, b);
       }
       if (i < (this.fx.low ? 1 : 3)) {
         const pos = a.copy(offset).applyQuaternion(joint.quaternion).add(joint.position);
         // Let flames rise from the exposed upper surface.
-        pos.y += i === 0 ? 0.61 : 0.34;
-        const puff = this.fx.emit(SMOKE, pos, 0x383444, 0.41, 1.1, pos, 1.08);
+        pos.y += Math.max(half.x, half.y, half.z) * 0.9;
+        const puff = this.fx.emit(SMOKE, pos, 0x383444, 0.41 * w.weight, 1.1, pos, 1.08 * w.weight);
         puff.velocity.set(0.72, 2.45, 0.18);
         if (age < 4.5) {
           const heat = 1 - T.MathUtils.smoothstep(age, 2.7, 4.5);
-          const flame = this.fx.emit(FIRE, pos, orange, (i ? 0.37 : 0.59) * heat, 0.25);
+          const flame = this.fx.emit(FIRE, pos, orange, (i ? 0.37 : 0.59) * heat * w.weight, 0.25);
           flame.velocity.set(Math.sin(age * 33) * 0.46, 1.75, 0.14);
         }
       }
@@ -321,9 +390,9 @@ export class ScoutWrecks {
         else this.fall(w, dt, player, camera);
       }
       w.fresh = false;
-      const power = w.broken
-        ? 130 * Math.max(0, 1 - w.age / 0.225) ** 2
-        : 24 * Math.max(0, 1 - w.age / 0.09);
+      const power =
+        w.size *
+        (w.broken ? 130 * Math.max(0, 1 - w.age / 0.225) ** 2 : 24 * Math.max(0, 1 - w.age / 0.09));
       if (power > light.intensity) {
         light.intensity = power;
         light.color.set(w.broken ? orange : white);
