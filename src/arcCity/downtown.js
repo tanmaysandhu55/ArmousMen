@@ -17,6 +17,11 @@ const WET_ASPHALT = /* glsl */ `
     vec3 ray=reflect(-eye,vec3(0.,1.,0.));
     float glancing=1.-clamp(eye.y,0.,1.);
     float film=smoothstep(.27,.71,s.g+.25*(b.r-.5));
+    #ifdef CITY_SURFACES
+      // Break up only the reflected film. Leave markings and road width intact.
+      ray=reflect(-eye,normalize(mix(vec3(0.,1.,0.),n,.34*detail)));
+      film=clamp(film+detail*(.76-roughness)*1.6,0.,1.);
+    #endif
     float gleam=.12+.38*glancing*glancing;
     vec3 vault=mix(vec3(.38,.48,.72),vec3(.095,.13,.33),night);
     vault+=vec3(1.,.41,.14)*pow(max(0.,dot(ray,sun)),17.)*(1.-night);
@@ -97,6 +102,8 @@ export async function buildArcDowntown(ctx, onProgress) {
 
   if (onProgress) await onProgress(0.1);
   const atlases = buildArcAtlases(ctx.renderer.capabilities.getMaxAnisotropy());
+  const surfaces = ctx.surfaces?.uniforms;
+  if (ctx.surfaces) atlases.facadeTex.addEventListener('dispose', ctx.surfaces.dispose);
   if (ctx.rain) {
     ctx.rain.value = atlases.rainTex;
   }
@@ -134,12 +141,15 @@ export async function buildArcDowntown(ctx, onProgress) {
   const pigments = palette(ctx);
 
   batches.horizon.build(ctx, { name: 'ArcCityHorizon', shadow: false }, true);
-  batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true }, true);
+  batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true, uniforms: surfaces }, true);
   batches.facade.build(ctx, {
     name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: true,
-    uniforms: { facadeRoughness: { value: atlases.facadeRoughness } },
+    uniforms: { ...surfaces, facadeRoughness: { value: atlases.facadeRoughness } },
   }, true);
-  batches.roads.build(ctx, { name: 'ArcCityRoads', map: atlases.roadTex, alphaTest: 0, shadow: false, finish: WET_ASPHALT }, true);
+  batches.roads.build(ctx, {
+    name: 'ArcCityRoads', map: atlases.roadTex, alphaTest: 0, shadow: false,
+    finish: WET_ASPHALT, uniforms: surfaces,
+  }, true);
   batches.signs.build(
     ctx,
     { name: 'ArcCitySigns', map: atlases.signTex, alphaTest: 0.25, shadow: false, finish: NEON_FLICKER_FINISH },

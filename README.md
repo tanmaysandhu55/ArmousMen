@@ -6,3 +6,18 @@ An open-city 3D aerial flight & combat game built with Three.js and Rapier3D phy
 
 - **City, Sky, Shaders & Post-Processing**: Ported from **[Swingverse](https://github.com/earthtojake/swingverse)** by Thompson Labs LLC, licensed under the MIT License (see [SWINGVERSE_LICENSE.txt](./SWINGVERSE_LICENSE.txt)).
 - **Player Rig, Physics, Flight, Combat, Waves, Audio & Armory UI**: Original ArmousMen / IronMen Game systems using Three.js and `@dimforge/rapier3d-compat`.
+
+## City textures
+
+The city shares one KTX2 array across concrete, brick, glass, metal and asphalt.
+Its source is the project's Swingverse material swatches, copyright 2026
+Thompson Labs LLC, used under the [MIT license](./SWINGVERSE_LICENSE.txt).
+Run `npm run bake:surfaces` to regenerate `src/arcCity/surfaces.ktx2` after
+editing the swatches or bake settings. Commit the generated file with any changes.
+
+The array packs linear color and metalness into one layer per material. A second
+layer stores normal XY, roughness and ambient occlusion. Zlib compresses the
+download. The browser inflates it once and generates mipmaps for the shared
+RGBA8 array. High fades this detail out by 105 world units and Medium by 52.
+Starting on Low skips the download. Switching back to Low keeps a loaded array
+available for reuse while disabling the extra samples.

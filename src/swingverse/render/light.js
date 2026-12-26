@@ -65,6 +65,7 @@ export function paintStudio(ctx) {
     const defines={FACETS:1}
     if (ctx.arcCity)defines.ARC_CITY=1
     if (dynamic)defines.IN_MOTION=1
+    if (uniforms.citySurfaces)defines.CITY_SURFACES=1
     if (uniforms.facadeRoughness)defines.FACADE_ROUGHNESS=1
     if(map){
       defines.CARD=1

@@ -2,6 +2,13 @@ uniform float time, wind, paint, night, coverage, cutoff;
 uniform vec3 sun;
 uniform vec4 tone, grade;
 uniform sampler2D strokeSheet;
+#ifdef CITY_SURFACES
+uniform highp sampler2DArray citySurfaces;
+uniform float detailRange;
+// Even layers are linear tint + metalness. Odd layers are normal XY,
+// roughness and cavity occlusion. Indices follow bake-city-materials.mjs.
+const int materialLayer[16]=int[16](-1,2,0,-1,6,6,-1,-1,4,-1,-1,-1,8,-1,-1,-1);
+#endif
 #ifdef FACADE_ROUGHNESS
 uniform sampler2D facadeRoughness;
 #endif
@@ -105,7 +112,7 @@ void main(){
   float shininess=mix(23.,90.,glass);
 #ifdef ARC_CITY
   // The existing weave stores gloss in alpha. Convert it to roughness for
-  // untextured brick, stone, iron, zinc and glass without an extra lookup.
+  // base shading on brick, stone, iron, zinc and glass.
   float grain=.5-w.a;
   float roughness=.5;
   #ifdef FACADE_ROUGHNESS
@@ -115,6 +122,51 @@ void main(){
     if(k==1||k==2)roughness=(k==1?.91:.83)+grain*.15;
     if(k==4||k==5)roughness=(k==4?.41:.32)+grain*.26;
     if(k==8)roughness=.15+grain*.12;
+  #endif
+  #ifdef CITY_SURFACES
+    float metalness=0.,occlusion=1.,detail=0.;
+    int layer=materialLayer[k];
+    vec2 materialUV=page/tileSize[k];
+    #ifdef FACADE_ROUGHNESS
+      // The mask distinguishes panes and frames from the wall underneath.
+      // Both brick layouts occupy odd columns of alternate atlas rows.
+      vec2 tile=mod(floor(vCard*vec2(8.,4.)),2.);
+      bool brickWall=tile.x>.5&&tile.y>.5;
+      if(k==8){
+        layer=roughness<.26?4:(roughness<.56?6:(brickWall?2:0));
+      }
+    #endif
+    // Take gradients before branching so the mip choice stays stable at
+    // material boundaries and along the edge of the detail radius.
+    vec2 gradX=dFdx(materialUV),gradY=dFdy(materialUV);
+    if(layer>=0&&dist<detailRange){
+      detail=1.-smoothstep(.42*detailRange,detailRange,dist);
+      #ifdef FACADE_ROUGHNESS
+        // The material mask is filtered. Soften the transition across pane
+        // edges rather than treating every mixed texel as a metal frame.
+        if(layer==6)detail*=smoothstep(.26,.36,roughness)*(1.-smoothstep(.44,.56,roughness));
+      #endif
+      vec4 pigment=textureGrad(citySurfaces,vec3(materialUV,float(layer)),gradX,gradY);
+      vec4 packedSurface=textureGrad(citySurfaces,vec3(materialUV,float(layer+1)),gradX,gradY);
+      // Keep the palette and room colors. The tint is a linear multiplier
+      // around neutral gray, converted to the painter's working space.
+      base*=mix(vec3(1.),sqrt(2.*pigment.rgb),detail);
+      metalness=pigment.a*detail;
+      occlusion=mix(1.,packedSurface.a,detail);
+      roughness=mix(roughness,packedSurface.b,detail*(k==8?.56:.78));
+      // The tangent axes must match the world-space projection of page.
+      vec2 slope=packedSurface.rg*2.-1.;
+      vec3 offset=an.y>max(an.x,an.z)?vec3(slope.x,0.,slope.y):
+                  (an.z>an.x?vec3(slope,0.):vec3(0.,slope.y,slope.x));
+      offset-=N*dot(N,offset);
+      float nz=sqrt(max(.001,1.-dot(slope,slope)));
+      float normalWeight=layer==4?.22:(layer==6?.42:.72);
+      n=normalize(mix(n,normalize(N*nz+offset),detail*normalWeight));
+      if(k==12){
+        spec=mix(spec,.025+.47*(1.-roughness),detail);
+        shininess=mix(shininess,mix(65.,9.,roughness),detail);
+      }
+    }
   #endif
   if(k==1||k==2||k==4||k==5||k==8){
     roughness=clamp(roughness,.09,.98);
@@ -209,6 +261,19 @@ void main(){
 #endif
   // Flint on the turned metal, the blue violet of the city in window panes.
   vec3 fresnel=skyglaze*(.64+paint*(b.r-.5)*.98);
+#ifdef CITY_SURFACES
+  ambient*=occlusion;
+  if(metalness>.001){
+    // Tinted metal returns more of the sky and less diffuse light.
+    vec3 conductor=mix(base,vec3(1.),rim*rim);
+    direct*=1.-.55*metalness;
+    glints*=mix(vec3(1.),conductor*1.5,metalness);
+    #ifdef ENVMAP_TYPE_CUBE_UV
+      vec3 reflection=textureCubeUV(skyMap,reflect(-eye,n),roughness).rgb;
+      fresnel=mix(fresnel,skyPaint(reflection)*conductor*occlusion,metalness*.62);
+    #endif
+  }
+#endif
   vec3 lit=ambient+direct+glints+fresnel;
 #ifdef MEMBRANE
   // Dark matte bitumen, repaired with a much glossier tar. The water

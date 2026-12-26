@@ -3,6 +3,8 @@ import { createSkyLighting } from '../swingverse/render/skyLighting.js';
 import { MULTIVERSE_THEMES } from './multiverse.js';
 import { makeStage, makeRenderer } from '../swingverse/render/index.js';
 import { sheetBudget } from '../swingverse/render/budget.js';
+import { createCitySurfaces } from '../arcCity/surfaces.js';
+import surfacesUrl from '../arcCity/surfaces.ktx2?url';
 import { buildArcDowntown } from '../arcCity/downtown.js';
 import { QUALITY_PRESETS, getInitialQualityKey, createCityQuality } from './qualitySettings.js';
 import sundownUrl from '../swingverse/art/sundown.webp?url';
@@ -84,6 +86,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
     quality,
   });
 
+  stage.surfaces = createCitySurfaces(surfacesUrl, renderer.capabilities.getMaxAnisotropy());
   const resize = (w, h) => {
     const dpr = Math.min(window.devicePixelRatio || 1, activePreset.maxDpr);
     const scale = dpr * activePreset.renderScale;
@@ -94,6 +97,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
     const next = QUALITY_PRESETS[presetKey];
     if (!next) return activePreset.key;
     activePreset = next;
+    stage.surfaces.setQuality(next.key);
     stage.quality.setLevel(next.swingverseLevel);
     stage.shadowInterval = next.shadowInterval;
     stage.print?.tune({
