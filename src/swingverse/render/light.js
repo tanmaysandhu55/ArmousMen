@@ -83,6 +83,7 @@ export function paintStudio(ctx) {
       mat.onBeforeCompile=block.compile
       mat.onBeforeRender=block.before
     }
+    ctx.skyLighting?.bind(mat)
     mat.userData.cutoutMap=map
     mat.userData.cutoff=alphaTest
     return mat

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSkyLighting } from '../swingverse/render/skyLighting.js';
 import { MULTIVERSE_THEMES } from './multiverse.js';
 import { makeStage, makeRenderer } from '../swingverse/render/index.js';
 import { sheetBudget } from '../swingverse/render/budget.js';
@@ -7,62 +8,6 @@ import { QUALITY_PRESETS, getInitialQualityKey, createCityQuality } from './qual
 import sundownUrl from '../swingverse/art/sundown.webp?url';
 import eastUrl from '../swingverse/art/east.webp?url';
 import flightUrl from '../swingverse/art/flight.webp?url';
-
-function generateSwingverseEnvironment(renderer, sunDir) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-
-  // Gradient twilight dome matching Swingverse sundown.webp + wash.frag irradiance
-  const domeGeo = new THREE.SphereGeometry(24, 32, 20);
-  const domeMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    depthTest: false,
-    uniforms: { uSunDir: { value: sunDir.clone().normalize() } },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uSunDir;
-      varying vec3 vDir;
-      void main() {
-        vec3 d = normalize(vDir);
-        float y = clamp(d.y, -1.0, 1.0);
-        float sunAmt = pow(max(0.0, dot(d, uSunDir)), 4.0);
-        float sunHot = pow(max(0.0, dot(d, uSunDir)), 28.0);
-        // A cool sky, dark street and warm window bands give curved metal
-        // distinct reflection edges. This runs only during the PMREM bake.
-        vec3 zenith = vec3(0.32, 0.50, 0.85);
-        vec3 horizon = vec3(1.05, 0.76, 0.58);
-        vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.75, y));
-        float sector = atan(d.x, d.z + 0.00001) * 5.092958;
-        float block = floor(sector);
-        float height = 0.05 + 0.26 * fract(sin(block * 12.9898) * 43758.5453);
-        float skyline = 1.0 - smoothstep(height - 0.012, height, y);
-        float glass = smoothstep(0.08, 0.16, fract(sector)) * smoothstep(-0.2, 0.08, y);
-        vec3 street = vec3(0.095, 0.085, 0.135) + glass * vec3(0.09, 0.13, 0.21);
-        float windows = step(0.75, fract(44.0 * y)) * glass;
-        street += windows * vec3(0.75, 0.40, 0.16);
-        col = mix(col, street, skyline);
-        float strip = 1.0 - smoothstep(0.035, 0.12, abs(y - 0.59));
-        col += vec3(1.35, 1.65, 2.0) * strip * smoothstep(-0.6, 0.5, d.z);
-        col += vec3(0.86, 0.50, 0.22) * sunAmt + vec3(3.2, 2.2, 1.35) * sunHot;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  envScene.add(new THREE.Mesh(domeGeo, domeMat));
-
-  const envRT = pmrem.fromScene(envScene, 0.03);
-  domeGeo.dispose();
-  domeMat.dispose();
-  pmrem.dispose();
-  return envRT.texture;
-}
 
 async function loadPaintingTexture(url, name) {
   const tex = new THREE.Texture();
@@ -166,13 +111,13 @@ export async function createSwingverseWorld(canvas, onProgress) {
 
   applyQuality(activePreset.key);
 
+  stage.skyLighting = createSkyLighting(stage, sky, MULTIVERSE_THEMES);
   const builtArc = await buildArcDowntown(stage, onProgress);
   // Re-apply preset after build in case finish/freeze expects initial quality
   applyQuality(activePreset.key);
 
   const { scene, camera } = stage;
   const sunDir = stage.u.sun.value.clone().normalize();
-  scene.environment = generateSwingverseEnvironment(renderer, sunDir);
   // Custom city materials already model aerial perspective. Standard Three.js
   // materials (vehicles, drones, suit) need a matching falloff of their own.
   const dayMist = new THREE.Color(0x9a97ba);
@@ -248,7 +193,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
   function update(dt, elapsed, coreHpRatio = 1) {
     const weights = stage.u.themeWeights.value;
     scene.fog.color.lerpColors(dayMist, nightMist, weights.y).lerp(canyonMist, weights.z);
-    scene.environmentIntensity = 1 - 0.44 * weights.y;
+    scene.environmentIntensity = 1.14 + 0.38 * weights.y - 0.18 * weights.z;
     coreOrb.rotation.y += dt * 1.1;
     coreOrb.rotation.x = Math.sin(elapsed * 1.4) * 0.22;
     coreHalo.rotation.x = Math.PI / 2 + Math.sin(elapsed * 0.9) * 0.35;

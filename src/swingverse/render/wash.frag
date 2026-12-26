@@ -284,6 +284,9 @@ void main(){
     float steps=floor(atan(ray.x,ray.z)*7.+floor(p.y*.035)*1.7);
     float skyline=-.1+.2*fract(sin(steps*12.9898)*43758.5453);
     vec3 mirror=mix(low,high,smoothstep(.02,.62,ray.y));
+    #ifdef ENVMAP_TYPE_CUBE_UV
+      mirror=mix(mirror,reflectedSky(ray,5.),.72);
+    #endif
     float blocks=1.-smoothstep(skyline-.012,skyline+.012,ray.y);
     mirror=mix(mirror,mix(vec3(.14,.11,.34),vec3(.035,.045,.12),night)+.3*bounce,blocks*.8);
     // Two broad bars of shine cross the wall and slide as we pass.

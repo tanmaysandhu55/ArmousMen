@@ -152,6 +152,9 @@ export function buildWater(ctx) {
         float sunward=max(0.,dot(ray,sun));
         vec3 sky=mix(vec3(.64,.48,.56),vec3(.15,.41,.68),smoothstep(.0,.7,ray.y));
         sky=mix(vec3(.075,.10,.29),sky,daylight);
+        #ifdef ENVMAP_TYPE_CUBE_UV
+          sky=mix(sky,reflectedSky(ray,4.),.66);
+        #endif
         vec3 deep=mix(vec3(.015,.053,.125),vec3(.026,.215,.29),daylight);
         vec3 color=mix(deep,sky,.28+.55*grazing*grazing);
         color+=vec3(.08,.16,.21)*tilt.y;
@@ -176,6 +179,7 @@ export function buildWater(ctx) {
         gl_FragColor=vec4(linearPaint(air(max(color,vec3(.001)),surface)),1.);
       }`,
   });
+  ctx.skyLighting?.bind(material);
   material.addEventListener('dispose', () => {
     normals.dispose();
     banks.dispose();

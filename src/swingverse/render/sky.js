@@ -140,6 +140,20 @@ export function firmament(ctx,sky){
           air=mix(air,mix(distant,vec3(.08,.07,.20),night),haze);
           air=sRGBTransferEOTF(vec4(clamp(air,0.,1.),1.)).rgb+max(air-1.,0.);
         #endif
+        #ifdef SKY_CAPTURE
+          // Extend the panorama below the horizon with dim reflected street
+          // light. Restore the solar peak lost in the painted source images.
+          vec3 ground=mix(vec3(.069,.059,.113),vec3(.021,.024,.086),cyberW);
+          ground=mix(ground,vec3(.155,.052,.029),canyonW);
+          float block=floor(arc*10.186);
+          float roof=.014+.092*fract(sin(block*12.9898)*43758.5453);
+          float walls=1.-smoothstep(roof-.011,roof+.011,height);
+          float panes=smoothstep(-.18,.01,height)*smoothstep(.18,.29,fract(arc*10.186));
+          vec3 bounce=mix(vec3(.35,.21,.13),vec3(.04,.36,.59),cyberW);
+          ground+=panes*(.22+.85*step(.76,fract(height*31.)))*bounce;
+          air=mix(air*1.5,ground,walls);
+          air+=vec3(11.,7.2,3.8)*disc*(1.-cyberW);
+        #endif
         gl_FragColor=vec4(air,1.);
       }`,
     side:T.BackSide,depthWrite:false
@@ -148,5 +162,7 @@ export function firmament(ctx,sky){
   shell.name='Evening sky'
   shell.frustumCulled=false
   shell.renderOrder=1000
+  mat.addEventListener('dispose',()=>ctx.skyLighting?.dispose())
   ctx.scene.add(shell)
+  return shell
 }

@@ -3,6 +3,16 @@
 export const aerial = /* glsl */`
 uniform vec2 mist;
 #ifdef ARC_CITY
+#ifdef ENVMAP_TYPE_CUBE_UV
+uniform sampler2D skyMap;
+#include <cube_uv_reflection_fragment>
+// One prefiltered level per surface. Convert back into paint space only
+// for these custom materials, which linearize after fog and tinting.
+vec3 reflectedSky(vec3 ray,float mip){
+  vec3 light=bilinearCubeUV(skyMap,ray,mip);
+  return sRGBTransferOETF(vec4(min(light,1.),1.)).rgb+max(light-1.,0.);
+}
+#endif
 // City atlases and palette swatches use display values. The shared scene
 // buffer also receives linear PBR lighting and additive effects.
 vec3 linearPaint(vec3 rgb){
