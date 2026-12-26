@@ -21,3 +21,11 @@ download. The browser inflates it once and generates mipmaps for the shared
 RGBA8 array. High fades this detail out by 105 world units and Medium by 52.
 Starting on Low skips the download. Switching back to Low keeps a loaded array
 available for reuse while disabling the extra samples.
+
+## Emission maps
+
+Window occupancy, sign lettering, street lamp lenses and jet exhaust use
+original procedural masks generated locally. They require no external assets
+or extra downloads. Signs pack coverage into the existing atlas alpha channel.
+The other masks use about 1.35 MiB combined including mipmaps. Street lamps
+reuse the existing light budget, and the jet mask follows the suit glow color.

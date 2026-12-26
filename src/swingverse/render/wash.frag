@@ -9,6 +9,12 @@ uniform float detailRange;
 // roughness and cavity occlusion. Indices follow bake-city-materials.mjs.
 const int materialLayer[16]=int[16](-1,2,0,-1,6,6,-1,-1,4,-1,-1,-1,8,-1,-1,-1);
 #endif
+#ifdef WINDOW_EMISSION
+uniform sampler2D windowEmission;
+#endif
+#ifdef LAMP_EMISSION
+uniform sampler2D lampEmission;
+#endif
 #ifdef FACADE_ROUGHNESS
 uniform sampler2D facadeRoughness;
 #endif
@@ -107,6 +113,14 @@ void main(){
   float glow=vSurface.y;
   if(k==15&&glow==0.)glow=1.;
   if(glow<0.)glow=-glow*mix(.35,1.,night);
+  #ifdef SIGN_EMISSION
+    // The sign's opaque backing occupies the bottom of the alpha range.
+    glow*=clamp((mark.a-128./255.)*(255./127.),0.,1.)*1.18;
+  #endif
+  #ifdef LAMP_EMISSION
+    float lens=texture2D(lampEmission,vCard).r;
+    if(vSurface.y<0.)glow=-vSurface.y*mix(.71,1.,night)*(.22+1.03*lens);
+  #endif
   float spec=finish[k]*(w.a*1.58+.21);
   float glass=k==8?1.:0.;
   float shininess=mix(23.,90.,glass);
@@ -179,11 +193,11 @@ void main(){
 #endif
 #ifdef CARD
 #ifdef ARC_CITY
-  // The atlas supplies each room's hue. Only bright panes emit light.
-  if((k==8||k==1||k==2)&&glow>0.){
-    float lamp=smoothstep(.69,.94,max(mark.r,max(mark.g,mark.b)));
-    glow=.035+lamp*(1.08+.48*night);
-  }
+  #ifdef WINDOW_EMISSION
+    // The mask follows lit glass across all facade variants, independent of paint.
+    float roomLight=texture2D(windowEmission,vCard).r;
+    glow=roomLight*(1.57+.84*night);
+  #endif
 #else
   if(k==8&&glow>.3&&tone.w>.001){
     // The same few rooms repeat along a block. Give each its own lamp:

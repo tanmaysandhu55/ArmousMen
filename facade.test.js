@@ -18,6 +18,7 @@ test('facade variants remain inside 32 distinct, padded atlas cells', () => {
 
 test('the city atlas lights a minority of panes with varying brightness and capped anisotropy', () => {
   const glass = new Set(['#364060', '#353754', '#283d64', '#2f344d', '#2b4159', '#202845']);
+  const panes = [], titles = [], backings = [];
   let windows = 0,
     lit = 0,
     lastPane = false;
@@ -28,7 +29,12 @@ test('the city atlas lights a minority of panes with varying brightness and capp
       createLinearGradient() {
         return { addColorStop() {} };
       },
-      fillRect() {
+      fillText(text) {
+        if (text === 'ARC SPIRE') titles.push(this.globalAlpha);
+      },
+      fillRect(x, y, w, h) {
+        if (this.fillStyle === '#162848' && w === 256 && h === 256) backings.push(this.globalAlpha);
+        if (lastPane) panes.push({ x, y, w, h, on: this.fillStyle !== '#aac9ed' });
         if (lastPane && this.fillStyle !== '#aac9ed') {
           lit++;
           lamps.add(this.fillStyle);
@@ -43,7 +49,7 @@ test('the city atlas lights a minority of panes with varying brightness and capp
   const old = globalThis.document;
   try {
     globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
-    const { facadeTex, roadTex, signTex, facadeRoughness } = buildArcAtlases(16);
+    const { facadeTex, roadTex, signTex, facadeRoughness, windowEmission, lampEmission } = buildArcAtlases(16);
     for (const tex of [facadeTex, roadTex, signTex]) {
       assert.equal(tex.anisotropy, tex === facadeTex ? 8 : 4);
       assert.equal(tex.minFilter, LinearMipmapLinearFilter);
@@ -73,10 +79,38 @@ test('the city atlas lights a minority of panes with varying brightness and capp
       assert.ok(sample(FACADE_TILE.COPPER_RIBBON, i, 0.03, 0.01) < 0.45);
       assert.ok(sample(FACADE_TILE.STOREFRONT, i, 0.08, 0.55) < 0.2);
     }
+    assert.deepEqual(backings, [0.5]);
+    assert.equal(titles.length, 1);
+    assert.ok(titles[0] > backings[0]);
+    for (const mask of [windowEmission, lampEmission]) {
+      assert.equal(mask.format, RedFormat);
+      assert.equal(mask.colorSpace, NoColorSpace);
+      assert.ok(mask.generateMipmaps);
+    }
+    const pixels = windowEmission.image.data;
+    assert.equal(pixels.length, 1024 * 1024);
+    const lightAt = (x, y) => pixels[(1023 - Math.floor(y / 2)) * 1024 + Math.floor(x / 2)];
+    const strengths = new Set();
+    for (const { x, y, w, h, on } of panes) {
+      // Sample below the blinds and between the vertical bars.
+      const light = lightAt(x + w * 0.2, y + h * 0.72);
+      assert.equal(light > 0, on);
+      if (on) strengths.add(light);
+      assert.equal(lightAt(x + w * 0.2, y + h * 0.95), 0);
+    }
+    assert.ok(strengths.size > 50);
+    const lens = lampEmission.image.data;
+    assert.ok(lens[16 * 64 + 5] > lens[16 * 64]);
+    const freed = new Set();
+    for (const map of [windowEmission, lampEmission]) {
+      map.addEventListener('dispose', () => freed.add(map));
+    }
+    signTex.dispose();
     let released = false;
     facadeRoughness.addEventListener('dispose', () => { released = true; });
     facadeTex.dispose();
     assert.ok(released);
+    assert.equal(freed.size, 2);
     assert.ok(windows > 800);
     assert.ok(lit / windows > 0.09 && lit / windows < 0.22, lit + '/' + windows);
     assert.ok(lamps.size > 6 && intensities.size > 50);

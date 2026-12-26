@@ -51,6 +51,33 @@ function metalRoughness() {
   return map;
 }
 
+// The additive jets share one linear mask. V runs from nozzle to plume tip.
+// MeshBasicMaterial samples alphaMap in green, leaving the suit tint intact.
+let exhaust;
+function jetEmission() {
+  if (exhaust) return exhaust;
+  const size = 64;
+  const pixels = new Uint8Array(size * size * 2);
+  for (let y = 0; y < size; y++) {
+    const v = y / (size - 1);
+    for (let x = 0; x < size; x++) {
+      const angle = 2 * Math.PI * x / size;
+      const streak = Math.cos(6 * angle + v * 3);
+      const bands = Math.cos(22 * v + 0.6 * streak);
+      const power = (1 - v * v) * (0.79 + 0.14 * bands + 0.07 * streak);
+      pixels[2 * (y * size + x) + 1] = Math.round(255 * power);
+    }
+  }
+  exhaust = new THREE.DataTexture(pixels, size, size, THREE.RGFormat);
+  exhaust.name = 'Jet emission';
+  exhaust.wrapS = THREE.RepeatWrapping;
+  exhaust.generateMipmaps = true;
+  exhaust.minFilter = THREE.LinearMipmapLinearFilter;
+  exhaust.magFilter = THREE.LinearFilter;
+  exhaust.needsUpdate = true;
+  return exhaust;
+}
+
 export function createSuitMaterials(colors) {
   const roughnessMap = metalRoughness();
   const primary = new THREE.MeshStandardMaterial({
@@ -81,6 +108,7 @@ export function createSuitMaterials(colors) {
   // Preserve hdr.a = 1.0 so Swingverse's finish.frag does not apply edgeActor dark outlines to thruster cones
   const flame = new THREE.MeshBasicMaterial({
     color: colors.glow,
+    alphaMap: jetEmission(),
     transparent: true,
     opacity: 0.85,
     depthWrite: false,
@@ -145,6 +173,8 @@ export function createSuitMaterials(colors) {
     }),
     flame,
     flameCore,
+    // Keep the untextured core for blade edges, light pips and nozzle orbs.
+    jetCore: Object.assign(flameCore.clone(), { alphaMap: flame.alphaMap }),
     fxAdditive,
     fxGold,
   };
@@ -760,7 +790,7 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
       const outer = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.56, 10), flame);
       outer.rotation.x = Math.PI;
       outer.position.set(0, -0.26, 0);
-      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.36, 8), materials.flameCore);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.36, 8), materials.jetCore);
       inner.rotation.x = Math.PI;
       inner.position.set(0, -0.16, 0);
       palmFlame.add(outer, inner);
@@ -892,7 +922,7 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
       const outer = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.88, 10), flame);
       outer.rotation.x = Math.PI;
       outer.position.set(0, -0.42, 0);
-      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.52, 8), materials.flameCore);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.056, 0.52, 8), materials.jetCore);
       inner.rotation.x = Math.PI;
       inner.position.set(0, -0.24, 0);
       bootFlame.add(outer, inner);
@@ -921,13 +951,18 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
     microGeoOuter.translate(0, -0.21, 0);
     const microGeoCore = new THREE.ConeGeometry(0.028, 0.24, 6);
     microGeoCore.translate(0, -0.12, 0);
+    // Side jets attach at the narrow end, opposite the boot and palm cones.
+    for (const geo of [microGeoOuter, microGeoCore]) {
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+    }
 
     const makeMicroJet = (parent, pos, dirEuler, side) => {
       const grp = new THREE.Group();
       grp.position.copy(pos);
       grp.rotation.set(dirEuler.x, dirEuler.y, dirEuler.z);
       const outer = new THREE.Mesh(microGeoOuter, flame);
-      const core = new THREE.Mesh(microGeoCore, materials.flameCore);
+      const core = new THREE.Mesh(microGeoCore, materials.jetCore);
       grp.add(outer, core);
       grp.visible = false;
       parent.add(grp);

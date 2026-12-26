@@ -54,31 +54,30 @@ const layouts = {
   obsidian: [6, 8, 0.11, 0.07],
 };
 
-// All four lighting variants share the same masonry, frames and panes.
-// Store that layout once at half scale in a linear, single-channel map.
-function facadeFinish() {
-  const size = 512;
+// Half-resolution single-channel masks. Only roughness repeats across
+// the four variants. Each variant has its own occupied rooms.
+function facadeMask(size, name) {
   const data = new Uint8Array(size * size);
   const map = new DataTexture(data, size, size, RedFormat);
-  map.name = 'Facade roughness';
+  map.name = name;
   map.wrapS = map.wrapT = RepeatWrapping;
   map.generateMipmaps = true;
   map.minFilter = LinearMipmapLinearFilter;
   map.magFilter = LinearFilter;
   map.needsUpdate = true;
-  function rect(roughness, x, y, width, height) {
+  function rect(value, x, y, width, height) {
     const left = Math.round(x / 2), right = Math.round((x + width) / 2);
     const bottom = Math.round((y + height) / 2);
     for (let row = Math.round(y / 2); row < bottom; row++) {
       // Canvas coordinates start at the top. DataTexture starts at the bottom.
       const offset = (size - 1 - row) * size;
-      data.fill(Math.round(roughness * 255), offset + left, offset + right);
+      data.fill(Math.round(value * 255), offset + left, offset + right);
     }
   }
   return { map, rect };
 }
 
-function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish) {
+function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish, emit) {
   const palettes = {
     stone: { wall: '#9f909c', pier: '#beadb8', trim: '#4b4054', glass: '#364060', litA: '#ffd49c', litB: '#a8e3ff' },
     brick: { wall: '#8f4950', pier: '#ab6363', trim: '#433144', glass: '#353754', litA: '#ffc886', litB: '#ffd4df' },
@@ -126,6 +125,10 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish) {
       grad.addColorStop(1, '#312640');
       g.fillStyle = grad;
       g.fillRect(bx + 13, oy + 110, bw - 24, h - 130);
+      emit(0.72 + b * 0.08, bx + 13, oy + 18, bw - 24, 38);
+      emit(0.25 + b * 0.07, bx + 13, oy + 110, bw - 24, h - 130);
+      emit(0, bx + bw * 0.52, oy + 110, 4, h - 130);
+      emit(0, bx + 13, oy + 178, bw - 24, 4);
       finish?.(0.14, bx + 13, oy + 18, bw - 24, 38);
       finish?.(0.16, bx + 13, oy + 110, bw - 24, h - 130);
       finish?.(0.38, bx + bw * 0.52, oy + 110, 4, h - 130);
@@ -211,12 +214,23 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish) {
       finish?.(0.115 + ((row * 3 + col * 7) % 5) * 0.016, x, y, ww, wh);
       rect(pal.glass, x, y, ww, wh);
       if (rand() < occupancy) {
-        rect(rand() < 0.68 ? pal.litA : pal.litB, x, y, ww, wh, 0.65 + 0.35 * rand());
+        const hue = rand() < 0.68 ? pal.litA : pal.litB;
+        const strength = rand();
+        rect(hue, x, y, ww, wh, 0.65 + 0.35 * strength);
+        emit(0.48 + 0.44 * strength, x, y, ww, wh * 0.84);
+        emit(1, x, y, ww, wh * 0.09);
         // Recessed sill, ceiling strip and staggered interior partitions.
         rect('#fff5ce', x, y, ww, wh * 0.09, 0.58);
         rect(pal.trim, x, y + wh * 0.84, ww, wh * 0.16, 0.58);
-        if ((row + col) % 3 === 1) rect(pal.trim, x + ww * 0.66, y, ww * 0.09, wh, 0.43);
-        if (rand() < 0.6) rect(pal.trim, x, y, ww, wh * (0.14 + rand() * 0.45), 0.6);
+        if ((row + col) % 3 === 1) {
+          rect(pal.trim, x + ww * 0.66, y, ww * 0.09, wh, 0.43);
+          emit(0.12, x + ww * 0.66, y, ww * 0.09, wh);
+        }
+        if (rand() < 0.6) {
+          const blind = wh * (0.14 + rand() * 0.45);
+          rect(pal.trim, x, y, ww, blind, 0.6);
+          emit(0.15, x, y, ww, blind);
+        }
       } else {
         rect('#aac9ed', x, y, ww, wh, rand() * (masonry ? 0.13 : 0.32));
         rect('#f4c3b5', x, y, ww, wh * 0.25, 0.09);
@@ -224,12 +238,14 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish) {
       if (masonry) {
         rect(pal.trim, x, y + wh * 0.43, ww, 3);
         rect('#dfac89', x - 3, y + wh, ww + 6, 4, 0.85);
+        emit(0, x, y + wh * 0.43, ww, 3);
         finish?.(0.38, x, y + wh * 0.43, ww, 3);
         finish?.(0.82, x - 3, y + wh, ww + 6, 4);
         const panes = kind === 'loft' ? 3 : 2;
         for (let i = 1; i < panes; i++) {
           const divider = x + (ww * i) / panes - 1;
           rect(pal.trim, divider, y, 2, wh);
+          emit(0, divider, y, 2, wh);
           finish?.(0.38, divider, y, 2, wh);
         }
       } else if (kind === 'stone') {
@@ -240,7 +256,7 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish) {
   g.globalAlpha = 1;
 }
 
-function buildFacadeTexture(finish) {
+function buildFacadeTexture(finish, emit) {
   const c = makeCanvas(2048, 2048);
   const g = c.getContext('2d');
   const rand = makeRng(44192);
@@ -248,7 +264,7 @@ function buildFacadeTexture(finish) {
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 8; col++) {
       const kind = kinds[(row % 2) * 4 + (col % 4)];
-      drawFacadeTile(g, col * 256, row * 512, 256, 512, kind, rand, col < 4 && row < 2 ? finish : null);
+      drawFacadeTile(g, col * 256, row * 512, 256, 512, kind, rand, col < 4 && row < 2 ? finish : null, emit);
     }
   }
   const tex = new CanvasTexture(c);
@@ -363,6 +379,27 @@ function buildRoadTexture() {
   return tex;
 }
 
+function buildLampLens() {
+  // Six diffused LEDs behind one lens. Mipmaps merge them at street distance.
+  const w = 64, h = 32;
+  const data = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w, v = (y + 0.5) / h;
+      const edge = Math.min(1, 14 * Math.min(u, 1 - u), 6 * Math.min(v, 1 - v));
+      const led = Math.sin(6 * Math.PI * u) * Math.sin(Math.PI * v);
+      data[y * w + x] = Math.round(255 * edge * (0.55 + 0.45 * led * led));
+    }
+  }
+  const map = new DataTexture(data, w, h, RedFormat);
+  map.name = 'Street lamp lens';
+  map.generateMipmaps = true;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 function buildSignTexture() {
   const c = makeCanvas(1024, 512);
   const g = c.getContext('2d');
@@ -383,21 +420,29 @@ function buildSignTexture() {
     const row = Math.floor(idx / 4);
     const ox = col * w;
     const oy = row * h;
+    // Signs are opaque. Source-over on a half-alpha backing stores tube
+    // coverage in the upper half of alpha, including antialiased edges.
+    g.globalAlpha = 0.5;
     g.fillStyle = s.bg;
     g.fillRect(ox, oy, w, h);
+    g.globalAlpha = 1;
     g.strokeStyle = s.border;
     g.lineWidth = 10;
     g.strokeRect(ox + 12, oy + 12, w - 24, h - 24);
+    g.globalAlpha = 0.68;
     g.strokeStyle = s.accent;
     g.lineWidth = 3;
     g.strokeRect(ox + 22, oy + 22, w - 44, h - 44);
+    g.globalAlpha = 0.87;
     g.fillStyle = s.fg;
     g.textAlign = 'center';
     g.font = '900 32px sans-serif';
     g.fillText(s.title, ox + w * 0.5, oy + 114);
+    g.globalAlpha = 0.76;
     g.fillStyle = s.accent;
     g.font = 'bold 20px sans-serif';
     g.fillText(s.sub, ox + w * 0.5, oy + 162);
+    g.globalAlpha = 1;
     g.fillStyle = s.border;
     g.fillRect(ox + 42, oy + 188, w - 84, 6);
   });
@@ -505,17 +550,25 @@ function buildRainPuddleTexture() {
 }
 
 export function buildArcAtlases(maxAnisotropy = 1) {
-  const finish = facadeFinish();
+  const finish = facadeMask(512, 'Facade roughness');
+  const emission = facadeMask(1024, 'Window emission');
+  emission.map.anisotropy = Math.min(2, maxAnisotropy);
   finish.map.anisotropy = Math.min(4, maxAnisotropy);
   const atlases = {
-    facadeTex: buildFacadeTexture(finish.rect),
+    facadeTex: buildFacadeTexture(finish.rect, emission.rect),
+    windowEmission: emission.map,
+    lampEmission: buildLampLens(),
     facadeRoughness: finish.map,
     roadTex: buildRoadTexture(),
     signTex: buildSignTexture(),
     leafTex: buildLeafTexture(),
     rainTex: buildRainPuddleTexture(),
   };
-  atlases.facadeTex.addEventListener('dispose', () => finish.map.dispose());
+  atlases.facadeTex.addEventListener('dispose', () => {
+    finish.map.dispose();
+    emission.map.dispose();
+  });
+  atlases.signTex.addEventListener('dispose', () => atlases.lampEmission.dispose());
   for (const texture of [atlases.facadeTex, atlases.roadTex, atlases.signTex]) {
     texture.generateMipmaps = true;
     texture.minFilter = LinearMipmapLinearFilter;

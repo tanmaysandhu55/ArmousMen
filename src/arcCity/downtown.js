@@ -45,13 +45,20 @@ const WET_ASPHALT = /* glsl */ `
 `;
 
 const NEON_FLICKER_FINISH = /* glsl */ `
-  float neonSeed = fract(sin(dot(floor(p.xz * 0.25), vec2(12.9898, 78.233))) * 43758.5453);
+  // Keep each sign synchronized, and keep the street lamps steady.
+  #ifdef SIGN_EMISSION
+    vec2 neonCell = floor(vCard * vec2(4., 2.));
+  #else
+    vec2 neonCell = floor(p.xz * 0.25);
+  #endif
+  float neonSeed = fract(sin(dot(neonCell, vec2(12.9898, 78.233))) * 43758.5453);
   float flicker = neonSeed > 0.72
     ? (0.76 + 0.24 * step(0.18, fract(time * (1.7 + neonSeed * 2.5) + neonSeed * 19.0)))
     : (0.94 + 0.06 * sin(time * 2.4 + neonSeed * 12.0));
-  // Preserve the dark sign backing so only lettering and tubes pick up bloom.
-  float luminous=smoothstep(.52,1.,max(lit.r,max(lit.g,lit.b)));
-  lit *= mix(1.,flicker*(1.04+.30*night),luminous*step(.35,glow));
+  if (vSurface.y >= 0.) {
+    float luminous=smoothstep(.52,1.,max(lit.r,max(lit.g,lit.b)));
+    lit *= mix(1.,flicker*(1.04+.30*night),luminous*step(.35,glow));
+  }
 `;
 
 const LEAF_SWAY_DECL = /* glsl */ `
@@ -144,7 +151,11 @@ export async function buildArcDowntown(ctx, onProgress) {
   batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true, uniforms: surfaces }, true);
   batches.facade.build(ctx, {
     name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: true,
-    uniforms: { ...surfaces, facadeRoughness: { value: atlases.facadeRoughness } },
+    uniforms: {
+      ...surfaces,
+      facadeRoughness: { value: atlases.facadeRoughness },
+      windowEmission: { value: atlases.windowEmission },
+    },
   }, true);
   batches.roads.build(ctx, {
     name: 'ArcCityRoads', map: atlases.roadTex, alphaTest: 0, shadow: false,
@@ -152,12 +163,15 @@ export async function buildArcDowntown(ctx, onProgress) {
   }, true);
   batches.signs.build(
     ctx,
-    { name: 'ArcCitySigns', map: atlases.signTex, alphaTest: 0.25, shadow: false, finish: NEON_FLICKER_FINISH },
+    { name: 'ArcCitySigns', map: atlases.signTex, signEmission: true, alphaTest: 0.25, shadow: false, finish: NEON_FLICKER_FINISH },
     true
   );
   batches.neon.build(
     ctx,
-    { name: 'ArcCityNeon', shadow: false, finish: NEON_FLICKER_FINISH },
+    {
+      name: 'ArcCityNeon', shadow: false, finish: NEON_FLICKER_FINISH,
+      uniforms: { lampEmission: { value: atlases.lampEmission } },
+    },
     true
   );
   batches.leaves.build(

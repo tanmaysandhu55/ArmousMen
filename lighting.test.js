@@ -72,3 +72,22 @@ test('armor finishes share a linear, mipmapped green channel across suit changes
   assert.ok(Math.max(...green) / 255 * a.accent.roughness < 0.47);
   for (const mat of [...Object.values(a), ...Object.values(b)]) mat.dispose();
 });
+
+test('jet cones share a fading mask without tinting other suit effects', () => {
+  const colors = { primary: '#a51f38', secondary: '#dd982e', accent: '#444455', glow: '#58e1ff' };
+  const a = createSuitMaterials(colors);
+  const b = createSuitMaterials({ ...colors, glow: '#8822ff' });
+  const map = a.flame.alphaMap;
+  assert.equal(map, a.jetCore.alphaMap);
+  assert.equal(map, b.flame.alphaMap);
+  assert.equal(a.flameCore.alphaMap, null);
+  assert.equal(b.flame.color.getHex(), 0x8822ff);
+  assert.equal(map.format, T.RGFormat);
+  assert.equal(map.colorSpace, T.NoColorSpace);
+  const { data, width, height } = map.image;
+  for (let i = 0; i < width; i++) {
+    assert.ok(data[i * 2 + 1] > 180);
+    assert.equal(data[((height - 1) * width + i) * 2 + 1], 0);
+  }
+  for (const mat of [...Object.values(a), ...Object.values(b)]) mat.dispose();
+});

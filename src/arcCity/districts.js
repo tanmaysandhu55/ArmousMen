@@ -1,5 +1,5 @@
 import { NS_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES } from './layout.js';
-import { makeRng, matStyle, glassStyle, glowStyle, STEEL_TONES, STONE_TONES } from './palette.js';
+import { makeRng, matStyle, glassStyle, glowStyle, streetLamp, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
 import { addHelipad, addWaterTower } from './towers.js';
 import { river, quayLights } from './water.js';
@@ -63,6 +63,7 @@ const rose = glowStyle(0xff5e97, 1.54);
 
 function districtLamp(ctx, { structure, neon }, x, z, side, cool) {
   const tip = x + side * 2.15;
+  const lens = streetLamp(x, z, cool);
   // The pavement and arm already cover the post ends.
   structure.rod([x, 0.22, z], [x, 5.8, z], 0.13, trim, 5, 0.074, false);
   structure.beam([x, 5.76, z], [tip, 6.23, z], 0.11, 0.12, zinc);
@@ -72,7 +73,7 @@ function districtLamp(ctx, { structure, neon }, x, z, side, cool) {
     [tip + 0.58, 6.14, z - 0.19],
     [tip + 0.58, 6.14, z + 0.19],
     [tip - 0.58, 6.14, z + 0.19],
-    cool ? ice : gold,
+    lens,
   );
   ctx.light(tip, 5.94, z, 18, cool ? 0x5eceff : 0xffb366, 0.94);
 }

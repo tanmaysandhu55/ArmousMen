@@ -14,6 +14,16 @@ export const matStyle = (color, kind = 'stone', ao = 1, glow = 0) => ({ color, k
 export const glassStyle = (color = 0xdbeafe, glow = 0.72, ao = 1) => ({ color, kind: 'glass', glow, ao });
 export const glowStyle = (color, glow = 1.6) => ({ color, kind: 'light', glow, ao: 1 });
 
+// Negative glow marks dusk-sensitive lenses in the neon batch. Vary lamp
+// temperature and output by position without advancing the layout RNG.
+export function streetLamp(x, z, cool) {
+  const seed = Math.abs(Math.round(x * 31 + z * 17));
+  const level = 0.84 + (seed % 11) * 0.022;
+  const color = cool ? (seed % 3 ? 0x82dcff : 0xb8edff)
+    : (seed % 3 ? 0xffbf77 : 0xffdfa2);
+  return glowStyle(color, -2.05 * level);
+}
+
 export const BRICK_TONES = [
   0x7c4048, // dusk crimson brick
   0x8c4e4a, // warm terracotta brick

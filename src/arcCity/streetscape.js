@@ -5,7 +5,7 @@ import { SIGNAL_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES, NS_AVENUES, EW_STREET
 import { tileUV } from './atlas.js';
 import { river } from './water.js';
 import { buildDistricts } from './districts.js';
-import { makeRng, matStyle, glowStyle, STEEL_TONES } from './palette.js';
+import { makeRng, matStyle, glowStyle, streetLamp, STEEL_TONES } from './palette.js';
 
 function addRoadQuad(roads, x0, z0, x1, z1, y, uv, style = matStyle(0xffffff, 'asphalt', 1.0)) {
   roads.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], style, uv);
@@ -91,7 +91,8 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   const addStreetLamp = (x, y, z, armDx, armDz, isCyan = false) => {
     structure.rod([x, y, z], [x, y + 6.4, z], 0.14, poleMat, 6, 0.09);
     structure.beam([x, y + 6.2, z], [x + armDx, y + 6.5, z + armDz], 0.12, 0.12, poleMat);
-    neon.box(x + armDx, y + 6.32, z + armDz, 0.72, 0.18, 0.34, isCyan ? cyanLamp : amberLamp);
+    const lens = streetLamp(x, z, isCyan);
+    neon.box(x + armDx, y + 6.32, z + armDz, 0.72, 0.18, 0.34, lens);
     ctx.light(x + armDx, y + 5.8, z + armDz, 18, isCyan ? 0x6de6ff : 0xffbe76, 0.78);
     ctx.contact(x, y + 0.02, z, 0.65, 0.65, 0.35);
   };
