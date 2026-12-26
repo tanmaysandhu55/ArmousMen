@@ -485,7 +485,7 @@ export class IronManPlayer {
     return new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
   }
 
-  getMuzzleWorldPos(useChest = false) {
+  getMuzzleWorldPos(useChest = false, palmLaser = false) {
     const v = new THREE.Vector3();
     if (useChest) {
       this.parts.reactorCore.getWorldPosition(v);
@@ -502,7 +502,7 @@ export class IronManPlayer {
     }
     const arm = this.alternateHand ? this.parts.armL : this.parts.armR;
     arm.palmGlow.getWorldPosition(v);
-    if (this.armor) {
+    if (this.armor && !palmLaser) {
       const fxCol = this.vfxProfile?.blastColor || this.armor.colors.glow;
       this.vfx.spawnChargeSwirl(v, fxCol, 4);
       this.vfx.spawnAnamorphicFlare(v, fxCol, 3.2, 0.11);

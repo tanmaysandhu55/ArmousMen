@@ -94,6 +94,7 @@ export class PhysicsWorld {
     this.sound = sound;
 
     this.waterAreas = [];
+    this.palmProbe = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
     this.waterProbe = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
     this.trafficBodies = new Map();
     this.dynamicBodies = []; // { body, collider, mesh, life, maxLife, kind, exploded }
@@ -676,6 +677,14 @@ export class PhysicsWorld {
     target.y = origin.y;
     target.copy(this.castCameraSphere(origin, target));
     target.y = this.surfaceBelow(target);
+  }
+
+  // One visual query per palm shot. Ignore the pilot, sensors and moving debris.
+  palmSurface(origin, direction, range) {
+    Object.assign(this.palmProbe.origin, origin);
+    Object.assign(this.palmProbe.dir, direction);
+    return this.world.castRayAndGetNormal(this.palmProbe, range, false,
+      RAPIER.QueryFilterFlags.ONLY_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, CAMERA_QUERY_GROUPS);
   }
 
   surfaceBelow(target) {

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
+import { PalmLaser } from './palmLaser.js';
 import { hitTime } from './projectileCollision.js';
 
 import { createObsidian, updateObsidian, stunObsidian } from './obsidian.js';
 import { COMBAT, ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
 
 export class CombatManager {
-  constructor(scene, vfx, sound, physics = null, meteor = null) {
+  constructor(scene, vfx, sound, physics = null, meteor = null, stage = null) {
     this.meteor = meteor;
     this.shockwave = null;
     this.scene = scene;
@@ -31,6 +32,7 @@ export class CombatManager {
     // Pooled projectile slots keep per-shot allocations & WebGL draw churn at zero
     this._playerCenter = new THREE.Vector3();
     this._boltPool = [];
+    this.palmLaser = new PalmLaser(scene, vfx, stage);
     this._missilePool = [];
     this._enemyBoltPool = [];
 
@@ -248,14 +250,11 @@ export class CombatManager {
     });
   }
 
-  fireRepulsor(origin, dir, colorHex, damage, chainBoost = false) {
-    const mat = this._getSharedMat(this._boltMats, colorHex, () => new THREE.MeshBasicMaterial({ color: colorHex }));
-    const mesh = this._acquireProjMesh(this._boltPool, this.boltGeo, mat);
+  fireRepulsor(origin, dir, colorHex, damage, chainBoost = false, palm = null) {
+    // Only the simulation needs the old bolt's transform.
+    const mesh = this._boltPool.pop() ?? new THREE.Object3D();
     mesh.position.copy(origin);
-    mesh.scale.set(0.85, 0.85, 2.8);
-    mesh.lookAt(origin.clone().add(dir));
-
-    this.playerProjectiles.push({
+    const shot = {
       kind: 'repulsor',
       chainBoost,
       pool: this._boltPool,
@@ -266,8 +265,9 @@ export class CombatManager {
       life: 0,
       maxLife: 1.45,
       target: null,
-    });
-    this.vfx.spawnMuzzleFlash(origin, colorHex, 0.9);
+    };
+    this.playerProjectiles.push(shot);
+    shot.laser = this.palmLaser.fire(shot, palm, this.physics);
     this.sound.playRepulsor();
   }
 
@@ -489,6 +489,7 @@ export class CombatManager {
         }
       }
       p.mesh.position.addScaledVector(p.vel, Math.min(step, first));
+      if (!missile) this.palmLaser.advance(p, target);
       if (!target) continue;
       const push = p.vel.clone().normalize().multiplyScalar(missile ? 18 : 7);
       this.damageEnemy(target, p.damage, p.mesh.position.clone(), p.colorHex, push);
@@ -677,6 +678,7 @@ export class CombatManager {
         this.pickups.splice(i, 1);
       }
     }
+    this.palmLaser.update(dt);
   }
 
   resolveEnemyHit(player, source, damage, point, direction, contactTime = 0, attack = null) {
@@ -790,6 +792,7 @@ export class CombatManager {
 
   clear() {
     this.cinematics?.cancel();
+    this.palmLaser.clear();
     this.shockwave = null;
     for (const enemy of this.enemies) this._disposeEnemy(enemy);
     for (const p of this.playerProjectiles) {

@@ -903,13 +903,15 @@ function tryFireRepulsor() {
   if (player.meteor.phase || player.guard.active || player.repulsorCooldown > 0 || !player.armor || player.isDying) return;
   player.repulsorCooldown = player.armor.stats.fireRate;
   player.aimArmTimer = 0.28;
-  const muzzle = player.getMuzzleWorldPos(false);
+  const muzzle = player.getMuzzleWorldPos(false, true);
+  const palm = (player.alternateHand ? player.parts.armL : player.parts.armR).palmGlow;
   const aimPoint = getAssistedAimPoint();
   const dir = aimPoint.sub(muzzle).normalize();
   const chainBoost = player.consumeBoostStrikeCharge();
   const col = player.vfxProfile?.blastColor || player.armor.colors.glow;
   const dmg = chainBoost ? Math.round(player.armor.stats.damage * COMBAT.boostShotMultiplier) : player.armor.stats.damage;
-  combat.fireRepulsor(muzzle, dir, col, dmg, chainBoost);
+  combat.fireRepulsor(muzzle, dir, col, dmg, chainBoost, palm);
+  player.triggerCameraShake(0.105, dir);
 }
 
 function recordStyleHit(color) {
@@ -1281,6 +1283,7 @@ function renderRivalScene(dt) {
   }
   swingActor.root = player.rig;
   swingActorAction.mode = 'air';
+  combat.palmLaser.group.visible = false;
   city.render(elapsed, 0, scenes.shot.focus, swingActor);
   return true;
 }
@@ -1531,6 +1534,7 @@ function animate() {
   const showLock = gameState === 'playing' && (slam.phase === 'lock' || slam.phase === 'dive');
   vfx.showSlamTarget(showLock ? slam.target : null, player.armor.colors.glow,
     slam.phase === 'lock' ? slam.remaining / METEOR.lockTime : 0);
+  combat.palmLaser.group.visible = gameState === 'playing';
   city.render(elapsed, dt, player.position, swingActor);
 }
 
@@ -1567,7 +1571,7 @@ async function boot() {
   vfx.onStreetIncident=city.transit.alarm;
   multiverse = new MultiverseController(scene, city.lights, city.stage.u, vfx);
   player = new IronManPlayer(scene, vfx, sound);
-  combat = new CombatManager(scene, vfx, sound, null, player.meteor);
+  combat = new CombatManager(scene, vfx, sound, null, player.meteor, city.stage);
   waves.combat = combat;
   scenes = new RivalScenes(combat, player, camera);
 

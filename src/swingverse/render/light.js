@@ -33,11 +33,23 @@ export function paintStudio(ctx) {
       while(i>0&&nearest[i-1].rank>rank){nearest[i]=nearest[i-1];i--}
       nearest[i]=s
     }
-    const n=u.lightCount.value=nearest.length
+    // Borrow at most two lantern slots for the same lights that shade the armor.
+    // Keep the nearest static lights and the existing six-light shader budget.
+    let n=nearest.length
+    let count=0
+    if(ctx.palmLights)for(const source of ctx.palmLights){
+      if(!source.parent.visible||source.intensity<=0)continue
+      const p=source.position,c=source.color,r=source.distance
+      u.lantern.value[count].set(p.x,p.y,p.z,1/(r*r))
+      u.flare.value[count].set(c.r,c.g,c.b,Math.min(2.1,source.intensity/(r*.85)))
+      count++
+    }
+    n=Math.min(n,6-count)
+    u.lightCount.value=count+n
     for(let i=0;i<n;i++){
       const {c,intensity,p,radius}=nearest[i]
-      u.lantern.value[i].set(p.x,p.y,p.z,1/(radius*radius))
-      u.flare.value[i].set(c.r,c.g,c.b,intensity)
+      u.lantern.value[count+i].set(p.x,p.y,p.z,1/(radius*radius))
+      u.flare.value[count+i].set(c.r,c.g,c.b,intensity)
     }
   })
   // The values every surface shares go to the graphics card once a frame
