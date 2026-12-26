@@ -8,6 +8,7 @@ uniform float nearZ,farZ,focus,paint,night,vision,inkLoad,scatterEnabled;
 uniform vec3 sunRay,themeWeights;
 uniform float surfaceDetail;
 uniform vec4 press,extra,burst,dash,panel,curtainFx;
+uniform vec4 bloomWeights;
 varying vec2 point;
 vec4 filmDepths;
 float actorMask;
@@ -211,8 +212,15 @@ void main(){
 #else
   if(rainy && z<36. && paint>.001)col=wetPaper(col,p,z);
 #endif
+#ifdef ARC_CITY
+  vec3 veil=texture2D(aura1,p).rgb*bloomWeights.x;
+  if(bloomWeights.y>0.)veil+=texture2D(aura2,p).rgb*bloomWeights.y;
+  if(bloomWeights.z>0.)veil+=texture2D(aura3,p).rgb*bloomWeights.z;
+  if(bloomWeights.w>0.)veil+=texture2D(aura4,p).rgb*bloomWeights.w;
+#else
   vec3 veil=texture2D(aura1,p).rgb*.13+texture2D(aura2,p).rgb*.24+
      texture2D(aura3,p).rgb*.32+texture2D(aura4,p).rgb*.35;
+#endif
   float y=gray(col);
   vec2 px=stepSize;
   vec2 coord=gl_FragCoord.xy;
@@ -379,8 +387,10 @@ void main(){
   col=mix(col,work,paint);
 #ifdef ARC_CITY
   vec3 linearInk=sRGBTransferEOTF(vec4(clamp(col,0.,1.),1.)).rgb+max(col-1.,0.);
-  // Preserve a smooth luminous fringe around small sources, outside the ink screen.
-  gl_FragColor=vec4(linearInk+veil*(.47+.09*night),1.);
+  // Add the halo once, in linear space. Reflected highlights and bright
+  // cores receive less spill than the darker pixels around them.
+  float headroom=1.-.72*smoothstep(.38,1.55,gray(linearInk));
+  gl_FragColor=vec4(linearInk+veil*(.43+.06*night)*headroom,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 #else

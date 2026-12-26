@@ -22,23 +22,30 @@ uniform bool seed;
 varying vec2 point;
 vec3 fetchLight(vec2 p){
   vec4 lit=texture2D(source,p);
+#ifdef ARC_CITY
+  // Seed from the linear scene only. All later levels just blur that energy.
+  vec3 x=max(lit.rgb,vec3(0.));
+  if(!seed)return x;
+  float peak=max(max(x.r,x.g),x.b);
+  float hue=(peak-min(x.r,min(x.g,x.b)))/max(peak,.001);
+  float chroma=smoothstep(.09,.55,hue);
+  float shaft=clamp(lit.a-1.,0.,1.);
+  #ifdef HDR_BLOOM
+    // Raise the knee on near-white surfaces. Limit the energy, not each
+    // channel independently, to retain the hue of very bright emitters.
+    float knee=mix(1.42,1.0,chroma);
+    float excess=max(0.,peak-knee);
+    float glow=smoothstep(0.,.55,excess)*min(excess,mix(1.35,2.65,chroma));
+  #else
+    // A byte target cannot distinguish white paint from a clipped white source.
+    float glow=mix(.038,.32,chroma)*smoothstep(.90,.998,peak);
+  #endif
+  return x*(glow*(1.-.7*shaft)/max(peak,.001));
+#else
   vec3 x=min(vec3(3.75),lit.rgb);
   if(!seed)return x;
-  // A shaft of light keeps its colour and throws half the halo of a lamp.
   float shaft=clamp(lit.a-1.,0.,1.);
   x*=(1.-.5*shaft)/max(1.,mix(1.,max(max(x.x,x.y),x.z)*.9,shaft));
-#ifdef ARC_CITY
-  // Extract only the excess light. A peak-channel knee keeps saturated
-  // cyan and crimson luminous without seeding bloom from every white wall.
-  float peak=max(max(x.r,x.g),x.b);
-  #ifdef HDR_BLOOM
-    float glow=smoothstep(1.,1.65,peak)*max(0.,peak-.90);
-  #else
-    // Normalized byte targets cannot store values above one.
-    float glow=.32*smoothstep(.90,.998,peak);
-  #endif
-  return x*(glow/max(peak,.001));
-#else
   float br=dot(x,vec3(.27,.55,.18));
   float a=max(max(x.x,x.y),x.z);
   return x*(.39*smoothstep(.66,1.24,a)+.61*smoothstep(.60,1.18,br));
@@ -74,7 +81,7 @@ export function film(ctx){
   const bloomDefines=ctx.arcCity?{ARC_CITY:1}:{}
   if(half)bloomDefines.HDR_BLOOM=1
   const blit=new T.ShaderMaterial({vertexShader:quad,fragmentShader:filter,depthTest:false,depthWrite:false,
-    defines:bloomDefines,
+    defines:bloomDefines,toneMapped:false,
     uniforms:{source:value(null),footprint:value(new T.Vector2()),seed:value(false)}})
   ctx.rain=value(null)
   // The light volume sits at a fixed centre unless a world moves it
@@ -106,6 +113,7 @@ export function film(ctx){
     uniforms:{...lens,...gestureLayer.uniforms,...climbing.uniforms,film:value(hdr.texture),stepSize:value(new T.Vector2()),
       rain:ctx.rain,rainy:value(false),scatterEnabled:value(1.0),surfaceDetail:value(low?0:2),
       shafts:value(rays.texture),reflected:value(rays.textures[1]),shaftPx:value(new T.Vector2()),
+      bloomWeights:value(new T.Vector4(.36,.28,.19,.1)),
       aura1:value(pyramid[1].texture),aura2:value(pyramid[2].texture),aura3:value(pyramid[3].texture),aura4:value(pyramid[5].texture)}})
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),blit)
   plane.frustumCulled=false
@@ -202,6 +210,9 @@ export function film(ctx){
     scatterActive=scatterEnabled!==false
     output.uniforms.scatterEnabled.value=scatterActive?1.0:0.0
     const maxIdx=activeBloomLevels-1
+    // Only the available scales contribute. Rebinding the last texture on
+    // smaller presets used to count its halo two or three times.
+    output.uniforms.bloomWeights.value.set(.36, maxIdx>=2 ? .28 : 0, maxIdx>=3 ? .19 : 0, maxIdx>=4 ? .10 : 0)
     output.uniforms.aura1.value=pyramid[Math.min(1,maxIdx)].texture
     output.uniforms.aura2.value=pyramid[Math.min(2,maxIdx)].texture
     output.uniforms.aura3.value=pyramid[Math.min(3,maxIdx)].texture
