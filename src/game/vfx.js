@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CombatEffects } from './combatEffects.js';
 import { COMBAT } from './combatConfig.js';
 
 export class VFXManager {
@@ -9,6 +10,7 @@ export class VFXManager {
     this.group = new THREE.Group();
     this.group.name = 'VFXContainer';
     this.scene.add(this.group);
+    this.effects = new CombatEffects(this.group);
 
     this.particles = [];
     this.beams = [];
@@ -587,8 +589,8 @@ export class VFXManager {
   spawnHeroLanding(feetPos, glowHex = '#5ce1ff', intensity = 1.0) {
     const clamped = Math.max(0.8, Math.min(1.8, intensity));
     const groundPos = new THREE.Vector3(feetPos.x, feetPos.y + 0.14, feetPos.z);
-    this.spawnLandingDust(feetPos, Math.round(16 * clamped), clamped);
-    this.spawnInkSmoke(groundPos, Math.round(8 * clamped), clamped);
+    this.effects.landing(feetPos, clamped);
+    this.spawnInkSmoke(groundPos, 3, clamped);
     this.spawnShockwaveDome(groundPos, glowHex, 9.5 * clamped, 0.46);
     this.spawnAnamorphicFlare(new THREE.Vector3(feetPos.x, feetPos.y + 0.65, feetPos.z), glowHex, 10.5 * clamped, 0.24);
     this.spawnRing(groundPos, glowHex, 8.2 * clamped, 0.44, null, true);
@@ -600,7 +602,7 @@ export class VFXManager {
       null,
       true
     );
-    this.spawnGroundCracks(feetPos, 2.35 * clamped, glowHex, 2.6);
+    this.spawnGroundCracks(feetPos, 3.65 * clamped, glowHex, 2.6);
     this.spawnDiamondShards(groundPos, glowHex, Math.round(12 * clamped), new THREE.Vector3(0, 1, 0), clamped);
     this.spawnSpark(groundPos, glowHex, 12);
   }
@@ -638,6 +640,11 @@ export class VFXManager {
       baseOpacity: 0.78,
       gravity: 0,
     });
+  }
+
+  spawnMissileImpact(pos, tint, scale) {
+    this.onStreetIncident?.(pos, scale, true);
+    this.effects.missileImpact(pos, tint, scale);
   }
 
   spawnMissileSmoke(pos, size = 0.42) {
@@ -866,6 +873,7 @@ export class VFXManager {
   }
 
   update(dt, physics = null, enemies = null, combat = null, simulateTraps = true) {
+    this.effects.tick(dt);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life += dt;
@@ -1089,6 +1097,7 @@ export class VFXManager {
   }
 
   clear() {
+    this.effects.clear();
     this.showSlamTarget(null);
     this.setSkyDomeLock(false);
     for (const p of this.particles) this._release(p.slot);

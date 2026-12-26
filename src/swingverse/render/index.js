@@ -179,7 +179,7 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,sheets=n
     if(ticks.includes(null))ticks.splice(0,ticks.length,...ticks.filter(Boolean))
     frame.world=-mark+(mark=perf.now())
     // Hold the drawing of a hard landing. The canvas keeps its last picture.
-    if(!fresh&&dt>0&&style.held())return
+    if(!fresh&&dt>0&&(style.held()||ctx.holdImpact))return
     fresh=false
     feet?.(actor)
     lightPass(shadow.update,actor)

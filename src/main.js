@@ -1283,6 +1283,8 @@ function renderRivalScene(dt) {
   }
   swingActor.root = player.rig;
   swingActorAction.mode = 'air';
+  vfx.effects.batch.mesh.visible = false;
+  city.stage.holdImpact = false;
   combat.palmLaser.group.visible = false;
   city.render(elapsed, 0, scenes.shot.focus, swingActor);
   return true;
@@ -1350,6 +1352,7 @@ function animate() {
   });
   destructibles?.update(simDt);
   // Menu particles can fade while a live gravity trap stays suspended.
+  vfx.effects.low = city.getQualityKey() === 'low';
   vfx.update(simDt, physics, combat.enemies, combat, gameState === 'playing');
 
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;
@@ -1535,6 +1538,9 @@ function animate() {
   vfx.showSlamTarget(showLock ? slam.target : null, player.armor.colors.glow,
     slam.phase === 'lock' ? slam.remaining / METEOR.lockTime : 0);
   combat.palmLaser.group.visible = gameState === 'playing';
+  if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
+  else vfx.effects.batch.mesh.visible = false;
+  city.stage.holdImpact = vfx.effects.holdFrame(rawDt) && gameState === 'playing';
   city.render(elapsed, dt, player.position, swingActor);
 }
 

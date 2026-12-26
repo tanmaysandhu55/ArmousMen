@@ -120,6 +120,12 @@ export function poseObsidian(e) {
   light.color.setScalar(flare * (charging ? 1 + 2 * t : 1));
   torso.rotation.x = stunned ? 0.52 : punching ? 0.87 : charging ? -0.16 * raise : 0.08;
   torso.rotation.z = state === 'dodge' ? 0.48 * e.brain.side : 0;
+  // Keep the locked attack pose and firing socket intact.
+  if (e.hitFlash > 0 && (state === 'orbit' || state === 'recover')) {
+    const recoil = e.hitFlash / 0.16;
+    torso.rotation.z += Math.sin((1 - recoil) * 7) * recoil * 0.34;
+    torso.rotation.x -= recoil * 0.24;
+  }
   torso.position.y = 0.08 * Math.sin(age * 3.4);
   for (let i = 0; i < 2; i++) {
     const s = i * 2 - 1;

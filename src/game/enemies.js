@@ -329,7 +329,7 @@ export class CombatManager {
       mesh.position.copy(podOrigin).add(spread);
       const delay = skyDome ? i * 0.026 : 0;
       mesh.visible = delay === 0;
-      if (mesh.visible) this.vfx.spawnMissileSmoke(mesh.position, skyDome ? 0.7 : 0.52);
+      if (mesh.visible) this.vfx.effects?.ignition?.(mesh.position);
       const initDir = forwardDir
         .clone()
         .add(
@@ -341,6 +341,7 @@ export class CombatManager {
         )
         .normalize();
       mesh.lookAt(mesh.position.clone().add(initDir));
+      (mesh.userData.trailStart ??= new THREE.Vector3()).copy(mesh.position);
 
       this.playerProjectiles.push({
         kind: 'missile',
@@ -352,7 +353,7 @@ export class CombatManager {
         colorHex,
         life: 0,
         maxLife: skyDome ? 4.4 : 3.4,
-        delay, pod: i % origins.length, trailTimer: 0, smoke: true,
+        delay, pod: i % origins.length, trailTimer: 0,
         staggerDelay: skyDome ? 0.16 + (i % 3) * 0.035 : 0,
         target: sorted.length > 0 ? sorted[i % sorted.length] : null,
       });
@@ -370,7 +371,9 @@ export class CombatManager {
         const knockDir = e.mesh.position.clone().sub(origin).normalize();
         const impulse = knockDir.multiplyScalar(knockbackImpulse).add(new THREE.Vector3(0, 6, 0));
         this.damageEnemy(e, damage, hitPt, colorHex, impulse);
-        this.vfx.spawnHeavyImpact(hitPt, colorHex, 1.15, camera?.position || null);
+        // damageEnemy already emits the contact flash, smoke and shards.
+        this.vfx.onStreetIncident?.(hitPt, 1.15, false);
+        this.vfx.effects?.melee?.(hitPt, colorHex);
         hitCount += 1;
         if (e.hp <= 0) killedCount += 1;
       }
@@ -432,8 +435,9 @@ export class CombatManager {
         step = -p.delay;
         const origin = player.getMissilePodWorldPositions?.()[p.pod];
         if (origin) p.mesh.position.copy(origin);
+        p.mesh.userData.trailStart.copy(p.mesh.position);
         p.mesh.visible = true;
-        this.vfx.spawnMissileSmoke(p.mesh.position, 0.7);
+        this.vfx.effects?.ignition?.(p.mesh.position);
       }
       p.life += step;
       if (p.life >= p.maxLife) {
@@ -468,12 +472,6 @@ export class CombatManager {
         }
         p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
         p.trailTimer -= step;
-        if (p.trailTimer <= 0) {
-          p.trailTimer = Math.max(0, p.trailTimer + (p.skyDome ? 0.022 : 0.028));
-          p.smoke = !p.smoke;
-          this.vfx.spawnTrail(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.3 : 0.24, p.vel);
-          if (p.smoke) this.vfx.spawnMissileSmoke(p.mesh.position, p.skyDome ? 0.44 : 0.36);
-        }
       }
 
       let target = null;
@@ -489,13 +487,14 @@ export class CombatManager {
         }
       }
       p.mesh.position.addScaledVector(p.vel, Math.min(step, first));
-      if (!missile) this.palmLaser.advance(p, target);
+      if (missile) this.vfx.effects?.missile?.(p, target);
+      else this.palmLaser.advance(p, target);
       if (!target) continue;
       const push = p.vel.clone().normalize().multiplyScalar(missile ? 18 : 7);
       this.damageEnemy(target, p.damage, p.mesh.position.clone(), p.colorHex, push);
       if (p.chainBoost) callbacks.onBoostHit?.(p.colorHex);
       if (missile) {
-        this.vfx.spawnExplosion(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.95 : 0.72, 12);
+        this.vfx.spawnMissileImpact(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.95 : 0.72);
         if (p.skyDome) {
           this.vfx.spawnAnamorphicFlare(p.mesh.position, p.colorHex || '#5ce1ff', 10.5, 0.22, camera?.position || null);
         }
@@ -554,7 +553,7 @@ export class CombatManager {
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
         e.hullMat.emissive.set('#ffffff');
-        e.hullMat.emissiveIntensity = 1.35;
+        e.hullMat.emissiveIntensity = 0.35 + 2.25 * Math.max(0, e.hitFlash / 0.16) ** 2;
       } else if (e.warningActive) {
         const pulse = 0.5 + 0.5 * Math.sin(e.warningTimer * 38);
         e.hullMat.emissive.set('#ff5522');
@@ -586,6 +585,7 @@ export class CombatManager {
       if (e.hitRecoil > 0) {
         e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5);
         e.mesh.rotateX(-e.hitRecoil * 0.32);
+        e.mesh.rotateZ(0.28 * e.hitRecoil * Math.sin((1 - e.hitRecoil) * 8));
       }
 
       this._updateHealthBar(e, camera);
@@ -702,10 +702,10 @@ export class CombatManager {
         else source.fireTimer = source.cfg.fireInterval;
         this.vfx.spawnSpark(source.mesh.position, '#79efff', 9);
       }
-      this.vfx.spawnSpark(point, '#fff1ab', 18);
+      this.vfx.effects?.burst?.(point, '#fff1ab', 18, 15);
       this.vfx.spawnRing(point, glow, 3.4, 0.21, player.position);
     } else if (outcome === 'block') {
-      this.vfx.spawnSpark(point, glow, 7);
+      this.vfx.effects?.burst?.(point, glow, 7, 8);
     } else if (this.cinematics && attack === 'dash' && source === this.rival &&
                !source.clashed && !player.meteor?.phase && !player.aerialSlamActive &&
                player.hp > 0 && !player.isDying) {

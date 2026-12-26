@@ -572,8 +572,7 @@ export class IronManPlayer {
     return true;
   }
 
-  getMeleeLimbWorldPos(mode) {
-    const v = new THREE.Vector3();
+  getMeleeLimbWorldPos(mode, v = new THREE.Vector3()) {
     if (mode === 'jab') {
       this.parts.armL.palmGlow.getWorldPosition(v);
       return v;
@@ -586,7 +585,9 @@ export class IronManPlayer {
       (this.parts.legR.foot || this.parts.legR.bootFlame).getWorldPosition(v);
       return v;
     }
-    return this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.35, 0));
+    v.copy(this.currPhysicsPos);
+    v.y += 1.35;
+    return v;
   }
 
   triggerMelee(input, targetEnemy = null) {
