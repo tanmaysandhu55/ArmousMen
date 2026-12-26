@@ -24,22 +24,53 @@ function addSuitRimShader(mat, rimColorHex, strength) {
   };
 }
 
+// One seamless, linear map for all worn and displayed suits. Three.js
+// samples roughness from green, so no color or alpha channels are needed.
+let brushedFinish;
+function metalRoughness() {
+  if (brushedFinish) return brushedFinish;
+  const size = 64;
+  const data = new Uint8Array(size * size * 2);
+  for (let y = 0; y < size; y++) {
+    const v = y * Math.PI * 2 / size;
+    for (let x = 0; x < size; x++) {
+      const u = x * Math.PI * 2 / size;
+      const grain = Math.sin(19 * v + Math.sin(2 * u)) + Math.cos(27 * v + u);
+      const wear = Math.sin(3 * v + Math.cos(u)) * Math.cos(2 * u + v);
+      data[(y * size + x) * 2 + 1] = Math.round(205 + 8 * grain + 30 * wear);
+    }
+  }
+  const map = new THREE.DataTexture(data, size, size, THREE.RGFormat);
+  map.name = 'Brushed armor roughness';
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  brushedFinish = map;
+  return map;
+}
+
 export function createSuitMaterials(colors) {
+  const roughnessMap = metalRoughness();
   const primary = new THREE.MeshStandardMaterial({
     color: colors.primary,
-    roughness: 0.26,
+    roughness: 0.39,
+    roughnessMap,
     metalness: 0.80,
     envMapIntensity: 1.18,
   });
   const secondary = new THREE.MeshStandardMaterial({
     color: colors.secondary,
-    roughness: 0.17,
+    roughness: 0.32,
+    roughnessMap,
     metalness: 0.82,
     envMapIntensity: 1.32,
   });
   const accent = new THREE.MeshStandardMaterial({
     color: colors.accent,
-    roughness: 0.35,
+    roughness: 0.46,
+    roughnessMap,
     metalness: 0.56,
     envMapIntensity: 0.95,
   });

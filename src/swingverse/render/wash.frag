@@ -2,6 +2,9 @@ uniform float time, wind, paint, night, coverage, cutoff;
 uniform vec3 sun;
 uniform vec4 tone, grade;
 uniform sampler2D strokeSheet;
+#ifdef FACADE_ROUGHNESS
+uniform sampler2D facadeRoughness;
+#endif
 #ifdef MEMBRANE
 uniform sampler2D feltWeather;
 #endif
@@ -99,6 +102,29 @@ void main(){
   if(glow<0.)glow=-glow*mix(.35,1.,night);
   float spec=finish[k]*(w.a*1.58+.21);
   float glass=k==8?1.:0.;
+  float shininess=mix(23.,90.,glass);
+#ifdef ARC_CITY
+  // The existing weave stores gloss in alpha. Convert it to roughness for
+  // untextured brick, stone, iron, zinc and glass without an extra lookup.
+  float grain=.5-w.a;
+  float roughness=.5;
+  #ifdef FACADE_ROUGHNESS
+    roughness=texture2D(facadeRoughness,vCard*2.).r;
+    roughness+=grain*.11+(s.g-.5)*.045;
+  #else
+    if(k==1||k==2)roughness=(k==1?.91:.83)+grain*.15;
+    if(k==4||k==5)roughness=(k==4?.41:.32)+grain*.26;
+    if(k==8)roughness=.15+grain*.12;
+  #endif
+  if(k==1||k==2||k==4||k==5||k==8){
+    roughness=clamp(roughness,.09,.98);
+    float polish=1.-roughness;
+    glass=1.-smoothstep(.21,.34,roughness);
+    // Narrow highlights on polished glass, broader and weaker on masonry.
+    shininess=6.+224.*polish*polish*polish;
+    spec=(.018+.98*polish*polish)*(.86+.28*w.a);
+  }
+#endif
 #ifdef CARD
 #ifdef ARC_CITY
   // The atlas supplies each room's hue. Only bright panes emit light.
@@ -170,7 +196,7 @@ void main(){
   vec3 direct=brightness*(base+.067)*sunColor;
   float geometric=max(0.,dot(N,normalize(eye+sun)));
   float radial=dot(n,normalize(eye+sun));
-  float specular=pow(max(0.,radial),mix(23.,90.,glass));
+  float specular=pow(max(0.,radial),shininess);
   float ribbon=smoothstep(.14,.37,specular+chisel*.29+b.b*.04);
   float kiss=smoothstep(.935,.995,geometric+chisel*.035);
   float tap=spec*mix(specular,mix(ribbon*.72,specular,.52)+kiss*.18,paint);
@@ -285,7 +311,10 @@ void main(){
     float skyline=-.1+.2*fract(sin(steps*12.9898)*43758.5453);
     vec3 mirror=mix(low,high,smoothstep(.02,.62,ray.y));
     #ifdef ENVMAP_TYPE_CUBE_UV
-      mirror=mix(mirror,reflectedSky(ray,5.),.72);
+      // Sample the PMREM at the pane's roughness. The clamped range
+      // prevents an undersampled razor-sharp sun at grazing incidence.
+      vec3 reflected=textureCubeUV(skyMap,ray,max(.115,roughness)).rgb;
+      mirror=mix(mirror,skyPaint(reflected),.8);
     #endif
     float blocks=1.-smoothstep(skyline-.012,skyline+.012,ray.y);
     mirror=mix(mirror,mix(vec3(.14,.11,.34),vec3(.035,.045,.12),night)+.3*bounce,blocks*.8);
@@ -296,7 +325,7 @@ void main(){
     float amount=grade.z*(.5+.4*glance*glance)*mix(1.,.55,smoothstep(160.,520.,dist));
 #if defined(ARC_CITY) && defined(CARD)
     // Leave the mullions visible beneath the reflected sky.
-    amount*=.54;
+    amount*=glass*mix(.72,.42,smoothstep(.11,.28,roughness));
 #endif
     lit=mix(lit,mirror*(.74+.52*w.a),amount)+glints*.35*amount;
   }

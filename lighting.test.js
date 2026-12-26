@@ -54,3 +54,21 @@ test('hot sources have HDR headroom and metal plates retain their selected color
   vfx.clear();
   for (const mat of Object.values(materials)) mat.dispose();
 });
+
+test('armor finishes share a linear, mipmapped green channel across suit changes', () => {
+  const colors = { primary: '#a51f38', secondary: '#dd982e', accent: '#444455', glow: '#58e1ff' };
+  const a = createSuitMaterials(colors);
+  const b = createSuitMaterials({ ...colors, primary: '#414253' });
+  const map = a.primary.roughnessMap;
+  assert.equal(map, b.primary.roughnessMap);
+  assert.equal(map, a.secondary.roughnessMap);
+  assert.equal(map, a.accent.roughnessMap);
+  assert.equal(map.format, T.RGFormat);
+  assert.equal(map.colorSpace, T.NoColorSpace);
+  assert.ok(map.generateMipmaps);
+  const green = map.image.data.filter((_, i) => i % 2);
+  assert.ok(Math.max(...green) - Math.min(...green) > 50);
+  assert.ok(Math.min(...green) / 255 * a.secondary.roughness > 0.18);
+  assert.ok(Math.max(...green) / 255 * a.accent.roughness < 0.47);
+  for (const mat of [...Object.values(a), ...Object.values(b)]) mat.dispose();
+});

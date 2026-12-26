@@ -1,4 +1,4 @@
-import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
+import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from 'three';
 import { makeRng } from './palette.js';
 
 function makeCanvas(w, h) {
@@ -54,7 +54,31 @@ const layouts = {
   obsidian: [6, 8, 0.11, 0.07],
 };
 
-function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
+// All four lighting variants share the same masonry, frames and panes.
+// Store that layout once at half scale in a linear, single-channel map.
+function facadeFinish() {
+  const size = 512;
+  const data = new Uint8Array(size * size);
+  const map = new DataTexture(data, size, size, RedFormat);
+  map.name = 'Facade roughness';
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  function rect(roughness, x, y, width, height) {
+    const left = Math.round(x / 2), right = Math.round((x + width) / 2);
+    const bottom = Math.round((y + height) / 2);
+    for (let row = Math.round(y / 2); row < bottom; row++) {
+      // Canvas coordinates start at the top. DataTexture starts at the bottom.
+      const offset = (size - 1 - row) * size;
+      data.fill(Math.round(roughness * 255), offset + left, offset + right);
+    }
+  }
+  return { map, rect };
+}
+
+function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish) {
   const palettes = {
     stone: { wall: '#9f909c', pier: '#beadb8', trim: '#4b4054', glass: '#364060', litA: '#ffd49c', litB: '#a8e3ff' },
     brick: { wall: '#8f4950', pier: '#ab6363', trim: '#433144', glass: '#353754', litA: '#ffc886', litB: '#ffd4df' },
@@ -65,6 +89,7 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
   };
 
   if (kind === 'storefront') {
+    finish?.(0.82, ox, oy, w, h);
     g.fillStyle = '#4f3a4a';
     g.fillRect(ox, oy, w, h);
     for (let i = 0; i < 48; i++) {
@@ -101,6 +126,10 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
       grad.addColorStop(1, '#312640');
       g.fillStyle = grad;
       g.fillRect(bx + 13, oy + 110, bw - 24, h - 130);
+      finish?.(0.14, bx + 13, oy + 18, bw - 24, 38);
+      finish?.(0.16, bx + 13, oy + 110, bw - 24, h - 130);
+      finish?.(0.38, bx + bw * 0.52, oy + 110, 4, h - 130);
+      finish?.(0.38, bx + 13, oy + 178, bw - 24, 4);
       // Mullion crossbars & doorway frame
       g.fillStyle = '#252136';
       g.fillRect(bx + bw * 0.52, oy + 110, 4, h - 130);
@@ -111,6 +140,7 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
   }
 
   if (kind === 'utility') {
+    finish?.(0.9, ox, oy, w, h);
     g.fillStyle = '#5c4b59';
     g.fillRect(ox, oy, w, h);
     for (let y = 0; y < h; y += 8) {
@@ -150,6 +180,8 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
     g.globalAlpha = opacity;
     g.fillRect(x, y, width, height);
   }
+  const wall = masonry ? 0.91 : kind === 'stone' ? 0.83 : 0.38;
+  finish?.(wall, ox, oy, w, h);
   rect(pal.wall, ox, oy, w, h);
   if (masonry) {
     // Running bond with occasional sun-faded bricks.
@@ -175,6 +207,8 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
       const x = ox + 6 + (col + inset) * cw, y = floor + ch * margin;
       const ww = cw * (1 - inset * 2), wh = ch * (1 - margin * 2);
       rect(pal.trim, x - 2, y - 2, ww + 4, wh + 4);
+      finish?.(0.36, x - 2, y - 2, ww + 4, wh + 4);
+      finish?.(0.115 + ((row * 3 + col * 7) % 5) * 0.016, x, y, ww, wh);
       rect(pal.glass, x, y, ww, wh);
       if (rand() < occupancy) {
         rect(rand() < 0.68 ? pal.litA : pal.litB, x, y, ww, wh, 0.65 + 0.35 * rand());
@@ -190,8 +224,14 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
       if (masonry) {
         rect(pal.trim, x, y + wh * 0.43, ww, 3);
         rect('#dfac89', x - 3, y + wh, ww + 6, 4, 0.85);
+        finish?.(0.38, x, y + wh * 0.43, ww, 3);
+        finish?.(0.82, x - 3, y + wh, ww + 6, 4);
         const panes = kind === 'loft' ? 3 : 2;
-        for (let i = 1; i < panes; i++) rect(pal.trim, x + (ww * i) / panes - 1, y, 2, wh);
+        for (let i = 1; i < panes; i++) {
+          const divider = x + (ww * i) / panes - 1;
+          rect(pal.trim, divider, y, 2, wh);
+          finish?.(0.38, divider, y, 2, wh);
+        }
       } else if (kind === 'stone') {
         rect(pal.pier, x - 3, y - 5, ww + 6, 4);
       }
@@ -200,7 +240,7 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
   g.globalAlpha = 1;
 }
 
-function buildFacadeTexture() {
+function buildFacadeTexture(finish) {
   const c = makeCanvas(2048, 2048);
   const g = c.getContext('2d');
   const rand = makeRng(44192);
@@ -208,7 +248,7 @@ function buildFacadeTexture() {
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 8; col++) {
       const kind = kinds[(row % 2) * 4 + (col % 4)];
-      drawFacadeTile(g, col * 256, row * 512, 256, 512, kind, rand);
+      drawFacadeTile(g, col * 256, row * 512, 256, 512, kind, rand, col < 4 && row < 2 ? finish : null);
     }
   }
   const tex = new CanvasTexture(c);
@@ -465,13 +505,17 @@ function buildRainPuddleTexture() {
 }
 
 export function buildArcAtlases(maxAnisotropy = 1) {
+  const finish = facadeFinish();
+  finish.map.anisotropy = Math.min(4, maxAnisotropy);
   const atlases = {
-    facadeTex: buildFacadeTexture(),
+    facadeTex: buildFacadeTexture(finish.rect),
+    facadeRoughness: finish.map,
     roadTex: buildRoadTexture(),
     signTex: buildSignTexture(),
     leafTex: buildLeafTexture(),
     rainTex: buildRainPuddleTexture(),
   };
+  atlases.facadeTex.addEventListener('dispose', () => finish.map.dispose());
   for (const texture of [atlases.facadeTex, atlases.roadTex, atlases.signTex]) {
     texture.generateMipmaps = true;
     texture.minFilter = LinearMipmapLinearFilter;

@@ -6,10 +6,9 @@ uniform vec2 mist;
 #ifdef ENVMAP_TYPE_CUBE_UV
 uniform sampler2D skyMap;
 #include <cube_uv_reflection_fragment>
-// One prefiltered level per surface. Convert back into paint space only
+// Convert the linear environment sample back into paint space only
 // for these custom materials, which linearize after fog and tinting.
-vec3 reflectedSky(vec3 ray,float mip){
-  vec3 light=bilinearCubeUV(skyMap,ray,mip);
+vec3 skyPaint(vec3 light){
   return sRGBTransferOETF(vec4(min(light,1.),1.)).rgb+max(light-1.,0.);
 }
 #endif
