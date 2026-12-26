@@ -39,7 +39,7 @@ const stampShader = {
     }`,
 };
 
-function createSlot(parent) {
+export function createScorch(parent) {
   const stamp = new T.Mesh(
     stampGeo,
     new T.ShaderMaterial({ ...stampShader, uniforms: { age: { value: 0 } } }),
@@ -47,6 +47,11 @@ function createSlot(parent) {
   stamp.visible = false;
   stamp.userData.dynamic = true;
   parent.add(stamp);
+  return stamp;
+}
+
+function createSlot(parent) {
+  const stamp = createScorch(parent);
   return {
     stamp,
     active: false,

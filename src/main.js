@@ -1285,6 +1285,7 @@ function renderRivalScene(dt) {
   swingActorAction.mode = 'air';
   vfx.effects.batch.mesh.visible = false;
   city.stage.holdImpact = false;
+  combat.scouts.group.visible = false;
   combat.palmLaser.group.visible = false;
   city.render(elapsed, 0, scenes.shot.focus, swingActor);
   return true;
@@ -1537,6 +1538,7 @@ function animate() {
   const showLock = gameState === 'playing' && (slam.phase === 'lock' || slam.phase === 'dive');
   vfx.showSlamTarget(showLock ? slam.target : null, player.armor.colors.glow,
     slam.phase === 'lock' ? slam.remaining / METEOR.lockTime : 0);
+  combat.scouts.group.visible = gameState === 'playing';
   combat.palmLaser.group.visible = gameState === 'playing';
   if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
   else vfx.effects.batch.mesh.visible = false;

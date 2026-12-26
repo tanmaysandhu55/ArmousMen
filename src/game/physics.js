@@ -76,6 +76,7 @@ export const CHARACTER_PHYSICS_CONFIG = {
 const GROUP_PLAYER_WORLD = 0x0001;
 const GROUP_CAMERA_WORLD = 0x0002;
 const GROUP_DYNAMIC = 0x0004;
+const GROUP_SCRAP = 0x0008;
 
 function packGroup(membership, mask = 0xffff) {
   return (((membership & 0xffff) << 16) | (mask & 0xffff)) >>> 0;
@@ -888,6 +889,26 @@ export class PhysicsWorld {
         this.dynamicBodies.splice(i, 1);
       }
     }
+  }
+
+  // Visual debris only meets solid scenery. It never enters the player,
+  // camera, aim or radial-impulse collections.
+  createScrapBody(x, y, z) {
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setEnabled(false).setCcdEnabled(true).setAngularDamping(0.85).setLinearDamping(0.24));
+    const bevel = Math.min(0.09, x * 0.6, y * 0.6, z * 0.6);
+    const shape = RAPIER.ColliderDesc.roundCuboid(x-bevel, y-bevel, z-bevel, bevel)
+      .setRestitution(0.42).setFriction(0.74)
+      .setCollisionGroups(packGroup(GROUP_SCRAP, GROUP_CAMERA_WORLD));
+    this.world.createCollider(shape, body);
+    return body;
+  }
+
+  sweepWreck(pos, delta) {
+    this.wreckProbe ??= new RAPIER.Ball(0.95);
+    return this.world.castShape(pos, { x: 0, y: 0, z: 0, w: 1 }, delta,
+      this.wreckProbe, 0, 1, true, RAPIER.QueryFilterFlags.ONLY_FIXED |
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, CAMERA_QUERY_GROUPS);
   }
 
   spawnCrashingWreckage(pos, vel, radius, colorHex) {

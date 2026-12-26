@@ -32,6 +32,7 @@ class SoundEngine {
       data[i] = Math.random() * 2 - 1;
     }
     const noise = this.ctx.createBufferSource();
+    this.noiseBuffer = buffer;
     noise.buffer = buffer;
     noise.loop = true;
 
@@ -142,6 +143,47 @@ class SoundEngine {
     gain.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.17);
+  }
+
+  // A short servo failure at the kill, then impact noise and resonant
+  // plate rattles at contact. All voices expire on the audio clock.
+  playScout(stage, attack) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const voice = (delay, from, to, level, duration, noise = false) => {
+      const start = now + delay;
+      const gain = ctx.createGain();
+      const source = noise ? ctx.createBufferSource() : ctx.createOscillator();
+      let filter = source;
+      if (noise) {
+        source.buffer = this.noiseBuffer;
+        filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        source.connect(filter);
+      } else {
+        source.type = 'triangle';
+      }
+      filter.frequency.setValueAtTime(from, start);
+      filter.frequency.exponentialRampToValueAtTime(to, start + duration);
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level, start + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      filter.connect(gain);
+      gain.connect(this.master);
+      source.start(start);
+      source.stop(start + duration + 0.01);
+    };
+    if (stage === 'failure') {
+      voice(0, attack === 'laser' ? 2500 : 760, 72, 0.18, 0.42);
+      voice(0, 7200, 390, 0.32, 0.24, true);
+      voice(0.17, 980, 95, 0.07, 0.23);
+    } else {
+      voice(0, 162, 29, attack === 'missile' ? 0.65 : 0.45, 0.56);
+      voice(0, 6200, 115, 0.84, 0.88, true);
+      voice(0.13, 1470, 570, 0.12, 0.2);
+      voice(0.24, 820, 310, 0.08, 0.23);
+    }
   }
 
   playExplosion(big = false) {

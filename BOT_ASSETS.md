@@ -12,3 +12,9 @@ The four robot mesh designs, vertex palettes and joint layouts authored for this
 The game builds the meshes locally and animates them with Three.js. Armor and lamps share a 12-bone skeleton. Each type has two geometry levels, selected using the active graphics preset and camera distance. The collision radius remains in the combat configuration. Obsidian uses its existing model.
 
 Run `node review/bot-preview.mjs` from the repository root and open `out/BotPreview.html` to inspect the four poses, collision spheres and reduced geometry. The viewer normalizes display size and uses studio lighting. The game uses world lighting and each bot's original radius.
+
+## Scout destruction preview
+
+Run `node review/scout-preview.mjs` and open `out/ScoutPreview.html` in a WebGL 2 browser. Choose Laser, Missile or Punch and click Sound off to enable audio. The silent `review/scout-laser.gif` is an offline rendering of the laser trial with approximate lighting and particles.
+
+The Vulture Drone reuses its CC0 mesh and separates along its existing joints. The game synthesizes the core failure, impact and metallic clatter with Web Audio. No external samples, textures or debris models are used. High supports four simultaneous wrecks with up to 12 fragments each. Low budgets 12 fragments total, with six per new wreck. Distant wrecks also use six pieces.

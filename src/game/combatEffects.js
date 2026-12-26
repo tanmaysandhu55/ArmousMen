@@ -31,7 +31,7 @@ export class CombatEffects {
     this.clock = 0;
     this.mode = null;
     this.hold = 0;
-    this.pending = false;
+    this.pending = 0;
     for (const s of this.slots) s.duration = 0;
     this.batch.count = 0;
     this.batch.flush();
@@ -137,15 +137,15 @@ export class CombatEffects {
     this.burst(pos, ember, 14, 11 * scale, true);
   }
   melee(pos, tint) {
-    this.pending = true;
+    this.pending = Math.max(this.pending, 0.05);
     this.emit(WAVE, pos, tint, 0.25, 0.18, pos, 2.8);
     this.burst(pos, tint, 18, 17);
   }
   // Hold the impact image, never physics, inputs or enemy timers.
   holdFrame(realDt) {
     if (this.pending) {
-      this.pending = false;
-      this.hold = 0.05;
+      this.hold = this.pending;
+      this.pending = 0;
       return false;
     }
     this.hold = Math.max(0, this.hold - realDt);

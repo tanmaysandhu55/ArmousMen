@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { ScoutWrecks } from './scoutWrecks.js';
 import { BotModels, poseBot } from './botRig.js';
 import { PalmLaser } from './palmLaser.js';
 import { hitTime } from './projectileCollision.js';
@@ -45,6 +46,7 @@ export class CombatManager {
 
     // Shared materials prevent per-shot material allocation & WebGL program churn
     this.bots = new BotModels(stage?.quality);
+    this.scouts = new ScoutWrecks(this);
     this.sharedBarBgMat = new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide });
     this.sharedMissileMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
     this.sharedPickupMat = new THREE.MeshBasicMaterial({ color: '#34d399' });
@@ -218,7 +220,7 @@ export class CombatManager {
     const visualEnd = origin.clone().addScaledVector(dir, Math.min(range, visualRange));
     this.vfx.spawnBeam(origin, visualEnd, colorHex, 0.27, 0.19);
     for (const h of hits) {
-      this.damageEnemy(h.enemy, damage, h.point, colorHex, dir.clone().multiplyScalar(26));
+      this.damageEnemy(h.enemy, damage, h.point, colorHex, dir.clone().multiplyScalar(26), true, 'laser');
       this.physics?.applyRadialImpulse(h.point, 20, 70);
       this.destructibles?.shatterAt?.(h.point, 14, dir, this.vfx, this.sound);
     }
@@ -291,7 +293,7 @@ export class CombatManager {
         const hitPt = e.mesh.position.clone().lerp(center, 0.35);
         const knockDir = e.mesh.position.clone().sub(origin).normalize();
         const impulse = knockDir.multiplyScalar(knockbackImpulse).add(new THREE.Vector3(0, 6, 0));
-        this.damageEnemy(e, damage, hitPt, colorHex, impulse);
+        this.damageEnemy(e, damage, hitPt, colorHex, impulse, true, 'punch');
         // damageEnemy already emits the contact flash, smoke and shards.
         this.vfx.onStreetIncident?.(hitPt, 1.15, false);
         this.vfx.effects?.melee?.(hitPt, colorHex);
@@ -326,7 +328,7 @@ export class CombatManager {
     if (wave.elapsed >= METEOR.waveTime) this.shockwave = null;
   }
 
-  damageEnemy(enemy, amount, hitPoint, colorHex, knockVel = null, earnsCharge = true) {
+  damageEnemy(enemy, amount, hitPoint, colorHex, knockVel = null, earnsCharge = true, attack = 'blast') {
     if (this.cinematics?.active || enemy.hp <= 0 || amount <= 0) return;
     if (earnsCharge) this.meteor?.gain(METEOR.perHit);
     if (enemy.brain?.state === 'block') {
@@ -334,6 +336,9 @@ export class CombatManager {
       this.vfx.spawnSpark(hitPoint, '#a9bcff', 6);
     }
     enemy.hp -= amount;
+    if (enemy.hp <= 0 && enemy.type === 'scout') {
+      enemy.finalHit = { attack, point: hitPoint.clone(), impulse: knockVel?.clone() };
+    }
     enemy.hitFlash = 0.16;
     enemy.hitRecoil = 1.0;
     if (knockVel && !enemy.brain) {
@@ -412,7 +417,7 @@ export class CombatManager {
       else this.palmLaser.advance(p, target);
       if (!target) continue;
       const push = p.vel.clone().normalize().multiplyScalar(missile ? 18 : 7);
-      this.damageEnemy(target, p.damage, p.mesh.position.clone(), p.colorHex, push);
+      this.damageEnemy(target, p.damage, p.mesh.position.clone(), p.colorHex, push, true, missile ? 'missile' : 'laser');
       if (p.chainBoost) callbacks.onBoostHit?.(p.colorHex);
       if (missile) {
         this.vfx.spawnMissileImpact(p.mesh.position, p.skyDome ? p.colorHex || '#5ce1ff' : '#fbbf24', p.skyDome ? 0.95 : 0.72);
@@ -433,16 +438,21 @@ export class CombatManager {
         // owns score, loot and disposal, including after an Enter skip.
         if (this.cinematics && e === this.rival && !e.finished && player.hp > 0 && !player.isDying) continue;
         const isBig = e === this.rival || e.type === 'gunship' || e.type === 'dreadnought';
-        this.vfx.spawnExplosion(e.mesh.position, e.cfg.color, isBig ? 1.9 : 1.05, isBig ? 28 : 16);
-        this.vfx.spawnDebrisBreakup(
-          e.mesh.position,
-          e.cfg.bodyColor,
-          '#9aaec7',
-          isBig ? 14 : 7,
-          e.vel
-        );
-        this.sound.playExplosion(isBig);
-        this.physics?.spawnCrashingWreckage(e.mesh.position, e.vel, e.cfg.radius, e.cfg.color);
+        if (e.type === 'scout' && this.vfx.effects?.emit) {
+          this.scouts.start(e, camera);
+          this.vfx.onStreetIncident?.(e.mesh.position, 1.05, true);
+        } else {
+          this.vfx.spawnExplosion(e.mesh.position, e.cfg.color, isBig ? 1.9 : 1.05, isBig ? 28 : 16);
+          this.vfx.spawnDebrisBreakup(
+            e.mesh.position,
+            e.cfg.bodyColor,
+            '#9aaec7',
+            isBig ? 14 : 7,
+            e.vel
+          );
+          this.sound.playExplosion(isBig);
+          this.physics?.spawnCrashingWreckage(e.mesh.position, e.vel, e.cfg.radius, e.cfg.color);
+        }
         this.physics?.applyRadialImpulse(e.mesh.position, 22, isBig ? 110 : 65);
         callbacks.onEnemyBroken?.(e, isBig);
 
@@ -603,6 +613,7 @@ export class CombatManager {
       }
     }
     this.palmLaser.update(dt);
+    this.scouts.update(dt, player, camera);
   }
 
   resolveEnemyHit(player, source, damage, point, direction, contactTime = 0, attack = null) {
@@ -726,6 +737,7 @@ export class CombatManager {
     this.palmLaser.clear();
     this.shockwave = null;
     for (const enemy of this.enemies) this._disposeEnemy(enemy);
+    this.scouts.clear();
     this.bots.clear();
     for (const p of this.playerProjectiles) {
       p.mesh.visible = false;
