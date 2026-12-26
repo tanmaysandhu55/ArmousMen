@@ -83,7 +83,7 @@
           </div>
           <div class="bar-group">
             <div class="bar-label">
-              <span>X &middot; METEOR SLAM</span>
+              <span><span class="idle-hint">X &middot; </span>METEOR SLAM</span>
               <span id="meteor-status">0%</span>
             </div>
             <div class="bar-track"><div id="meteor-bar" class="bar-fill"></div></div>
@@ -134,53 +134,53 @@
           <div id="style-feed" class="style-feed"></div>
         </div>
 
-        <div class="hud-bottom-center">
-          <div class="ability-slot" id="slot-repulsor">
-            <div class="key">LMB</div>
-            <div class="name">REPULSOR</div>
-            <div class="cd-fill" id="cd-repulsor"></div>
-          </div>
-          <div class="ability-slot" id="slot-unibeam">
-            <div class="key">RMB / Q</div>
-            <div class="name">UNIBEAM</div>
-            <div class="cd-fill" id="cd-unibeam"></div>
-          </div>
-          <div class="ability-slot" id="slot-missiles">
-            <div class="key">HOLD E</div>
-            <div class="name">SKY BARRAGE</div>
-            <div class="cd-fill" id="cd-missiles"></div>
-          </div>
-          <div class="ability-slot" id="slot-melee">
-            <div class="key">V</div>
-            <div class="name">MELEE</div>
-          </div>
-          <div class="ability-slot" id="slot-singularity">
-            <div class="key">K</div>
-            <div class="name">SINGULARITY</div>
-            <div class="cd-fill" id="cd-singularity"></div>
-          </div>
-          <div class="ability-slot">
-            <div class="key">T / L / U</div>
-            <div class="name">SHIFT / FIX / SUIT</div>
-          </div>
-          <div class="ability-slot">
-            <div class="key">HOLD TAB</div>
-            <div class="name">WHEEL · TAP ARMORY</div>
-          </div>
-        </div>
-
         <div id="wave-banner" class="wave-banner hidden">
           <div class="wave-banner-kicker" id="wave-banner-kicker">INCOMING THREAT</div>
           <div class="wave-banner-title" id="wave-banner-title">WAVE 1</div>
         </div>
 
-        <div id="armory-bay-prompt" class="armory-bay-prompt hidden">
-          HALL OF ARMOR BAY &bull; Press <strong>TAB</strong> to Swap / Customize Suit
-        </div>
-
-        <div id="pointer-hint" class="pointer-hint">
-          Click aim &bull; <strong>WASD</strong> Move &bull; <strong>HOLD TAB</strong> Weapon Wheel (0.2x) &bull;
-          <strong>HOLD E</strong> Sky-Dome Barrage &bull; <strong>K</strong> Singularity &bull; <strong>T</strong> Shift World &bull; <strong>L</strong> Rebuild &bull; <strong>U</strong> Visor Suit
+        <div class="hud-dock">
+          <div id="armory-bay-prompt" class="armory-bay-prompt hidden">
+            HALL OF ARMOR BAY &bull; <strong>TAB</strong> Customize suit
+          </div>
+          <div class="pointer-hint">
+            <span id="pointer-hint">Click to aim &bull; </span><strong>WASD</strong> Move &bull;
+            <strong>SPACE / C</strong> Ascend / Dive &bull; <strong>H</strong> Show controls
+          </div>
+          <div class="hud-bottom-center">
+            <div class="ability-slot" id="slot-repulsor">
+              <div class="key">LMB</div>
+              <div class="name">REPULSOR</div>
+              <div class="cd-fill" id="cd-repulsor"></div>
+            </div>
+            <div class="ability-slot" id="slot-unibeam">
+              <div class="key">RMB / Q</div>
+              <div class="name">UNIBEAM</div>
+              <div class="cd-fill" id="cd-unibeam"></div>
+            </div>
+            <div class="ability-slot" id="slot-missiles">
+              <div class="key">HOLD E</div>
+              <div class="name">SKY BARRAGE</div>
+              <div class="cd-fill" id="cd-missiles"></div>
+            </div>
+            <div class="ability-slot" id="slot-melee">
+              <div class="key">V</div>
+              <div class="name">MELEE</div>
+            </div>
+            <div class="ability-slot" id="slot-singularity">
+              <div class="key">K</div>
+              <div class="name">SINGULARITY</div>
+              <div class="cd-fill" id="cd-singularity"></div>
+            </div>
+            <div class="ability-slot">
+              <div class="key">T / L / U</div>
+              <div class="name">SHIFT / FIX / SUIT</div>
+            </div>
+            <div class="ability-slot">
+              <div class="key">HOLD TAB</div>
+              <div class="name">WHEEL · TAP ARMORY</div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -211,6 +211,7 @@
               <div><span>L</span> Nanotech City Rebuild</div>
               <div><span>U</span> Swap Suit &amp; Visor Drop</div>
               <div><span>G / X</span> Guard-Parry / Meteor Slam</div>
+              <div><span>H</span> Show Controls (10s)</div>
             </div>
 
             <div class="menu-actions">

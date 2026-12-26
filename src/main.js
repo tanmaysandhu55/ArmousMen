@@ -3,7 +3,7 @@ import { rivalStatus } from './game/obsidian.js';
 import { RivalScenes } from './game/rivalScenes.js';
 import { COMBAT, METEOR, WEAPON_MODES, SCENES } from './game/combatConfig.js';
 import {createTransit} from './arcCity/transit.js';
-import { createControls } from './game/controls.js';
+import { createControls, createHintTimer } from './game/controls.js';
 import { MultiverseController } from './game/multiverse.js';
 import { DestructibleManager } from './game/destructibles.js';
 import * as THREE from 'three';
@@ -34,6 +34,7 @@ import { sound } from './game/audio.js';
 // DOM Elements
 const canvas = document.getElementById('game-canvas');
 const hud = document.getElementById('hud');
+const hints = createHintTimer(hud);
 const reticle = document.getElementById('hud-reticle');
 const menuOverlay = document.getElementById('menu-overlay');
 const gameoverOverlay = document.getElementById('gameover-overlay');
@@ -452,6 +453,7 @@ function setStatePlaying(startFresh = false) {
   if (!city || !player || !combat || !vfx) return;
   sound.ensureContext();
   if (startFresh || !hasActiveRun) {
+    hints.show();
     hitStopTimer = landingFreeze = 0;
     swingChainCount = 0;
     swingChainTimer = chargeFlashTimer = 0;
@@ -708,6 +710,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   switch (e.code) {
+    case 'KeyH':
+      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) hints.show();
+      break;
     case 'KeyF':
       if (!e.repeat) player.toggleJetFlight();
       break;
@@ -1144,6 +1149,11 @@ function updateRivalHud(rival) {
   rivalWarning.style.transform = `scaleX(${charge})`;
 }
 
+function updateCooldown(fill, remaining, duration) {
+  fill.parentElement.classList.toggle('cooling', remaining > 0);
+  fill.style.width = ((1 - remaining / duration) * 100) + '%';
+}
+
 function updateHUD() {
   updateRivalHud(combat.rival?.hp > 0 ? combat.rival : null);
   hudHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
@@ -1153,6 +1163,7 @@ function updateHUD() {
   const status = guard.flash > 0 ? 'PARRY!' : guard.exhausted ? 'RELEASE G' :
     guard.active ? (guard.window > 0 ? 'PARRY WINDOW' : 'BLOCKING') : 'G · GUARD';
   if (hudGuard.textContent !== status) hudGuard.textContent = status;
+  hudGuard.classList.toggle('idle-hint', !guard.active && !guard.exhausted && guard.flash <= 0);
   hudGuard.classList.toggle('guard-active', guard.active);
   hudGuard.classList.toggle('guard-parry', guard.flash > 0);
   hudEnergyText.textContent = `${Math.round(player.energy)}%`;
@@ -1195,11 +1206,9 @@ function updateHUD() {
   const nearBay = player.position.distanceTo(hallOfArmor.padWorldPos) <= 26;
   armoryBayPrompt.classList.toggle('hidden', !nearBay);
 
-  cdUnibeam.style.width = `${(1 - player.unibeamCooldown / player.unibeamMaxCd) * 100}%`;
-  cdMissiles.style.width = `${(1 - player.missileCooldown / player.missileMaxCd) * 100}%`;
-  if (cdSingularity) {
-    cdSingularity.style.width = `${(1 - player.singularityCooldown / player.singularityMaxCd) * 100}%`;
-  }
+  updateCooldown(cdUnibeam, player.unibeamCooldown, player.unibeamMaxCd);
+  updateCooldown(cdMissiles, player.missileCooldown, player.missileMaxCd);
+  if (cdSingularity) updateCooldown(cdSingularity, player.singularityCooldown, player.singularityMaxCd);
   if (hudThemePill && multiverse) {
     hudThemePill.textContent = multiverse.currentTheme.label;
   }
@@ -1285,6 +1294,8 @@ function animate() {
   // Do not advance even passive damage sources (singularities, shockwaves)
   // or the fixed physics accumulator while the shot owns the camera.
   if (gameState === 'playing' && renderRivalScene(dt)) return;
+
+  if (gameState === 'playing' && !weaponWheelOpen && !document.hidden) hints.advance(Math.min(rawDt, 0.25));
 
   if (gameState === 'playing' && landingFreeze > 0) {
     landingFreeze = Math.max(0, landingFreeze - rawDt);

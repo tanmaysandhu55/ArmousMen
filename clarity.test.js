@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
 import { CombatManager } from './src/game/enemies.js';
+import { createHintTimer } from './src/game/controls.js';
 import { VFXManager } from './src/game/vfx.js';
 
 test('the short beam still pierces distant targets and keeps the entire destruction ray', () => {
@@ -48,4 +49,24 @@ test('jet ribbons clear the camera quickly without shortening missile exhaust', 
   assert.equal(vfx.particles.length, 2);
   assert.ok(vfx.particles.includes(missile));
   vfx.clear();
+});
+
+test('control hints expire after ten active seconds and refresh on demand', () => {
+  for (const fps of [30, 60, 144]) {
+    const classes = new Set();
+    const hud = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+    const hints = createHintTimer(hud);
+    hints.show();
+    for (let i = 1; i < 10 * fps; i++) hints.advance(1 / fps);
+    assert.equal(classes.size, 0);
+    hints.advance(1 / fps);
+    assert.ok(classes.has('hints-expired'));
+    hints.show();
+    hints.advance(9);
+    hints.show();
+    hints.advance(9.9);
+    assert.equal(classes.size, 0);
+    hints.advance(0.11);
+    assert.ok(classes.has('hints-expired'));
+  }
 });

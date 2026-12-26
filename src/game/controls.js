@@ -34,3 +34,22 @@ export function createControls() {
   reset();
   return { input, key, reset };
 }
+
+// Advance only while playing, independently of combat slow motion.
+export function createHintTimer(hud) {
+  let remaining = 0;
+  return {
+    show() {
+      remaining = 10;
+      hud.classList.remove('hints-expired');
+    },
+    advance(seconds) {
+      if (remaining <= 0) return;
+      remaining -= seconds;
+      if (remaining < 1e-8) {
+        remaining = 0;
+        hud.classList.add('hints-expired');
+      }
+    },
+  };
+}
