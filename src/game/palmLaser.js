@@ -65,7 +65,7 @@ function createSlot(parent) {
 
 function release(s) {
   s.active = s.stamp.visible = false;
-  s.shot = s.anchor = s.target = null;
+  s.shot = s.anchor = s.target = s.mount = null;
 }
 
 // The combat radius includes an aim allowance. Keep the flash at the
@@ -75,7 +75,9 @@ function placeStamp(s, enemy) {
   mark.scale.setScalar(enemy?.mesh ? 0.46 : 1.16);
   if (enemy) {
     const root = enemy.mesh;
-    root.updateWorldMatrix(true, true);
+    // SkinnedMesh refreshes its inverse bind transform in updateMatrixWorld.
+    root.parent?.updateWorldMatrix(true, false);
+    root.updateMatrixWorld(true);
     ray.set(s.end, point.subVectors(root.position, s.end).normalize());
     intersections.length = 0;
     ray.intersectObject(root, true, intersections);
@@ -85,12 +87,18 @@ function placeStamp(s, enemy) {
     s.normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
     mark.position.copy(hit.point);
     s.target = root;
+    // Every bot triangle is rigidly attached to one joint. Follow that plate
+    // during recoil while using the combat root to detect despawns.
+    s.mount =
+      enemy.bot && hit.object.isSkinnedMesh
+        ? hit.object.skeleton.bones[hit.object.geometry.attributes.skinIndex.getX(hit.face.a)]
+        : root;
   } else mark.position.copy(s.end);
   mark.position.addScaledVector(s.normal, 0.014);
   mark.quaternion.setFromUnitVectors(forward, s.normal);
   if (s.target) {
-    s.target.worldToLocal(s.local.copy(mark.position));
-    s.target.getWorldQuaternion(s.rotation).invert().multiply(mark.quaternion);
+    s.mount.worldToLocal(s.local.copy(mark.position));
+    s.mount.getWorldQuaternion(s.rotation).invert().multiply(mark.quaternion);
   }
   mark.visible = true;
 }
@@ -148,8 +156,8 @@ function updateImpact(batch, s, dt, light) {
     if (s.target) {
       if (!s.target.parent || !s.target.visible) s.stamp.visible = false;
       else {
-        s.target.localToWorld(s.stamp.position.copy(s.local));
-        s.target.getWorldQuaternion(s.stamp.quaternion).multiply(s.rotation);
+        s.mount.localToWorld(s.stamp.position.copy(s.local));
+        s.mount.getWorldQuaternion(s.stamp.quaternion).multiply(s.rotation);
       }
     }
   }

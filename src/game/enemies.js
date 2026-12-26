@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { BotModels, poseBot } from './botRig.js';
 import { PalmLaser } from './palmLaser.js';
 import { hitTime } from './projectileCollision.js';
 
@@ -43,12 +44,7 @@ export class CombatManager {
     this.warnGeo = new THREE.RingGeometry(0.45, 0.72, 16);
 
     // Shared materials prevent per-shot material allocation & WebGL program churn
-    this.sharedTrimMat = new THREE.MeshStandardMaterial({
-      color: '#9aaec7',
-      roughness: 0.30,
-      metalness: 0.56,
-      envMapIntensity: 1.65,
-    });
+    this.bots = new BotModels(stage?.quality);
     this.sharedBarBgMat = new THREE.MeshBasicMaterial({ color: '#111827', side: THREE.DoubleSide });
     this.sharedMissileMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
     this.sharedPickupMat = new THREE.MeshBasicMaterial({ color: '#34d399' });
@@ -60,7 +56,6 @@ export class CombatManager {
     });
     this._boltMats = new Map();
     this._barFillMats = new Map();
-    this._eyeMats = new Map();
   }
 
   _acquireProjMesh(pool, geo, mat) {
@@ -87,84 +82,9 @@ export class CombatManager {
   _buildEnemyMesh(typeKey) {
     const cfg = ENEMY_TYPES[typeKey];
     const group = new THREE.Group();
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: cfg.bodyColor,
-      roughness: 0.30,
-      metalness: 0.52,
-      envMapIntensity: 1.7,
-    });
-    const trimMat = this.sharedTrimMat;
-    const eyeMat = this._getSharedMat(this._eyeMats, cfg.color, () =>
-      new THREE.MeshStandardMaterial({
-        color: cfg.color,
-        emissive: cfg.color,
-        emissiveIntensity: 3.0,
-        roughness: 0.1,
-      })
-    );
-
-    if (typeKey === 'scout') {
-      const hull = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 10), hullMat);
-      hull.scale.set(1.2, 0.8, 1.35);
-      const shroud = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.18, 8, 22), trimMat);
-      shroud.rotation.x = Math.PI / 2;
-      const finL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.6), hullMat);
-      finL.position.set(-1.55, 0.15, -0.2);
-      finL.rotation.z = 0.25;
-      const finR = finL.clone();
-      finR.position.x = 1.55;
-      finR.rotation.z = -0.25;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), eyeMat);
-      eye.position.z = 1.15;
-      group.add(hull, shroud, finL, finR, eye);
-    } else if (typeKey === 'interceptor') {
-      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.85, 3.8, 8), hullMat);
-      fuselage.rotation.x = Math.PI / 2;
-      const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), eyeMat);
-      cockpit.scale.set(0.85, 0.65, 1.6);
-      cockpit.position.set(0, 0.35, 0.55);
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.5), trimMat);
-      wingL.position.set(-1.5, 0, -0.3);
-      wingL.rotation.y = 0.38;
-      const wingR = wingL.clone();
-      wingR.position.x = 1.5;
-      wingR.rotation.y = -0.38;
-      const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.28, 0.5, 10), eyeMat);
-      thruster.rotation.x = Math.PI / 2;
-      thruster.position.z = -2.0;
-      group.add(fuselage, cockpit, wingL, wingR, thruster);
-    } else if (typeKey === 'gunship') {
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.0, 5.4), hullMat);
-      const nose = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.7, 1.8, 6), trimMat);
-      nose.rotation.x = Math.PI / 2;
-      nose.position.z = 3.2;
-      for (const sx of [-2.9, 2.9]) {
-        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.65, 3.8, 10), trimMat);
-        pod.rotation.x = Math.PI / 2;
-        pod.position.set(sx, 0.25, -0.2);
-        const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.2, 10), eyeMat);
-        glow.rotation.x = Math.PI / 2;
-        glow.position.set(sx, 0.25, -2.15);
-        group.add(pod, glow);
-      }
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.48, 0.35), eyeMat);
-      visor.position.set(0, 0.25, 3.9);
-      group.add(hull, nose, visor);
-    } else {
-      // Dreadnought Carrier Boss
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.6, 13.5), hullMat);
-      const bow = new THREE.Mesh(new THREE.ConeGeometry(4.6, 5.5, 4), trimMat);
-      bow.rotation.x = Math.PI / 2;
-      bow.rotation.z = Math.PI / 4;
-      bow.position.z = 9.0;
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.6, 4.6), trimMat);
-      bridge.position.set(0, 2.9, -2.2);
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(2.1, 1), eyeMat);
-      core.position.set(0, -1.3, 2.2);
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.38, 8, 32), eyeMat);
-      halo.rotation.x = Math.PI / 2;
-      group.add(hull, bow, bridge, core, halo);
-    }
+    const bot = this.bots.create(typeKey, cfg);
+    const hullMat = bot.armor.material;
+    group.add(bot.group);
 
     // Floating HP bar above enemy
     const barBg = new THREE.Mesh(
@@ -188,7 +108,7 @@ export class CombatManager {
     warnMesh.visible = false;
     group.add(warnMesh);
 
-    return { group, barBg, barFill, hullMat, warnMesh };
+    return { group, barBg, barFill, hullMat, warnMesh, bot };
   }
 
   spawnRival(player, fallback, hpMult = 1, practice = false) {
@@ -223,7 +143,7 @@ export class CombatManager {
       return this.rival;
     }
     const cfg = ENEMY_TYPES[typeKey];
-    const { group, barBg, barFill, hullMat, warnMesh } = this._buildEnemyMesh(typeKey);
+    const { group, barBg, barFill, hullMat, warnMesh, bot } = this._buildEnemyMesh(typeKey);
     group.position.copy(pos);
     this.group.add(group);
 
@@ -232,6 +152,7 @@ export class CombatManager {
       type: typeKey,
       cfg,
       mesh: group,
+      bot,
       barBg,
       barFill,
       hullMat,
@@ -543,6 +464,7 @@ export class CombatManager {
 
       if (e.stunTimer > 0) {
         this._updateHealthBar(e, camera);
+        poseBot(e, dt, camera);
         e.stunTimer = Math.max(0, e.stunTimer - dt);
         e.hullMat.emissive.set('#46dcff');
         e.hullMat.emissiveIntensity = 0.75 + 0.35 * Math.cos(e.stunTimer * 20);
@@ -604,6 +526,7 @@ export class CombatManager {
           const targetPos =
             e.mesh.position.distanceTo(player.position) < 95 ? player.position : spireCenter;
           this._fireEnemyBolt(e, targetPos);
+          e.bot.kick = 1;
         }
       } else {
         e.fireTimer -= dt;
@@ -612,6 +535,7 @@ export class CombatManager {
           e.warningTimer = e.type === 'gunship' || e.type === 'dreadnought' ? 0.55 : 0.42;
         }
       }
+      poseBot(e, dt, camera);
     }
 
     // Update enemy projectiles
@@ -782,6 +706,13 @@ export class CombatManager {
       this.rival = null;
     }
     enemy.hullMat.dispose();
+    if (enemy.bot) {
+      enemy.bot.skeleton.dispose();
+      enemy.bot.lights.material.dispose();
+      enemy.barBg.geometry.dispose();
+      enemy.barFill.geometry.dispose();
+      return;
+    }
     // Mirrored parts share geometry. Warning rings belong to the manager.
     const owned = new Set();
     enemy.mesh.traverse((part) => {
@@ -795,6 +726,7 @@ export class CombatManager {
     this.palmLaser.clear();
     this.shockwave = null;
     for (const enemy of this.enemies) this._disposeEnemy(enemy);
+    this.bots.clear();
     for (const p of this.playerProjectiles) {
       p.mesh.visible = false;
       if (p.pool) p.pool.push(p.mesh);
