@@ -156,6 +156,7 @@ export async function createSwingverseWorld(canvas, onProgress) {
       shaftDivisor: next.shaftDivisor,
       bloomLevels: next.bloomLevels,
       scatterEnabled: next.scatterEnabled,
+      surfaceDetail: next.surfaceDetail,
     });
     stage.camera.far = next.farClip;
     stage.camera.updateProjectionMatrix();
@@ -174,8 +175,9 @@ export async function createSwingverseWorld(canvas, onProgress) {
   scene.environment = generateSwingverseEnvironment(renderer, sunDir);
   // Custom city materials already model aerial perspective. Standard Three.js
   // materials (vehicles, drones, suit) need a matching falloff of their own.
-  const dayMist = new THREE.Color(0x908bb5);
-  const nightMist = new THREE.Color(0x323567);
+  const dayMist = new THREE.Color(0x9a97ba);
+  const nightMist = new THREE.Color(0x292e61);
+  const canyonMist = new THREE.Color(0xd57953);
   scene.fog = new THREE.Fog(dayMist, 60, 430);
 
   // Key sunset directional light (from Swingverse sun toward city)
@@ -244,7 +246,9 @@ export async function createSwingverseWorld(canvas, onProgress) {
   const workingTint = new THREE.Color();
 
   function update(dt, elapsed, coreHpRatio = 1) {
-    scene.fog.color.lerpColors(dayMist, nightMist, stage.u.night.value);
+    const weights = stage.u.themeWeights.value;
+    scene.fog.color.lerpColors(dayMist, nightMist, weights.y).lerp(canyonMist, weights.z);
+    scene.environmentIntensity = 1 - 0.44 * weights.y;
     coreOrb.rotation.y += dt * 1.1;
     coreOrb.rotation.x = Math.sin(elapsed * 1.4) * 0.22;
     coreHalo.rotation.x = Math.PI / 2 + Math.sin(elapsed * 0.9) * 0.35;

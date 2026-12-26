@@ -126,9 +126,17 @@ export function firmament(ctx,sky){
           air=mix(air,canSky,canyonW);
         }
         #ifdef ARC_CITY
+          // The same warm light that rakes the city catches the underside of the clouds.
+          float gold=themeWeights.x*(1.-night)*smoothstep(-.04,.085,height)
+            *(1.-smoothstep(.15,.62,height))*(.23+.77*west);
+          air=mix(air,air*vec3(1.04,.83,.77)+vec3(.18,.063,.015),gold);
+          air+=vec3(.36,.14,.045)*gold*exp(6.*(starward-1.));
+          air=mix(air,air*vec3(.66,.83,1.07),themeWeights.x*smoothstep(.29,1.16,height));
+          // Retain the painted cloud relief behind the neon night sky.
+          air+=vec3(.073,.105,.19)*clouds*cyberW;
           float haze=1.-smoothstep(-.06,.06,height);
           float westGlow=pow(clamp(.5+.5*dot(normalize(ray.xz+vec2(.0001)),normalize(sun.xz)),0.,1.),4.);
-          vec3 distant=mix(vec3(.50,.42,.61),vec3(.88,.53,.39),westGlow);
+          vec3 distant=mix(vec3(.46,.49,.67),vec3(.99,.59,.37),westGlow);
           air=mix(air,mix(distant,vec3(.08,.07,.20),night),haze);
           air=sRGBTransferEOTF(vec4(clamp(air,0.,1.),1.)).rgb+max(air-1.,0.);
         #endif

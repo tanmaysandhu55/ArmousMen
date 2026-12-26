@@ -106,7 +106,14 @@ test('the built streets contain seven signed stalls and collidable furniture', (
   );
   assert.equal(shapes.filter((s) => s[3] === 4.46).length, 7);
   assert.equal(shapes.filter((s) => s[3] === 3.76).length, 6);
-  assert.equal(batches.signs.indexCount, 42);
+  // The seven market signs sit below 3.1 m. District marquees share this batch.
+  const signs = batches.signs.geometry();
+  const pos = signs.getAttribute('position');
+  let stalls = 0;
+  for (const i of signs.index.array) if (pos.getY(i) < 3.1) stalls++;
+  assert.equal(stalls, 7 * 6);
+  assert.ok(signs.index.count - stalls > 40 * 6);
+  signs.dispose();
 });
 test('parked vehicles use the same collision layer', () => {
   const parked = curbParking();

@@ -104,7 +104,7 @@ export function film(ctx){
   const output=new T.ShaderMaterial({vertexShader:quad,fragmentShader:surface,depthTest:false,depthWrite:false,
     defines:outDefines,
     uniforms:{...lens,...gestureLayer.uniforms,...climbing.uniforms,film:value(hdr.texture),stepSize:value(new T.Vector2()),
-      rain:ctx.rain,rainy:value(false),scatterEnabled:value(1.0),
+      rain:ctx.rain,rainy:value(false),scatterEnabled:value(1.0),surfaceDetail:value(low?0:2),
       shafts:value(rays.texture),reflected:value(rays.textures[1]),shaftPx:value(new T.Vector2()),
       aura1:value(pyramid[1].texture),aura2:value(pyramid[2].texture),aura3:value(pyramid[3].texture),aura4:value(pyramid[5].texture)}})
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),blit)
@@ -191,13 +191,14 @@ export function film(ctx){
   // Live quality: the scene buffer's sample count, light-shaft divisor,
   // active bloom levels, and scatter toggle can change during play.
   let shaft=low?5:3,width=1,height=1,activeBloomLevels=6,scatterActive=true
-  function tune({samples:count=hdr.samples,shaftDivisor=shaft,bloomLevels=activeBloomLevels,scatterEnabled=scatterActive}){
+  function tune({samples:count=hdr.samples,shaftDivisor=shaft,bloomLevels=activeBloomLevels,scatterEnabled=scatterActive,surfaceDetail=output.uniforms.surfaceDetail.value}){
     count=test&&(test.has('single')||test.has('two'))?samples:Math.min(count,r.capabilities.maxSamples)
     if(hdr.samples!==count){
       hdr.samples=count
       hdr.dispose()
     }
     activeBloomLevels=Math.max(2,Math.min(pyramid.length,bloomLevels))
+    output.uniforms.surfaceDetail.value=surfaceDetail
     scatterActive=scatterEnabled!==false
     output.uniforms.scatterEnabled.value=scatterActive?1.0:0.0
     const maxIdx=activeBloomLevels-1
@@ -247,7 +248,7 @@ export function film(ctx){
     plane.material=output
     output.uniforms.rainy.value=!!ctx.rain.value&&(
       ctx.arcCity
-        ? (Math.abs(camera.position.x)<260&&Math.abs(camera.position.z)<260&&camera.position.y>-0.5&&camera.position.y<45)
+        ? (Math.abs(camera.position.x)<510&&Math.abs(camera.position.z)<510&&camera.position.y>0&&camera.position.y<57)
         : (Math.abs(camera.position.x-12)<66&&Math.abs(camera.position.z)<64&&camera.position.y>-2.51&&camera.position.y<29)
     )
     r.setRenderTarget(null)

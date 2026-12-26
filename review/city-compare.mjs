@@ -6,10 +6,13 @@ import { fleet } from '../src/arcCity/mobility.js';
 const combatShot = process.argv[2] === 'combat';
 const palmShot = process.argv[2] === 'palm';
 const lighting = combatShot || palmShot || process.argv[2] === 'lighting';
-const atmosphere = process.argv[2] === '3';
+const worldLook = process.argv[2] === 'world';
+const atmosphere = worldLook || process.argv[2] === '3';
 const waterfront = process.argv[2] === 'water';
 const phase = lighting ? 'Lighting' : atmosphere ? 3 : waterfront ? 'Waterfront' : process.argv[2] === '2' ? 2 : 1;
-const shots = lighting
+const shots = worldLook
+  ? [[226,3.4,-164,226,5,-58],[132,125,110,25,60,-65],[-328,62,-245,-268,40,-325]]
+  : lighting
   ? [[132,128,110,.53,-.29],[132,128,110,.53,-.29]]
   : atmosphere
   ? [[226,10,-164,226,6,5],[132,125,110,25,60,-65],[-175,58,98,-213,0,194]]
@@ -24,8 +27,8 @@ const shots = lighting
     ];
 if (phase === 2) shots.push([230, 109, -132, -2.45, -0.58]);
 if (combatShot) shots.push(...shots);
-const title = combatShot ? "Combat" : palmShot ? "Palm" : lighting ? "Lighting" : waterfront ? 'Waterfront' : 'Phase ' + phase;
-const revision = combatShot ? '7efc540' : palmShot ? '3496a54' : lighting ? '2fd63c8' : atmosphere ? '4bb8103' : waterfront ? '37a44fa' : phase === 2 ? '93a30b4' : '4ac72d9';
+const title = worldLook ? 'Dusk' : combatShot ? "Combat" : palmShot ? "Palm" : lighting ? "Lighting" : waterfront ? 'Waterfront' : 'Phase ' + phase;
+const revision = worldLook ? 'a0d3dca' : combatShot ? '7efc540' : palmShot ? '3496a54' : lighting ? '2fd63c8' : atmosphere ? '4bb8103' : waterfront ? '37a44fa' : phase === 2 ? '93a30b4' : '4ac72d9';
 const old = (file) => execFileSync('git', ['show', revision + ':' + file], { encoding: 'utf8' });
 const vehicles = atmosphere || lighting
   ? [...fleet, 'metro'].map((name) => fs.readFileSync('public/models/transit/' + name + '.glb', 'base64'))
@@ -170,7 +173,7 @@ const slot=document.querySelector('#shot'+(id*3+world)+'${before ? 'b' : 'a'}')
 slot.append(link,img)
 await new Promise(r=>setTimeout(r,30))
 }
-if(lighting && id===shots.length-1){
+if((lighting || ${worldLook}) && id===shots.length-1){
   // A short fixed-workload sample. No image readbacks in the timed window.
   mv.reset();vfx.clear();seed=12411
   const next=()=>new Promise(resolve=>requestAnimationFrame(resolve))
@@ -192,7 +195,7 @@ if(lighting && id===shots.length-1){
     }else if(palmShot){
       if(i%30===0)emit(0)
       else combat.update(dt,player,city.spireCenter,camera,sound)
-    }else if(i%30===0){emit(0);emit(1)}
+    }else if(lighting && i%30===0){emit(0);emit(1)}
     if(!combatDemo)vfx.update(dt)
     transit.update(dt,pos)
     mv.update(dt,elapsed+i*dt,null,camera)
@@ -209,6 +212,7 @@ if(lighting && id===shots.length-1){
 }
 
 renderer.dispose()
+if(${worldLook}) renderer.forceContextLoss()
 canvas.remove()
 }
 window.${before ? 'renderBase' : 'renderPhase'}=capture
@@ -252,7 +256,7 @@ figure{margin:0;min-width:0}img{display:block;width:100%;border-radius:6px}pre{w
 p{color:#9bb1d0}#progress{color:#acd6dd}
 </style>
 <header><h1>Arc City &nbsp; / &nbsp; ${title}</h1><span>HIGH &nbsp; / &nbsp; 1280 × 720 &nbsp; / &nbsp; WEBGL 2</span></header>
-<p>${combatShot ? 'Compare a missile salvo, missile impact, Unibeam and Singularity across three worlds. Keep this tab visible for the 120-frame sample. It includes repeated salvo setups and omits full gameplay physics.' : palmShot ? 'View 1 shows the palm shot in flight. View 2 shows contact with a scout. Keep the tab visible for the 120-frame rendering sample. This scene omits full wave AI and physics.' : lighting ? 'Compare the Unibeam and explosion in all three worlds. Keep this tab visible for the 120-frame render sample with traffic and effects. Full gameplay also runs AI and physics.' : atmosphere ? 'Compare the eastern avenue, downtown skyline and river in each world. Both cameras use identical angles and a fixed traffic simulation time.' : waterfront ? 'Compare the river crossing and the mouth of the bay from matching camera positions in each world.' : phase === 2 ? 'Compare the waterfront, downtown and the eastern towers from matching camera positions in each world.' : 'View 1 compares the follow cameras over the waterfront with identical flight inputs. View 2 locks both cameras at the same position and angle over downtown.'} Gameplay overlays are hidden.</p><div id="metrics"></div>
+<p>${worldLook ? 'Compare the wet avenue, central skyline and outer towers across all three worlds. Each pair uses the same camera and traffic time. Keep the tab visible for the 120-frame render sample with traffic. It excludes combat and player physics.' : combatShot ? 'Compare a missile salvo, missile impact, Unibeam and Singularity across three worlds. Keep this tab visible for the 120-frame sample. It includes repeated salvo setups and omits full gameplay physics.' : palmShot ? 'View 1 shows the palm shot in flight. View 2 shows contact with a scout. Keep the tab visible for the 120-frame rendering sample. This scene omits full wave AI and physics.' : lighting ? 'Compare the Unibeam and explosion in all three worlds. Keep this tab visible for the 120-frame render sample with traffic and effects. Full gameplay also runs AI and physics.' : atmosphere ? 'Compare the eastern avenue, downtown skyline and river in each world. Both cameras use identical angles and a fixed traffic simulation time.' : waterfront ? 'Compare the river crossing and the mouth of the bay from matching camera positions in each world.' : phase === 2 ? 'Compare the waterfront, downtown and the eastern towers from matching camera positions in each world.' : 'View 1 compares the follow cameras over the waterfront with identical flight inputs. View 2 locks both cameras at the same position and angle over downtown.'} Gameplay overlays are hidden.</p><div id="metrics"></div>
 <div id="progress">Rendering the checkpoint...</div><pre></pre><main>
 ${Array.from({ length: shots.length * 3 }, (_, i) => '<figure id="shot' + i + 'b"></figure><figure id="shot' + i + 'a"></figure>').join('')}
 </main>

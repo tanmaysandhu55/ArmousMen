@@ -10,10 +10,11 @@ import { Batch } from './src/swingverse/world/batch.js';
 test('each launch follows the water around a continuous loop with clearance for the entire hull', () => {
   const obstacles = [];
   const batches = {};
-  for (const name of ['structure', 'neon', 'roads', 'facade', 'horizon']) batches[name] = new Batch();
+  for (const name of ['structure', 'neon', 'roads', 'facade', 'horizon', 'signs']) batches[name] = new Batch();
   buildDistricts(
     {
       contact() {},
+      light() {},
       solid(x, y, z, w, h, d, options) {
         if (options.tag === 'water') {
           assert.equal(options.player, false);

@@ -168,7 +168,7 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
   }
   for (let row = 0; row < rows; row++) {
     const floor = oy + 6 + row * ch;
-    const occupancy = rand() < 0.18 ? 0.38 : 0.115;
+    const occupancy = rand() < 0.2 ? 0.44 : 0.135;
     if (!masonry) rect(pal.trim, ox, floor, w, kind === 'copper' ? 7 : 3);
     if (kind === 'copper') rect('#efb583', ox, floor + 7, w, 3, 0.74);
     for (let col = 0; col < cols; col++) {
@@ -178,6 +178,10 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand) {
       rect(pal.glass, x, y, ww, wh);
       if (rand() < occupancy) {
         rect(rand() < 0.68 ? pal.litA : pal.litB, x, y, ww, wh, 0.65 + 0.35 * rand());
+        // Recessed sill, ceiling strip and staggered interior partitions.
+        rect('#fff5ce', x, y, ww, wh * 0.09, 0.58);
+        rect(pal.trim, x, y + wh * 0.84, ww, wh * 0.16, 0.58);
+        if ((row + col) % 3 === 1) rect(pal.trim, x + ww * 0.66, y, ww * 0.09, wh, 0.43);
         if (rand() < 0.6) rect(pal.trim, x, y, ww, wh * (0.14 + rand() * 0.45), 0.6);
       } else {
         rect('#aac9ed', x, y, ww, wh, rand() * (masonry ? 0.13 : 0.32));

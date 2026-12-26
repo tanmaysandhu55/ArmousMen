@@ -4,7 +4,7 @@ uniform float time;
 uniform bool rainy;
 uniform vec4 footprints[2];
 
-// Reflect only the two roof levels that still have standing water. Grow
+// Reflect wet roads, the plaza and roofs with standing water. Grow
 // the steps with distance, then fold the reflected image up into small
 // directional strokes. Where the ray escapes the screen use the sky.
 vec2 projectDrop(vec3 q,vec2 scale){
@@ -14,7 +14,11 @@ vec3 poolRay(vec3 q,vec3 dir,vec3 env,float jitter){
   vec2 scale=.5/vec2(invProj[0].x,invProj[1].y);
   float before=.023;
   float travel=.167+jitter*.082;
-  #ifdef SHORT_TRACE
+  #ifdef ARC_CITY
+    if(surfaceDetail<.5)return env;
+    int taps=surfaceDetail>1.5?14:8;
+    for(int i=0;i<taps;++i){
+  #elif defined(SHORT_TRACE)
     for(int i=0;i<9;++i){
   #else
     for(int i=0;i<18;++i){
@@ -38,10 +42,20 @@ vec3 poolRay(vec3 q,vec3 dir,vec3 env,float jitter){
         float error=-w.z-meters(p);
         float edge=1.-smoothstep(.39,.48,max(away.x,away.y));
         float distance=1.-smoothstep(.05+.027*hi,.275+.18*hi,error);
-        if(distance>.01)return mix(env,texture2D(film,p).rgb,min(1.,edge*distance));
+        if(distance>.01){
+          vec3 hit=texture2D(film,p).rgb;
+          #ifdef ARC_CITY
+            // wetPaper operates in the same painted space as the final color pass.
+            hit=sRGBTransferOETF(vec4(clamp(hit,0.,1.),1.)).rgb+max(hit-1.,0.);
+            hit=min(hit,vec3(1.65));
+          #endif
+          return mix(env,hit,min(1.,edge*distance));
+        }
       }
       before=travel;
-      #ifdef SHORT_TRACE
+      #ifdef ARC_CITY
+        travel=travel*(surfaceDetail>1.5?1.48:1.96)+.09;
+      #elif defined(SHORT_TRACE)
         travel=travel*1.88+.096;
       #else
         travel=travel*1.385+.064;
@@ -55,7 +69,7 @@ vec3 wetPaper(vec3 color,vec2 p,float z){
 #ifdef ARC_CITY
   bool onRoad=abs(wp.y)<0.045;
   bool onPlaza=abs(wp.y-0.35)<0.045&&abs(wp.x)<38.&&wp.z>-48.&&wp.z<30.;
-  if((!onRoad&&!onPlaza)||abs(wp.x)>230.||abs(wp.z)>230.||actorMask>.03)return color;
+  if((!onRoad&&!onPlaza)||abs(wp.x)>470.||abs(wp.z)>445.||actorMask>.03)return color;
 #else
   bool annex=(wp.x>22. && wp.x<40.);
   bool studio=(abs(wp.x)<16.&&(wp.z>2.||wp.z< -9.));
@@ -90,7 +104,12 @@ vec3 wetPaper(vec3 color,vec2 p,float z){
   vec3 fallback=mix(painted,vec3(.096,.144,.292),night);
   vec3 sampleColor=poolRay(q,ray,fallback,bristle.r);
   float edge=smoothstep(.445,.65,wet.r)*(1.-smoothstep(.65,.811,wet.r));
-  float weight=deposit*(.167+.409*grazing)*(1.-smoothstep(19.,35.,z));
+  #ifdef ARC_CITY
+    float weight=deposit*(.22+.44*grazing)*(1.-smoothstep(26.,52.,z));
+    weight*=mix(1.,.57,themeWeights.z);
+  #else
+    float weight=deposit*(.167+.409*grazing)*(1.-smoothstep(19.,35.,z));
+  #endif
   vec3 glint=sampleColor*vec3(.94,1.003,1.088)+.048*edge+.187*ripple;
   return mix(color,glint,weight);
 }

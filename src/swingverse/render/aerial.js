@@ -74,7 +74,7 @@ vec3 air(vec3 rgb, vec3 worldPoint){
   float depthB=distanceB*(.00357+lowerB*.00228+sunsetB*.00104)/(1.+distanceB*.00129);
 #ifdef ARC_CITY
   // Keep the nearest blocks crisp without pulling the horizon forward.
-  depthB *= mix(.23,1.,smoothstep(35.,420.,reachB));
+  depthB *= mix(.16,1.12,smoothstep(48.,460.,reachB));
 #endif
   float hazeB = 1.-exp(-depthB*(1.-.235*towerB));
   hazeB = 1.-(1.-hazeB)*(1.-.55*mist.x*shelfB*sqrt(shelfB));
@@ -127,7 +127,7 @@ vec3 air(vec3 rgb, vec3 worldPoint){
 #ifdef ARC_CITY
   // Match the skyline to the air before even the shortest camera far plane.
   float horizonFade = smoothstep(640., 1670., reachB);
-  vec3 distanceTint = mix(vec3(.50,.42,.61),vec3(.88,.53,.39),sunsetB);
+  vec3 distanceTint = mix(vec3(.46,.49,.67),vec3(.99,.59,.37),sunsetB);
   burntB = mix(burntB,mix(distanceTint,vec3(.08,.07,.20),night),horizonFade);
 #endif
   return burntB;

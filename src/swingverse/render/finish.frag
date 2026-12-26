@@ -6,6 +6,7 @@ uniform vec2 shaftPx;
 uniform vec2 stepSize;
 uniform float nearZ,farZ,focus,paint,night,vision,inkLoad,scatterEnabled;
 uniform vec3 sunRay,themeWeights;
+uniform float surfaceDetail;
 uniform vec4 press,extra,burst,dash,panel,curtainFx;
 varying vec2 point;
 vec4 filmDepths;
@@ -172,6 +173,28 @@ vec3 flourishes(vec3 col,vec2 p,float grain){
   }
   return col;
 }
+#ifdef ARC_CITY
+// Opposite samples cancel the perspective slope of flat roads and walls.
+// Reject distant silhouettes so a passing drone cannot darken the skyline.
+float cornerShade(vec4 depths4,float z,float stride){
+  float span=max(.01,2.*invProj[1].y*stepSize.y*z*stride);
+  vec4 delta=(z/max(depths4,vec4(.05))-1.)*z;
+  vec2 bend=delta.xz+delta.yw;
+  vec2 separation=max(abs(delta.xz),abs(delta.yw));
+  vec2 nearby=1.-smoothstep(vec2(.4+span),vec2(1.6+span),separation);
+  return .5*dot(nearby,smoothstep(vec2(.09*span),vec2(1.12*span),bend));
+}
+float ambientShade(vec2 p,float z,vec4 nearSamples,float nib){
+  float shade=cornerShade(nearSamples,z,nib);
+  if(surfaceDetail>.5 && z<94.){
+    float radius=clamp(.47/(2.*invProj[1].y*stepSize.y*z),2.,8.);
+    vec2 d=stepSize*radius;
+    vec4 wide=vec4(meters(p-d),meters(p+d),meters(p-vec2(d.x,-d.y)),meters(p+vec2(d.x,-d.y)));
+    shade=mix(shade,cornerShade(wide,z,radius*1.414),.66*(1.-smoothstep(58.,94.,z)));
+  }
+  return shade*(1.-smoothstep(62.,130.,z));
+}
+#endif
 /* actor */
 void main(){
   vec2 p=point;
@@ -183,7 +206,11 @@ void main(){
   col=sRGBTransferOETF(vec4(clamp(col,0.,1.),1.)).rgb+max(col-1.,0.);
 #endif
   if(loadOnWall>.001)col=palmShadows(col,p,z);
+#ifdef ARC_CITY
+  if(rainy && z<52. && paint>.001)col=wetPaper(col,p,z);
+#else
   if(rainy && z<36. && paint>.001)col=wetPaper(col,p,z);
+#endif
   vec3 veil=texture2D(aura1,p).rgb*.13+texture2D(aura2,p).rgb*.24+
      texture2D(aura3,p).rgb*.32+texture2D(aura4,p).rgb*.35;
   float y=gray(col);
@@ -199,6 +226,12 @@ void main(){
   vec2 ex=vec2(ix.x,0.),ey=vec2(0.,ix.y);
   vec4 Z=vec4(meters(p-ex),meters(p+ex),meters(p-ey),meters(p+ey));
   filmDepths=Z;
+#ifdef ARC_CITY
+  if(z<130. && actorMask<.98 && beamMask<.01){
+    float shade=ambientShade(p,z,Z,nib)*(1.-actorMask)*(1.-smoothstep(.46,.93,y));
+    col*=1.-vec3(.26,.23,.17)*shade;
+  }
+#endif
   float edges=max(max(Z.x,Z.y),max(Z.z,Z.w))/max(.05,z)-1.;
   // A flat wall is a straight line in reciprocal depth, so the second
   // difference is zero across it and jumps where two faces meet.
@@ -298,6 +331,13 @@ void main(){
   work=impressionInk(work,p,q,dots,grain);
   if(extra.x>.001)work=flourishes(work,p,grain);
   float openScene=1.-actorMask*.65;
+#ifdef ARC_CITY
+  // Split-tone only the middle values. Leave the suit and hot combat effects clear.
+  float value=gray(work);
+  float midtone=smoothstep(.055,.32,value)*(1.-smoothstep(.67,.99,value));
+  vec3 tintShift=mix(vec3(-.017,.002,.043),vec3(.061,.015,-.018),smoothstep(.22,.66,value));
+  work+=tintShift*midtone*(1.-actorMask)*(1.-beamMask)*themeWeights.x;
+#endif
   float cyberG=clamp(themeWeights.y,0.,1.);
   if(cyberG>.001){
     float lum=gray(work);

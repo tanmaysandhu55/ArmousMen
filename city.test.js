@@ -17,11 +17,12 @@ import { frameFlight } from './src/game/flightCamera.js';
 const fx = new Proxy({}, { get: () => () => {} });
 const scene = new T.Scene();
 const shapes = [];
+const lamps = [];
 const ctx = {
   scene,
   tick() {},
   contact() {},
-  light() {},
+  light(x, y, z, radius, color) { lamps.push({x, y, z, radius, color}); },
   solid(x, y, z, w, h, d, options) {
     shapes.push({ x, y, z, w, h, d, ...options });
   },
@@ -32,6 +33,16 @@ for (const key of ['structure', 'horizon', 'roads', 'facade', 'neon', 'signs', '
 buildArcSpireAndPlaza(ctx, batches, batches.rooftops);
 buildDowntownTowers(ctx, batches);
 buildDowntownStreetscape(ctx, batches, {});
+
+test('district lanterns cover the far banks and cross streets with warm and cool pools', () => {
+  const street = lamps.filter(l => l.y === 5.94 && l.radius === 18);
+  assert.ok(street.some(l => l.x < -260));
+  assert.ok(street.some(l => l.x > 260));
+  assert.ok(street.some(l => l.z > 270));
+  assert.ok(street.some(l => l.z < -270));
+  assert.equal(new Set(street.map(l => l.color)).size, 2);
+  assert.equal(new Set(street.map(l => [l.x,l.z].join(','))).size, street.length);
+});
 
 test('outer traffic loops follow the dry street grid and clear building walls', () => {
   const walls = shapes.filter((s) => s.tag === 'building' && s.y - s.h / 2 < 3.5);

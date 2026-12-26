@@ -10,12 +10,43 @@ import { buildArcSpireAndPlaza } from './spire.js';
 import { buildDowntownTowers } from './towers.js';
 import { buildDowntownStreetscape } from './streetscape.js';
 
+// A broad reflection survives at flight altitude, beyond the close puddle trace.
+// The six existing lanterns include any current muzzle and impact lights.
+const WET_ASPHALT = /* glsl */ `
+  if (k==12 && p.y<.08 && N.y>.9) {
+    vec3 ray=reflect(-eye,vec3(0.,1.,0.));
+    float glancing=1.-clamp(eye.y,0.,1.);
+    float film=smoothstep(.27,.71,s.g+.25*(b.r-.5));
+    float gleam=.12+.38*glancing*glancing;
+    vec3 vault=mix(vec3(.38,.48,.72),vec3(.095,.13,.33),night);
+    vault+=vec3(1.,.41,.14)*pow(max(0.,dot(ray,sun)),17.)*(1.-night);
+    lit=mix(lit*.87,vault,gleam*(.35+.65*film));
+    if(dist<50.) {
+      vec3 streaks=vec3(0.);
+      for(int i=0;i<6;i++){
+        if(i>=lightCount)break;
+        vec3 d=lantern[i].xyz-p;
+        float r2=dot(d,d);
+        vec3 l=d*inversesqrt(.001+r2);
+        // Broader along the viewing direction than across the lane.
+        float across=dot(l.xz,vec2(-eye.z,eye.x));
+        float hot=max(0.,dot(ray,l)-2.7*across*across);
+        hot*=hot; hot*=hot; hot*=hot; hot*=hot;
+        streaks+=flare[i].rgb*flare[i].w*hot*max(0.,1.-r2*lantern[i].w);
+      }
+      lit+=streaks*(.19+.75*film)*(.64+.53*night)*(1.-smoothstep(30.,50.,dist));
+    }
+  }
+`;
+
 const NEON_FLICKER_FINISH = /* glsl */ `
   float neonSeed = fract(sin(dot(floor(p.xz * 0.25), vec2(12.9898, 78.233))) * 43758.5453);
   float flicker = neonSeed > 0.72
     ? (0.76 + 0.24 * step(0.18, fract(time * (1.7 + neonSeed * 2.5) + neonSeed * 19.0)))
     : (0.94 + 0.06 * sin(time * 2.4 + neonSeed * 12.0));
-  lit *= mix(1.0, flicker, step(0.35, glow));
+  // Preserve the dark sign backing so only lettering and tubes pick up bloom.
+  float luminous=smoothstep(.52,1.,max(lit.r,max(lit.g,lit.b)));
+  lit *= mix(1.,flicker*(1.04+.30*night),luminous*step(.35,glow));
 `;
 
 const LEAF_SWAY_DECL = /* glsl */ `
@@ -105,7 +136,7 @@ export async function buildArcDowntown(ctx, onProgress) {
   batches.horizon.build(ctx, { name: 'ArcCityHorizon', shadow: false }, true);
   batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true }, true);
   batches.facade.build(ctx, { name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: true }, true);
-  batches.roads.build(ctx, { name: 'ArcCityRoads', map: atlases.roadTex, alphaTest: 0, shadow: false }, true);
+  batches.roads.build(ctx, { name: 'ArcCityRoads', map: atlases.roadTex, alphaTest: 0, shadow: false, finish: WET_ASPHALT }, true);
   batches.signs.build(
     ctx,
     { name: 'ArcCitySigns', map: atlases.signTex, alphaTest: 0.25, shadow: false, finish: NEON_FLICKER_FINISH },

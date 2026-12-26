@@ -1,5 +1,5 @@
 import { NS_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES } from './layout.js';
-import { makeRng, matStyle, glassStyle, STEEL_TONES, STONE_TONES } from './palette.js';
+import { makeRng, matStyle, glassStyle, glowStyle, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
 import { addHelipad, addWaterTower } from './towers.js';
 import { river, quayLights } from './water.js';
@@ -55,6 +55,55 @@ function parapet(batch, x, y, z, w, d, cap) {
   }
 }
 
+// Louvers, rail lights and marquee faces share the existing static batches.
+// Their placement never consumes the layout random stream or adds a solid.
+const gold = glowStyle(0xffb868, 1.52);
+const ice = glowStyle(0x54d7ff, 1.48);
+const rose = glowStyle(0xff5e97, 1.54);
+
+function districtLamp(ctx, { structure, neon }, x, z, side, cool) {
+  const tip = x + side * 2.15;
+  // The pavement and arm already cover the post ends.
+  structure.rod([x, 0.22, z], [x, 5.8, z], 0.13, trim, 5, 0.074, false);
+  structure.beam([x, 5.76, z], [tip, 6.23, z], 0.11, 0.12, zinc);
+  structure.box(tip, 6.23, z, 1.32, 0.16, 0.48, trim);
+  neon.quad(
+    [tip - 0.58, 6.14, z - 0.19],
+    [tip + 0.58, 6.14, z - 0.19],
+    [tip + 0.58, 6.14, z + 0.19],
+    [tip - 0.58, 6.14, z + 0.19],
+    cool ? ice : gold,
+  );
+  ctx.light(tip, 5.94, z, 18, cool ? 0x5eceff : 0xffb366, 0.94);
+}
+
+function marquee(batches, x, z, w, d, design) {
+  const side = design % 2 ? -1 : 1;
+  const face = z + side * (d / 2 + 0.09);
+  const span = Math.min(4.25, w * 0.32);
+  const a = x - side * span;
+  const b = x + side * span;
+  const tile = [6, 2, 4, 7, 0][design];
+  const tube = [gold, rose, ice, rose, ice][design];
+  batches.signs.quad(
+    [a, 3.55, face],
+    [b, 3.55, face],
+    [b, 6.95, face],
+    [a, 6.95, face],
+    glowStyle(0xffffff, 1.17),
+    tileUV(tile % 4, Math.floor(tile / 4), 4, 2),
+  );
+  const edge = face + side * 0.035;
+  batches.neon.quad([a, 3.35, edge], [b, 3.35, edge], [b, 3.45, edge], [a, 3.45, edge], tube);
+  batches.neon.quad(
+    [a - 0.05, 3.35, edge],
+    [a + 0.05, 3.35, edge],
+    [a + 0.05, 7.07, edge],
+    [a - 0.05, 7.07, edge],
+    tube,
+  );
+}
+
 function chiller(ctx, batch, x, y, z) {
   batch.box(x, y + 0.72, z, 4.4, 1.44, 2.5, zinc);
   for (const dx of [-1, 1]) {
@@ -78,6 +127,31 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
     const rise = 9 + rand() * 9;
     structure.box(x, y + 2, z, span, 4, span, cap);
     structure.box(x, y + 4, z, span + 0.4, 0.25, span + 0.4, bronze);
+    // Tapered open lattice wraps the existing antenna, inside its roof footprint.
+    for (const side of [-1, 1]) {
+      const foot = x + side * (span / 2 - 0.15);
+      for (const end of [-1, 1]) {
+        structure.beam(
+          [foot, y + 4, z + end * (span / 2 - 0.15)],
+          [x + side * 0.27, y + 4 + rise * 0.72, z + end * 0.27],
+          0.16,
+          0.16,
+          bronze,
+        );
+      }
+      for (let i = 0; i < 3; i++) {
+        structure.box(
+          x,
+          y + 2.72 + i * 0.4,
+          z + side * (span / 2 + 0.06),
+          span * 0.89,
+          0.12,
+          0.13,
+          grille,
+        );
+      }
+      batches.neon.box(x, y + 3.84, z + side * (span / 2 + 0.09), span, 0.11, 0.15, ice);
+    }
     structure.rod([x, y + 4, z], [x, y + 4 + rise, z], 0.83, zinc, 6, 0.16);
     structure.box(x, y + 4 + rise, z, 0.54, 0.72, 0.54, beacon);
     ctx.solid(x, y + 2, z, span, 4, span, building);
@@ -165,6 +239,8 @@ function parcel(ctx, batches, rand, x, z, w, d) {
     ctx.solid(cx, (top + y) / 2, cz, width, top - y, depth, building);
   }
   tier(0, shoulder);
+  if (w > 12 && d > 10 && Math.abs(Math.floor(x * 3 + z * 7)) % 4 === 0)
+    marquee(batches, x, z, w, d, design);
   if (tiered) {
     if (design === 0) {
       width = w * 0.78;
@@ -206,6 +282,23 @@ function parcel(ctx, batches, rand, x, z, w, d) {
   } else if (design === 2 || design === 4) {
     batches.structure.box(x, height - 1, z, w + 0.64, 0.42, d + 0.64, bronze);
   }
+  if (tiered) {
+    const accent = design === 3 ? ice : design === 2 ? rose : gold;
+    // Frame the existing setbacks. Keep the helipad and landing plane clear.
+    const top = height - 0.42;
+    for (const end of [-1, 1]) {
+      const front = cz + end * (depth / 2 + 0.13);
+      batches.neon.box(cx, top, front, width + 0.2, 0.13, 0.1, accent);
+      if (design === 2 || design === 4) {
+        const h = (height - shoulder) * 0.72;
+        for (const side of [-1, 1]) {
+          const edge = cx + side * (width / 2 - 0.56);
+          batches.structure.box(edge, top - h / 2, front, 0.53, h, 0.29, zinc);
+          batches.neon.box(edge, top - h / 2, front + end * 0.17, 0.12, h, 0.07, accent);
+        }
+      }
+    }
+  }
   roof(ctx, batches, cx, height, cz, width, depth, cap, design, details);
 }
 
@@ -216,6 +309,11 @@ function block(ctx, batches, rand, left, right, back, front) {
     d = front - back;
   batches.structure.box(x, 0.11, z, w, 0.22, d, walk);
   ctx.solid(x, 0.11, z, w, 0.22, d, ground);
+  const cool = Math.floor((x + z) / 61) % 3 === 0;
+  if (d > 12 && w > 12) {
+    districtLamp(ctx, batches, left + 0.86, back + 5, -1, cool);
+    if (d > 34) districtLamp(ctx, batches, right - 0.86, front - 5, 1, !cool);
+  }
   const nx = w > 57 ? 2 : 1,
     nz = d > 37 ? 2 : 1;
   for (let a = 0; a < nx; a++)

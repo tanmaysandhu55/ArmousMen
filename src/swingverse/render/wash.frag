@@ -104,7 +104,7 @@ void main(){
   // The atlas supplies each room's hue. Only bright panes emit light.
   if((k==8||k==1||k==2)&&glow>0.){
     float lamp=smoothstep(.69,.94,max(mark.r,max(mark.g,mark.b)));
-    glow=.035+lamp*(.61+.27*night);
+    glow=.035+lamp*(1.08+.48*night);
   }
 #else
   if(k==8&&glow>.3&&tone.w>.001){
@@ -148,7 +148,7 @@ void main(){
   float brightness=bright*exposure;
   // Blue skylight, red brick bounce, the reflected blue of the street.
 #ifdef ARC_CITY
-  vec3 irradiance=mix(vec3(.29,.22,.43),vec3(.52,.67,.98),openSky);
+  vec3 irradiance=mix(vec3(.265,.235,.405),vec3(.51,.68,.99),openSky);
 #else
   vec3 irradiance=mix(vec3(.478,.343,.452),vec3(.54,.713,.876),openSky);
 #endif
@@ -163,7 +163,7 @@ void main(){
   vec3 ambient=base*irradiance+bounce*(.48+base*.7);
   ambient+=vec3(.064,.009,.026)*max(0.,n.x)*(.52+.48*above)*(1.-night);
 #ifdef ARC_CITY
-  vec3 sunColor=mix(vec3(1.06,.69,.395),vec3(1.08,.61,.265),paint);
+  vec3 sunColor=mix(vec3(1.06,.69,.395),vec3(1.18,.65,.31),paint);
 #else
   vec3 sunColor=mix(vec3(.902,.617,.39),vec3(.917,.52,.221),paint);
 #endif
