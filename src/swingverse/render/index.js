@@ -31,12 +31,12 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,sheets=n
   // driver can use a floating-point reversed Z buffer for the view even
   // though the orthographic light maps use conventional comparison.
   const precision=renderer.capabilities.reversedDepthBuffer
-  function lightPass(fn,arg){
-    if(!precision)return fn(arg)
+  function lightPass(fn,arg,focus){
+    if(!precision)return fn(arg,focus)
     const buffer=renderer.state.buffers.depth
     buffer.setReversed(false)
     buffer.setClear(1)
-    try{return fn(arg)}
+    try{return fn(arg,focus)}
     finally{buffer.setReversed(true)}
   }
   const scene=new T.Scene(),ticks=[],shapes=[]
@@ -182,7 +182,7 @@ export function makeStage(renderer,{sky,art={},low=false,portions=false,sheets=n
     if(!fresh&&dt>0&&(style.held()||ctx.holdImpact))return
     fresh=false
     feet?.(actor)
-    lightPass(shadow.update,actor)
+    lightPass(shadow.update,actor,p)
     frame.shadow=-mark+(mark=perf.now())
     print.expose(actor)
     frame.draw=perf.now()-mark

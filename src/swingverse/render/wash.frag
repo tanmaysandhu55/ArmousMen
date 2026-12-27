@@ -374,6 +374,11 @@ void main(){
   if(grade.y>.001){
     // The edge of a cast shadow burns red before it turns violet.
     float ember=sunny*4.*shadow*(1.-shadow)*smoothstep(.02,.2,face);
+    #ifdef ARC_CITY
+      // Keep the warm edge subtle and off the shadow range transition.
+      vec3 fromFocus=p-solar_focus.xyz;
+      ember*=.18*(1.-smoothstep(.25,.36,dot(fromFocus,fromFocus)/max(1.,solar_focus.w)));
+    #endif
     lit+=grade.y*ember*(base*.55+.2)*vec3(1.35,.22,.06);
   }
   if(glass>.5&&grade.z>.001&&glow<.3){

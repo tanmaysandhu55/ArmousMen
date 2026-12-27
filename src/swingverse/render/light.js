@@ -100,11 +100,21 @@ export function contacts(ctx){
   const spots=[],spotGeo=new T.PlaneGeometry(2,2).rotateX(-Math.PI*.5)
   const cast=new T.ShaderMaterial({
     depthWrite:false, transparent:true, ...surfaceOffset(ctx),
+    defines:ctx.arcCity?{LOCAL_CONTACTS:1}:{},
+    uniforms:ctx.arcCity?{shadowFocus:ctx.u.solar_focus}:{},
     vertexShader:`
       varying vec2 disc;varying float density;
       attribute float weight;
+      #ifdef LOCAL_CONTACTS
+        uniform vec4 shadowFocus;
+      #endif
       void main(){
         density=weight;
+        #ifdef LOCAL_CONTACTS
+          vec3 delta=instanceMatrix[3].xyz-shadowFocus.xyz;
+          float range2=max(1.,shadowFocus.w);
+          density*=1.-smoothstep(.36*range2,range2,dot(delta,delta));
+        #endif
         disc=uv*2.-1.;
         gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);
       }`,
@@ -156,10 +166,13 @@ export function contacts(ctx){
     feetGeo.setAttribute('weight',pressure)
     prints.frustumCulled=false
     ctx.scene.add(prints)
+    const world=new T.Vector3()
     return actor=>{
-      prints.visible=!!actor && actor.root.visible && (actor.action==null || ['land','ground'].includes(actor.action.mode))
+      mesh.visible=!ctx.arcCity || ctx.quality.name!=='bare'
+      prints.visible=mesh.visible && !!actor?.root?.visible && (actor.action==null || ['land','ground'].includes(actor.action.mode))
       if(!prints.visible)return
-      const pos=actor.root.position,angle=actor.root.rotation.y
+      const pos=ctx.arcCity?actor.root.getWorldPosition(world):actor.root.position
+      const angle=actor.root.rotation.y
       set(prints,0,pos.x,pos.y,pos.z,.6,.42,angle)
       pressure.setX(0,.37)
       for(let i=0;i<2;i++){
