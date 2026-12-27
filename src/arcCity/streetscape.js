@@ -1,6 +1,6 @@
 import {buildPromenade} from './promenade.js';
 import {railZ} from './mobility.js';
-import * as THREE from 'three';
+import { createVentSteam } from './ventSteam.js';
 import { SIGNAL_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES, NS_AVENUES, EW_STREETS, DOWNTOWN_BLOCKS, PLAZA_BOUNDS } from './layout.js';
 import { tileUV } from './atlas.js';
 import { river } from './water.js';
@@ -259,47 +259,5 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     }
   }
 
-  // 8) Animated Dynamic City Systems
-  // 8c. Billowing Street & Rooftop Steam Vents
-  const steamList = steamAnchors.slice(-28);
-  const steamGeo = new THREE.IcosahedronGeometry(0.95, 1);
-  const steamMat = new THREE.MeshBasicMaterial({
-    color: '#e5d4eb',
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-  });
-  const steamMesh = steamList.length ? new THREE.InstancedMesh(steamGeo, steamMat, steamList.length) : null;
-  if (steamMesh) {
-    steamMesh.frustumCulled = false;
-    steamMesh.userData.dynamic = true;
-    ctx.scene.add(steamMesh);
-  }
-
-  const dummy = new THREE.Object3D();
-  ctx.tick((elapsed) => {
-    if (steamMesh) {
-      for (let i = 0; i < steamList.length; i++) {
-        const s = steamList[i];
-        const phase = (elapsed * 0.34 + i * 0.37) % 1;
-        const sc = s.scale * (0.45 + phase * 1.9);
-        dummy.position.set(
-          s.x + Math.sin(elapsed * 1.1 + i) * 0.45 + phase * 1.6,
-          s.y + phase * 5.8,
-          s.z + Math.cos(elapsed * 0.8 + i) * 0.35
-        );
-        dummy.rotation.set(elapsed * 0.4 + i, elapsed * 0.3, 0);
-        dummy.scale.set(sc, sc * 0.72, sc);
-        dummy.updateMatrix();
-        steamMesh.setMatrixAt(i, dummy.matrix);
-      }
-      steamMesh.instanceMatrix.needsUpdate = true;
-    }
-  });
+  createVentSteam(ctx, steamAnchors);
 }

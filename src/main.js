@@ -1353,7 +1353,7 @@ function animate() {
   });
   destructibles?.update(simDt);
   // Menu particles can fade while a live gravity trap stays suspended.
-  vfx.effects.low = city.getQualityKey() === 'low';
+  vfx.effects.quality = city.getQualityKey();
   vfx.update(simDt, physics, combat.enemies, combat, gameState === 'playing');
 
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;

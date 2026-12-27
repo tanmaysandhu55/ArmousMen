@@ -1,3 +1,4 @@
+import { BOLT, PLUME } from './src/game/combatBatch.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
@@ -20,21 +21,22 @@ test('the short beam still pierces distant targets and keeps the entire destruct
     combat, new Vector3(), new Vector3(0, 0, 1), '#5ce1ff', 31,
   );
   assert.equal(fire(), 0);
-  const pulse = vfx.beams[0];
-  assert.equal(pulse.mesh.geometry.parameters.height, 48);
-  assert.ok(pulse.mesh.geometry.parameters.radiusBottom < 0.4);
+  const active = () => vfx.effects.slots.find((s) => s.duration && s.kind === BOLT);
+  const reach = (s) => s.to.z + s.velocity.z * s.duration;
+  const pulse = active();
+  assert.equal(reach(pulse), 48);
+  assert.ok(pulse.width < 0.6 && pulse.to.distanceTo(pulse.from) <= 6.5);
   vfx.update(0.2);
-  assert.equal(vfx.beams.length, 0);
-  assert.equal(pulse.mesh.parent, null);
+  assert.equal(active(), undefined);
   combat.enemies = [242, 25, 270].map((z) => ({
     mesh: { position: new Vector3(0, 0, z) }, cfg: { radius: 1 },
   }));
   assert.equal(fire(), 2);
   assert.deepEqual(damage, [[242, 31], [25, 31]]);
-  assert.equal(vfx.beams[0].mesh.geometry.parameters.height, 243);
+  assert.equal(reach(active()), 243);
   assert.equal(ray.distance(), 260);
   vfx.clear();
-  assert.equal(vfx.beams.length, 0);
+  assert.equal(active(), undefined);
 });
 
 test('jet ribbons clear the camera quickly without shortening missile exhaust', () => {
@@ -43,11 +45,12 @@ test('jet ribbons clear the camera quickly without shortening missile exhaust', 
   const dir = new Vector3(0, 0, -1);
   vfx.spawnTrail(origin, '#ffffff', 0.3, dir, true);
   vfx.spawnTrail(origin, '#ffffff', 0.3, dir);
-  const [jet, , missile] = vfx.particles;
-  assert.ok(jet.startScale < missile.startScale && jet.streakLen < missile.streakLen);
+  const [jet, missile] = vfx.effects.slots;
+  assert.equal(jet.kind, PLUME);
+  assert.ok(jet.width < missile.width && jet.to.length() < missile.to.length());
   vfx.update(0.1);
-  assert.equal(vfx.particles.length, 2);
-  assert.ok(vfx.particles.includes(missile));
+  assert.equal(jet.duration, 0);
+  assert.ok(missile.duration > missile.life);
   vfx.clear();
 });
 

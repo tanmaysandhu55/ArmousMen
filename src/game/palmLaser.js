@@ -251,7 +251,7 @@ export class PalmLaser {
       if (s.age < CHARGE + 0.055) updateCharge(this.batch, s, this.muzzle);
       const flying = s.hitAge < 0;
       const intensity = flying
-        ? 1 - 0.93 * T.MathUtils.smoothstep(s.age, 0.075, 0.22)
+        ? 1 - 0.38 * T.MathUtils.smoothstep(s.age, 0.075, 0.32)
         : Math.max(0, 1 - s.hitAge / 0.085);
       if (intensity > 0 && s.start.distanceToSquared(s.end) > 0.001)
         this.batch.beam(s.start, s.end, s.color, intensity, s.age);

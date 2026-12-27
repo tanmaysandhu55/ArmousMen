@@ -1,5 +1,7 @@
 import * as T from 'three';
 
+import { boltShader } from './boltShader.js';
+
 // Premultiplied smoke and additive plasma share a draw. Preserve the city's
 // alpha channel, which the final pass reads as a silhouette mask.
 export const STREAK = 0,
@@ -7,30 +9,45 @@ export const STREAK = 0,
   SMOKE = 2,
   FIRE = 3,
   WAVE = 4,
-  CHIP = 5;
+  CHIP = 5,
+  BOLT = 6,
+  FLARE = 7;
 const vertexShader = `
 attribute vec3 originPoint,tipPoint,tint;
-attribute vec4 shape;
+attribute vec4 shape, motion;
+attribute vec2 evolution;
 varying vec2 coord;
 varying vec3 ink;
 varying vec4 style;
+varying float visibility;
 void main(){
-  vec3 a=(modelViewMatrix*vec4(originPoint,1.)).xyz;
-  vec3 b=(modelViewMatrix*vec4(tipPoint,1.)).xyz;
+  // Motion is analytical, independent of frame rate and integration steps.
+  float age=shape.z*evolution.x;
+  vec3 offset=motion.xyz*age;
+  offset.y-=.5*motion.w*age*age;
+  float radius=shape.x+evolution.y*shape.z*(2.-shape.z);
+  vec3 a=(modelViewMatrix*vec4(originPoint+offset,1.)).xyz;
+  vec3 b=(modelViewMatrix*vec4(tipPoint+offset,1.)).xyz;
   vec2 delta=b.xy-a.xy;
   float span=length(delta);
   vec2 along=span>.0001?delta/span:vec2(1.,0.);
   vec3 p=mix(a,b,uv.x);
   coord=uv*2.-1.;
-  p.xy+=(along*coord.x+vec2(-along.y,along.x)*coord.y)*shape.x;
+  if(shape.y>6.5){
+    // A screen-facing glint with a narrow footprint, including near the camera.
+    p.xy+=coord*vec2(min(radius,max(0.,-p.z)*.28),.16);
+  }else p.xy+=(along*coord.x+vec2(-along.y,along.x)*coord.y)*radius;
   gl_Position=projectionMatrix*vec4(p,1.);
+  visibility=smoothstep(.5,2.2,-p.z);
   ink=tint;
-  style=vec4(shape.yzw,span/max(.001,shape.x));
+  style=vec4(shape.yzw,span/max(.001,radius));
 }`;
 const fragmentShader = `
+${boltShader}
 varying vec2 coord;
 varying vec3 ink;
 varying vec4 style;
+varying float visibility;
 void main(){
   float kind=style.x, life=style.y, seed=style.z;
   vec2 q=coord;
@@ -68,14 +85,20 @@ void main(){
     float front=abs(r-.89);
     float ridge=exp(-front*90.)+.24*exp(-front*20.);
     rgb=ink*ridge*fade*fade*2.5;
-  }else{
+  }else if(kind<5.5){
     float angle=seed+life*10.;
     vec2 chip=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*q;
     float edge=max(abs(chip.x),abs(chip.y)*2.+.6*chip.x);
     opacity=(1.-smoothstep(.65,.9,edge))*(1.-smoothstep(.65,1.,life));
     rgb=(vec3(.042,.032,.043)+ink*exp(-6.*life)*(.6+step(.3,edge)*1.7))*opacity;
+  }else if(kind<6.5){
+    rgb=boltLight(q,style.w,ink,seed+life*15.)*(1.-smoothstep(.52,1.,life));
+  }else{
+    float edge=1.-smoothstep(.0,1.,abs(q.x));
+    float line=exp(-6.*abs(q.y));
+    rgb=(ink*line+vec3(.64)*line*line)*edge*fade;
   }
-  gl_FragColor=vec4(rgb,opacity);
+  gl_FragColor=vec4(rgb,opacity)*visibility;
 }`;
 
 export class CombatBatch {
@@ -85,8 +108,8 @@ export class CombatBatch {
     geometry.setIndex(quad.index);
     geometry.setAttribute('position', quad.attributes.position);
     geometry.setAttribute('uv', quad.attributes.uv);
-    for (const name of ['originPoint', 'tipPoint', 'tint', 'shape']) {
-      const n = name === 'shape' ? 4 : 3;
+    const sizes = { originPoint: 3, tipPoint: 3, tint: 3, shape: 4, motion: 4, evolution: 2 };
+    for (const [name, n] of Object.entries(sizes)) {
       geometry.setAttribute(
         name,
         new T.InstancedBufferAttribute(new Float32Array(capacity * n), n).setUsage(T.DynamicDrawUsage),
@@ -114,7 +137,7 @@ export class CombatBatch {
     this.count = 0;
     parent.add(this.mesh);
   }
-  add(kind, a, b, radius, tint, life, seed) {
+  add(kind, a, b, radius, tint, life, seed, particle = null) {
     const data = this.mesh.geometry.attributes;
     if (this.count >= data.shape.count) return;
     const i = this.count++;
@@ -122,6 +145,14 @@ export class CombatBatch {
     data.tipPoint.setXYZ(i, b.x, b.y, b.z);
     data.tint.setXYZ(i, tint.r, tint.g, tint.b);
     data.shape.setXYZW(i, radius, kind, life, seed);
+    if (particle) {
+      const v = particle.velocity;
+      data.motion.setXYZW(i, v.x, v.y, v.z, particle.gravity);
+      data.evolution.setXY(i, particle.duration, particle.growth);
+    } else {
+      data.motion.setXYZW(i, 0, 0, 0, 0);
+      data.evolution.setXY(i, 0, 0);
+    }
   }
   flush() {
     this.mesh.geometry.instanceCount = this.count;

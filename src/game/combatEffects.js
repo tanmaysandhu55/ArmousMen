@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CombatBatch, STREAK, PLUME, SMOKE, FIRE, WAVE, CHIP } from './combatBatch.js';
+import { CombatBatch, STREAK, PLUME, SMOKE, FIRE, WAVE, CHIP, BOLT } from './combatBatch.js';
 
 const capacity = 640;
 const a = new T.Vector3(),
@@ -23,8 +23,17 @@ export class CombatEffects {
       color: new T.Color(),
     }));
     this.limb = new T.Vector3();
-    this.low = false;
+    this.quality = 'high';
     this.clear();
+  }
+  get low() {
+    return this.quality === 'low';
+  }
+  set low(value) {
+    this.quality = value ? 'low' : 'high';
+  }
+  budget(count) {
+    return Math.ceil(count * (this.low ? 0.5 : this.quality === 'medium' ? 0.75 : 1));
   }
   clear() {
     this.cursor = 0;
@@ -57,14 +66,7 @@ export class CombatEffects {
     for (const s of this.slots) {
       if (!s.duration) continue;
       s.life += dt;
-      if (s.life >= s.duration) {
-        s.duration = 0;
-        continue;
-      }
-      s.velocity.y -= 0.5 * s.gravity * dt;
-      s.from.addScaledVector(s.velocity, dt);
-      s.to.addScaledVector(s.velocity, dt);
-      s.velocity.y -= 0.5 * s.gravity * dt;
+      if (s.life >= s.duration) s.duration = 0;
     }
   }
   ignition(pos) {
@@ -84,7 +86,7 @@ export class CombatEffects {
     p.trailTimer = Math.max(0, p.trailTimer + (this.low ? 0.047 : 0.024));
   }
   burst(pos, tint, count, speed, fragments = false) {
-    for (let i = 0; i < (this.low ? Math.ceil(count * 0.5) : count); i++) {
+    for (let i = 0; i < this.budget(count); i++) {
       const angle = i * goldenAngle + this.clock;
       const y = (i * 0.618) % 1;
       const s = this.emit(
@@ -103,7 +105,7 @@ export class CombatEffects {
   }
   missileImpact(pos, tint, scale) {
     this.emit(WAVE, pos, tint, 0.32, 0.38, pos, 8.5 * scale);
-    for (let i = 0; i < (this.low ? 4 : 8); i++) {
+    for (let i = 0; i < this.budget(8); i++) {
       const angle = i * goldenAngle;
       const cloud = this.emit(SMOKE, pos, soot, 0.55, 0.87, pos, 1.9 * scale);
       cloud.velocity.set(Math.sin(angle) * 3, 2 + (i % 4), Math.cos(angle) * 3);
@@ -117,7 +119,7 @@ export class CombatEffects {
     this.burst(pos, ember, 16, 24 * scale);
   }
   landing(pos, scale) {
-    const n = this.low ? 15 : 32;
+    const n = this.budget(32);
     for (let i = 0; i < n; i++) {
       const angle = (i / n) * Math.PI * 2;
       const dust = this.emit(
@@ -191,7 +193,7 @@ export class CombatEffects {
   orbit(s) {
     const center = s.root.position;
     const radius = 1.6 + Math.min(1, s.life / s.flightTime) * 2;
-    for (let i = 0; i < (this.low ? 12 : 26); i++) {
+    for (let i = 0; i < this.budget(26); i++) {
       const angle = s.life * 6.5 + i * goldenAngle;
       const r = radius * (0.53 + 0.46 * ((i % 7) / 6));
       const y = Math.sin(angle) * r * 0.38;
@@ -200,31 +202,9 @@ export class CombatEffects {
       this.batch.add(STREAK, a, b, 0.105, color.set(i % 3 ? s.accentColor : 0x6296ff), 0.25, 0);
     }
   }
-  // Twin helical filaments travel down the piercing beam without widening
-  // its silhouette over the full range.
-  beam(pulse) {
-    const mesh = pulse.mesh;
-    const length = Math.min(mesh.geometry.parameters.height, 32);
-    const t = pulse.life / pulse.maxLife;
-    const count = this.low ? 12 : 26;
-    const radius = (0.42 + 0.22 * Math.sin(t * Math.PI)) * (1 - 0.55 * t);
-    color.copy(mesh.material.color);
-    for (let strand = 0; strand < 2; strand++) {
-      for (let i = 0; i <= count; i++) {
-        const progress = i / count;
-        const theta = progress * 11 + Math.PI * strand - t * 8;
-        b.set(Math.cos(theta) * radius, Math.sin(theta) * radius, length * progress)
-          .applyQuaternion(mesh.quaternion)
-          .add(mesh.position);
-        if (i) this.batch.add(STREAK, a, b, 0.084, color, 0.38 + 0.62 * t, 0);
-        a.copy(b);
-      }
-    }
-  }
   present(player, combat, vfx, dt) {
     if (player?.armor) this.pilot(player);
     else this.mode = null;
-    for (const pulse of vfx.beams) this.beam(pulse);
     for (const s of vfx.singularities) this.orbit(s);
     for (const e of combat.enemies) {
       if (e.hp <= 0) continue;
@@ -255,13 +235,13 @@ export class CombatEffects {
     }
     for (const p of combat.enemyProjectiles) {
       const pos = p.mesh.position;
-      b.copy(pos).addScaledVector(p.vel, -0.036);
-      this.batch.add(PLUME, pos, b, 0.52, color.set(p.source?.cfg.color ?? 0xff4455), 0.14, this.clock * 30);
+      b.copy(pos).addScaledVector(p.vel, -Math.min(p.life, 0.038));
+      this.batch.add(BOLT, b, pos, 0.46, color.set(p.source?.cfg.color ?? 0xff4455), 0, this.clock * 56);
     }
     for (const s of this.slots) {
       if (!s.duration) continue;
       const t = s.life / s.duration;
-      this.batch.add(s.kind, s.from, s.to, s.width + s.growth * (1 - (1 - t) ** 2), s.color, t, s.seed);
+      this.batch.add(s.kind, s.from, s.to, s.width, s.color, t, s.seed, s);
     }
     this.batch.flush();
   }

@@ -5,7 +5,8 @@ import { CombatManager } from './src/game/enemies.js';
 import { VFXManager } from './src/game/vfx.js';
 import { IronManPlayer } from './src/game/player.js';
 import { ARMOR_PRESETS } from './src/game/armors.js';
-import { CHIP, FIRE, PLUME, SMOKE, STREAK, WAVE } from './src/game/combatBatch.js';
+import { createVentSteam } from './src/arcCity/ventSteam.js';
+import { BOLT, CHIP, FIRE, PLUME, SMOKE, STREAK, WAVE } from './src/game/combatBatch.js';
 import { combatShot } from './review/combatScenes.js';
 
 const silent = new Proxy({}, { get: () => () => {} });
@@ -155,4 +156,91 @@ test('rival dash wakes follow the locked direction without altering the warning 
   assert.ok(Math.abs(tipPoint.getZ(0) - originPoint.getZ(0) + 4.5) < 1e-5);
   assert.equal(boss.brain.state, 'dash');
   assert.deepEqual(boss.brain.direction.toArray(), [0, 0, 1]);
+});
+
+test('enemy bolts end at the swept position and recycle without drawing a sphere', () => {
+  const { combat, fx, present } = setup();
+  const source = { brain: {}, cfg: { color: 0xff2233, damage: 7 } };
+  const fire = () => combat._fireEnemyBolt(source, forward, origin);
+  fire();
+  const shot = combat.enemyProjectiles[0];
+  assert.equal(shot.mesh.parent, null);
+  assert.equal(shot.damage, 7);
+  assert.ok(fx.slots.every((s) => !s.duration), 'the rival owns its palm flash');
+  shot.life = 0.1;
+  shot.mesh.position.addScaledVector(shot.vel, shot.life);
+  present();
+  const geo = fx.batch.mesh.geometry;
+  const { shape, originPoint, tipPoint } = geo.attributes;
+  const index = Array.from({ length: geo.instanceCount }, (_, i) => i).find((i) => shape.getY(i) === BOLT);
+  assert.ok(index >= 0);
+  assert.ok(Math.abs(tipPoint.getZ(index) - shot.mesh.position.z) < 1e-5);
+  assert.ok(originPoint.getZ(index) > tipPoint.getZ(index) && originPoint.getZ(index) <= 0);
+  combat.clear();
+  fire();
+  assert.equal(combat.enemyProjectiles[0].mesh, shot.mesh);
+  combat.clear();
+  const bot = { mesh: new T.Object3D(), cfg: { radius: 2.1, color: 0xff2233, damage: 7 } };
+  combat._fireEnemyBolt(bot, forward.clone().multiplyScalar(50));
+  const ordinary = combat.enemyProjectiles[0];
+  assert.ok(ordinary.mesh.position.equals(origin));
+  assert.ok(Math.abs(fx.slots[0].from.length() - bot.cfg.radius) < 1e-6);
+  assert.ok(fx.slots[0].from.dot(ordinary.vel) > 0);
+});
+
+test('ballistic effects keep launch values and submit the same GPU motion at 30 and 144 Hz', () => {
+  const { fx, present } = setup();
+  for (const rate of [30, 144]) {
+    fx.clear();
+    const s = fx.emit(SMOKE, origin, 0xffffff, 1, 1, origin, 2);
+    s.velocity.set(3, 9, 4);
+    s.gravity = 10;
+    for (let i = 0; i < rate / 2; i++) fx.tick(1 / rate);
+    present();
+    const { shape, motion, evolution, originPoint } = fx.batch.mesh.geometry.attributes;
+    const index = Array.from({ length: fx.batch.mesh.geometry.instanceCount }, (_, i) => i)
+      .find((i) => shape.getY(i) === SMOKE);
+    assert.equal(shape.getZ(index), 0.5);
+    assert.equal(originPoint.getY(index), 0);
+    assert.equal(motion.getY(index), 9);
+    assert.equal(motion.getW(index), 10);
+    assert.equal(evolution.getX(index), 1);
+    assert.equal(evolution.getY(index), 2);
+  }
+});
+
+test('one pooled batch covers smoke, flashes, jets and sparks with tiered budgets', () => {
+  const { vfx, fx, combat } = setup();
+  const children = vfx.group.children.length;
+  for (const [tier, n] of [['low', 6], ['medium', 8], ['high', 10]]) {
+    fx.quality = tier;
+    vfx.clear();
+    vfx.spawnSpark(origin, 0xff0000, 4);
+    vfx.spawnInkSmoke(origin, 4);
+    vfx.spawnMuzzleFlash(origin);
+    vfx.spawnTrail(origin);
+    fx.present(null, combat, vfx, 0);
+    assert.equal(fx.batch.mesh.geometry.instanceCount, n);
+    assert.equal(vfx.group.children.length, children);
+    vfx.update(1);
+    fx.present(null, combat, vfx, 0);
+    assert.equal(fx.batch.mesh.visible, false);
+  }
+});
+
+test('vent billboards change tier and time without resending transforms', () => {
+  let update;
+  const ctx = { scene: new T.Scene(), quality: { name: 'full' }, tick(fn) { update = fn; } };
+  const mesh = createVentSteam(ctx, Array(38).fill({ x: 1, y: 2, z: 3, scale: 1 }));
+  const geo = mesh.geometry;
+  assert.equal(geo.instanceCount, 84);
+  const version = geo.attributes.steamSource.version;
+  ctx.quality.name = 'lean';
+  update(2);
+  assert.equal(geo.instanceCount, 56);
+  ctx.quality.name = 'bare';
+  update(3);
+  assert.equal(geo.instanceCount, 28);
+  assert.equal(geo.attributes.steamSource.version, version);
+  assert.equal(mesh.material.uniforms.elapsed.value, 3);
 });

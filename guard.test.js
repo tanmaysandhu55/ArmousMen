@@ -1,3 +1,4 @@
+import { STREAK } from './src/game/combatBatch.js';
 import { VFXManager } from './src/game/vfx.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,7 +86,7 @@ test('a tap parries a bolt, cancels a warning, freezes the shooter and then resu
   assert.equal(e.warningActive, false);
   assert.equal(e.warnMesh.visible, false);
   assert.equal(other.stunTimer, 0);
-  assert.ok(effects.particles.length > 0);
+  assert.ok(effects.effects.slots.some((s) => s.duration && s.kind === STREAK));
   assert.ok(effects.rings.length > 0);
   assert.ok(Math.abs(p.guard.scaleDelta(0.1) - 0.1 * GUARD.slowScale) < 1e-8);
   assert.ok(
@@ -102,6 +103,7 @@ test('a tap parries a bolt, cancels a warning, freezes the shooter and then resu
   assert.ok(e.mesh.position.distanceTo(at) > 0);
   assert.equal(effects.rings.length, 0);
   assert.equal(effects.particles.length, 0);
+  assert.ok(effects.effects.slots.every((s) => !s.duration));
 });
 test('the earliest contact gets the only parry, even when bolts are processed in reverse', () => {
   const { p, m, enemy, bolt, camera } = setup();

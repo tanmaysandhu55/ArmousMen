@@ -1,3 +1,4 @@
+import { BOLT, FIRE, SMOKE, STREAK } from './src/game/combatBatch.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -23,16 +24,23 @@ test('recycled smoke and sparks restore the right blending and brightness', () =
   const vfx = new VFXManager(new T.Scene());
   const pos = new T.Vector3();
   vfx.spawnMissileSmoke(pos);
-  const sphere = vfx.particles[0].mesh;
+  const slot = vfx.effects.slots[0];
+  const material = vfx.effects.batch.mesh.material;
+  assert.equal(slot.kind, SMOKE);
+  assert.equal(material.blendSrc, T.OneFactor);
+  assert.equal(material.blendDst, T.OneMinusSrcAlphaFactor);
+  assert.equal(material.blendSrcAlpha, T.ZeroFactor);
+  assert.equal(material.blendDstAlpha, T.OneFactor);
   vfx.clear();
   vfx.spawnSpark(pos, '#ff0000', 1);
-  assert.equal(vfx.particles[0].mesh, sphere);
-  assert.equal(sphere.material.blendDst, T.OneFactor);
+  assert.equal(vfx.effects.slots[0], slot);
+  assert.equal(slot.kind, STREAK);
+  assert.equal(slot.color.getHex(), 0xff0000);
   vfx.clear();
   vfx.spawnMissileSmoke(pos);
-  assert.equal(vfx.particles[0].mesh, sphere);
-  assert.equal(sphere.material.blendDst, T.OneMinusSrcAlphaFactor);
-  assert.equal(sphere.material.color.getHex(), 0xcbd5e1);
+  assert.equal(vfx.effects.slots[0], slot);
+  assert.equal(slot.kind, SMOKE);
+  assert.equal(slot.color.getHex(), 0xcbd5e1);
   vfx.clear();
 });
 
@@ -48,9 +56,9 @@ test('hot sources have HDR headroom and metal plates retain their selected color
   const vfx = new VFXManager(new T.Scene());
   const pos = new T.Vector3();
   vfx.spawnBeam(pos, new T.Vector3(20, 0, 0));
-  assert.ok(vfx.beams[0].coreMat.color.r > 1);
+  assert.ok(vfx.effects.slots.some((s) => s.kind === BOLT && s.color.b > 1));
   vfx.spawnExplosion(pos);
-  assert.ok(vfx.particles.some((p) => p.mesh.material.color.r > 1));
+  assert.ok(vfx.effects.slots.some((s) => s.kind === FIRE && s.color.r > 1));
   vfx.clear();
   for (const mat of Object.values(materials)) mat.dispose();
 });

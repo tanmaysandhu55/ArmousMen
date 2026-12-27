@@ -37,8 +37,8 @@ export class CombatManager {
     this.palmLaser = new PalmLaser(scene, vfx, stage);
     this._missilePool = [];
     this._enemyBoltPool = [];
+    this._muzzle = new THREE.Vector3();
 
-    this.boltGeo = new THREE.SphereGeometry(0.32, 8, 8);
     this.missileGeo = new THREE.ConeGeometry(0.24, 1.1, 6);
     this.missileGeo.rotateX(Math.PI / 2);
     this.pickupGeo = new THREE.OctahedronGeometry(0.95, 0);
@@ -56,7 +56,6 @@ export class CombatManager {
       transparent: true,
       opacity: 0.92,
     });
-    this._boltMats = new Map();
     this._barFillMats = new Map();
   }
 
@@ -668,13 +667,15 @@ export class CombatManager {
       .sub(enemy.mesh.position)
       .normalize();
 
-    const mat = this._getSharedMat(this._boltMats, enemy.cfg.color, () =>
-      new THREE.MeshBasicMaterial({ color: enemy.cfg.color })
-    );
-    const mesh = this._acquireProjMesh(this._enemyBoltPool, this.boltGeo, mat);
+    // Preserve the swept projectile transform. CombatBatch draws its light.
+    const mesh = this._enemyBoltPool.pop() ?? new THREE.Object3D();
     mesh.position.copy(origin);
-    mesh.scale.set(0.95, 0.95, 2.2);
-    mesh.lookAt(mesh.position.clone().add(dir));
+    // Obsidian already flashes at its animated hand. Ordinary bots fire
+    // from their center, so put just the flash on the near hull surface.
+    if (!enemy.brain) {
+      this._muzzle.copy(origin).addScaledVector(dir, enemy.cfg.radius);
+      this.vfx.spawnMuzzleFlash?.(this._muzzle, enemy.cfg.color, 0.82);
+    }
 
     const speed = enemy.brain ? RIVAL.blast.speed : 78;
     let maxLife = 3.4;

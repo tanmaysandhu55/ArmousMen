@@ -1,47 +1,37 @@
 import * as T from 'three';
 
-// One camera-facing strip per beam. Its end vertices are at the projectile
-// position even when viewed at a grazing angle.
+import { boltShader } from './boltShader.js';
+
+// Keep the swept contact point and trim only the visible tail.
 const beamVertex = `
   attribute vec3 startPoint, endPoint, energy;
   attribute vec2 params;
   varying vec3 lightColor;
-  varying vec2 strip;
-  varying float clock;
+  varying vec2 coord;
+  varying vec3 profile;
   void main(){
-    vec3 a=(modelViewMatrix*vec4(startPoint,1.)).xyz;
+    vec3 axis=endPoint-startPoint;
+    vec3 tail=endPoint-axis*min(1.,3.8/max(.001,length(axis)));
+    vec3 a=(modelViewMatrix*vec4(tail,1.)).xyz;
     vec3 b=(modelViewMatrix*vec4(endPoint,1.)).xyz;
-    vec3 axis=b-a;
-    vec3 side=cross(axis,a);
-    side=dot(side,side)<.000001?vec3(1.,0.,0.):normalize(side);
-    vec3 p=mix(a,b,uv.y);
-    float width=min(.52,.16+abs(p.z)*.0035);
-    p+=side*(uv.x*2.-1.)*width;
+    vec2 delta=b.xy-a.xy;
+    float span=length(delta);
+    vec2 along=span>.0001?delta/span:vec2(1.,0.);
+    float width=clamp(.26-b.z*.003,.26,.5);
+    vec3 p=mix(a,b,uv.x);
+    coord=uv*2.-1.;
+    p.xy+=(along*coord.x+vec2(-along.y,along.x)*coord.y)*width;
     gl_Position=projectionMatrix*vec4(p,1.);
-    strip=vec2(uv.x*2.-1.,uv.y*length(axis));
-    lightColor=energy*params.x;
-    clock=params.y;
+    profile=vec3(span/width,params.y*70.,params.x*smoothstep(.5,2.2,-p.z));
+    lightColor=energy;
   }`;
 const beamFragment = `
+  ${boltShader}
   varying vec3 lightColor;
-  varying vec2 strip;
-  varying float clock;
-  float hash(float x){return fract(sin(x*12.9898)*43758.5453);}
-  float noise(float u){
-    float x=floor(u), f=fract(u);
-    return mix(hash(x),hash(x+1.),f*f*(3.-2.*f));
-  }
+  varying vec2 coord;
+  varying vec3 profile;
   void main(){
-    // Two sliding noise bands in world metres keep the texture moving
-    // toward the impact as the beam grows.
-    float n=noise(strip.y*2.1-clock*41.);
-    float stream=noise(strip.y*.55-clock*15.);
-    float d=abs(strip.x+.04*(n-.5));
-    float core=1.-smoothstep(.035,.14+.045*n,d);
-    float halo=exp(-d*(4.4-stream))*smoothstep(0.,.28,1.-d);
-    float flicker=.94+.06*sin(clock*117.);
-    vec3 hot=vec3(1.8,1.92,2.)*core*max(max(lightColor.r,lightColor.g),lightColor.b);
-    gl_FragColor=vec4(flicker*(hot+lightColor*halo*(1.55+.7*n)),1.);
+    gl_FragColor=vec4(boltLight(coord,profile.x,lightColor,profile.y)*profile.z,1.);
   }`;
 
 const sparkVertex = `
