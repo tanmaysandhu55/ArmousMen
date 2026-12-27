@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { distantFinish, distantGeometry } from './distantFleet.js';
 import { fleet } from './mobility.js';
 
 // Collapse GLB material slots into vertex colours, retaining only articulated parts.
@@ -44,7 +46,7 @@ const hot = new T.Color(3, 0.035, 0.016),
 const pose = new T.Object3D(),
   local = new T.Object3D(),
   transform = new T.Matrix4();
-function compile(scene, model, far, train, all) {
+function compile(scene, model, all) {
   const bins = new Map(),
     wheels = [],
     doors = [];
@@ -83,23 +85,6 @@ function compile(scene, model, far, train, all) {
     for (let i = 0; i < p.count; i++)
       attr.setXYZ(i, o.material.color.r, o.material.color.g, o.material.color.b);
     geo.setAttribute('color', attr);
-    if (far) {
-      // Grid clustering keeps the sculpted silhouette and wheel arches at distance.
-      const grid = train ? 0.16 : 0.095,
-        indices = [];
-      for (let i = 0; i < p.count; i++)
-        p.setXYZ(i, ...[p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / grid) * grid));
-      const a = new T.Vector3(),
-        b = new T.Vector3(),
-        c = new T.Vector3();
-      for (let i = 0; i < p.count; i += 3) {
-        a.fromBufferAttribute(p, i);
-        b.fromBufferAttribute(p, i + 1);
-        c.fromBufferAttribute(p, i + 2);
-        if (b.sub(a).cross(c.sub(a)).lengthSq() > 1e-9) indices.push(i, i + 1, i + 2);
-      }
-      geo.setIndex(indices);
-    }
     if (!bins.has(key)) bins.set(key, []);
     bins.get(key).push(geo);
   });
@@ -110,7 +95,7 @@ function compile(scene, model, far, train, all) {
       scene,
       geo,
       { paint, brake, glass, lamp: lamps }[key] || body,
-      key === 'wheel' ? 104 : 32,
+      key === 'wheel' ? 4 * 32 : 32,
     );
     all.push(stream);
     parts.push({ key, stream, panels: doors.filter((o) => 'door' + o.userData.platform === key) });
@@ -125,7 +110,11 @@ function compile(scene, model, far, train, all) {
         for (const w of wheels) {
           local.position.copy(w.position);
           local.scale.copy(w.scale);
-          local.rotation.set(0, w.turn ? car.steer : 0, car.spin, 'YXZ');
+          // The detailed rim is authored on the right wheel's outward face.
+          // Rotate the left copy, compensating spin in its reversed local axis.
+          const left = w.position.z < 0;
+          local.rotation.set(0, (left ? Math.PI : 0) + (w.turn ? car.steer : 0),
+            left ? -car.spin : car.spin, 'YXZ');
           local.updateMatrix();
           stream.put(transform.multiplyMatrices(matrix, local.matrix));
         }
@@ -148,8 +137,27 @@ function compile(scene, model, far, train, all) {
     }
   };
 }
+function distantBatch(scene, name, all) {
+  const geometry = distantGeometry(name);
+  const state = new T.InstancedBufferAttribute(new Uint8Array(32), 1).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('signalState', state);
+  const stream = batch(scene, geometry, distantFinish, state.count);
+  stream.mesh.name = 'Distant ' + name;
+  all.push(stream);
+  return (matrix, car) => {
+    const slot = stream.mesh.count;
+    const signal = car.parked ? 0 : car.braking ? 2 : 1;
+    if (state.getX(slot) !== signal) {
+      state.setX(slot, signal);
+      state.needsUpdate = true;
+    }
+    stream.put(matrix, car.color);
+  };
+}
+
 export async function loadFleet(scene, camera, models) {
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const distant = new WeakSet();
   const all = [],
     frustum = new T.Frustum(),
     sphere = new T.Sphere();
@@ -158,7 +166,7 @@ export async function loadFleet(scene, camera, models) {
       const model =
         models?.[i] ??
         (await loader.loadAsync(import.meta.env.BASE_URL + 'models/transit/' + name + '.glb')).scene;
-      const pair = [false, true].map((far) => compile(scene, model, far, i === 7, all));
+      const pair = [compile(scene, model, all), distantBatch(scene, name, all)];
       model.traverse((o) => {
         if (o.isMesh) {
           o.geometry.dispose();
@@ -202,7 +210,13 @@ export async function loadFleet(scene, camera, models) {
       pose.scale.setScalar(1);
       pose.updateMatrix();
       c.color = fixed[c.kind] || colors[index % colors.length];
-      draws[c.kind][+(distance > (train ? 82 : 54))](pose.matrix, c);
+      const wasFar = distant.has(c);
+      const far = distance > (train ? 92 : 62) - (wasFar ? 8 : 0);
+      if (far !== wasFar) {
+        if (far) distant.add(c);
+        else distant.delete(c);
+      }
+      draws[c.kind][+far](pose.matrix, c);
       if (!train) {
         pose.scale.set(c.size * 1.34, 1, c.size > 6 ? 3.65 : 2.95);
         pose.updateMatrix();

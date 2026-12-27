@@ -53,7 +53,7 @@ import {ARMOR_PRESETS} from './src/game/armors.js'
 import {CHARACTER_PHYSICS_CONFIG} from './src/game/physics.js'
 import {MultiverseController} from './src/game/multiverse.js'
 ${legacyCamera ? '' : "import {frameFlight} from './src/game/flightCamera.js'"}
-${atmosphere || lighting ? "import {createTransit} from './src/arcCity/transit.js';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';" : ''}
+${atmosphere || lighting ? "import {createTransit} from './src/arcCity/transit.js';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';" : ''}
 async function capture(){
 let seed=12411; Math.random=()=> (seed=Math.imul(seed,16807)>>>0)/4294967296;
 const canvas=document.createElement("canvas")
@@ -80,7 +80,7 @@ let transit
 if (${atmosphere || lighting}) {
   const models = await Promise.all(${JSON.stringify(vehicles)}.map(async encoded => {
     const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
-    return (await new GLTFLoader().parseAsync(bytes.buffer, '')).scene
+    return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer, '')).scene
   }))
   transit = await createTransit(scene,camera,null,models)
   for(let i=0;i<720;i++)transit.roadStep(dt,camera.position)

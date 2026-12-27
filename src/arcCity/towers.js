@@ -53,6 +53,7 @@ function addParapetAndPad(ctx, batches, cx, yTop, cz, w, d, wallColor, isHelipad
 
   if (isHelipad) addHelipad(roads, cx, yTop, cz, w, d);
 
+  const first = structure.indexCount;
   // Four parapet rails with stone coping
   structure.box(cx, yTop + pH * 0.5, cz + hd - pT * 0.5, w, pH, pT, wallMat);
   structure.box(cx, yTop + pH * 0.5, cz - hd + pT * 0.5, w, pH, pT, wallMat);
@@ -63,6 +64,7 @@ function addParapetAndPad(ctx, batches, cx, yTop, cz, w, d, wallColor, isHelipad
   structure.box(cx, yTop + pH + 0.06, cz + hd - pT * 0.5, w + 0.1, 0.12, pT + 0.14, capMat);
   structure.box(cx, yTop + pH + 0.06, cz - hd + pT * 0.5, w + 0.1, 0.12, pT + 0.14, capMat);
 
+  batches.models?.trim(structure, first, cx, yTop, cz, Math.max(w, d));
   if (rooftops && w >= 12 && d >= 12) {
     rooftops.push({ x: cx, y: yTop + 0.05, z: cz });
   }
@@ -78,6 +80,7 @@ export function addWaterTower(ctx, batches, x, y, z) {
   const zincMat = matStyle(PATINA_TONES[0], 'zinc', 0.98);
   const hoopMat = matStyle(0x232536, 'iron', 1.0);
 
+  batches.models?.tank(x, y, z);
   const legH = 2.6;
   for (const [lx, lz] of [[-1.05, -1.05], [1.05, -1.05], [-1.05, 1.05], [1.05, 1.05]]) {
     structure.beam([x + lx, y, z + lz], [x + lx * 0.65, y + legH, z + lz * 0.65], 0.16, 0.16, ironMat);
@@ -119,6 +122,7 @@ function dressRooftop(ctx, batches, cx, yTop, cz, w, d, rand, options = {}) {
   if (w >= 12) {
     const hx = cx + w * 0.24;
     const hz = cz + d * 0.24;
+    batches.models?.cooler(hx, yTop, hz, 2.4 / 4.4, .92, 1.7 / 2.5);
     structure.box(hx, yTop + 0.65, hz, 2.4, 1.3, 1.7, hvacMat);
     structure.box(hx - 0.5, yTop + 1.32, hz, 0.75, 0.08, 0.75, fanMat);
     structure.box(hx + 0.5, yTop + 1.32, hz, 0.75, 0.08, 0.75, fanMat);
@@ -211,6 +215,7 @@ function addStorefrontTrim(ctx, batches, cx, cz, w, d, rand) {
  */
 function addFireEscape(batches, wallX, zCenter, yStart, floors, floorH, sideSign) {
   const { structure } = batches;
+  const first = structure.indexCount;
   const iron = matStyle(0x212434, 'iron', 0.95);
   const wZ = 3.8;
   const depth = 1.25;
@@ -229,6 +234,7 @@ function addFireEscape(batches, wallX, zCenter, yStart, floors, floorH, sideSign
       structure.beam([cx, y + 0.06, zA], [cx, y + floorH, zB], 0.14, 0.28, iron);
     }
   }
+  batches.models?.trim(structure, first, wallX, yStart, zCenter, floors * floorH);
 }
 
 /**
@@ -257,6 +263,7 @@ function buildDecoZiggurat(ctx, batches, cx, cz, w, d, totalH, rand) {
   // Tier 2 Setback
   const w2 = w * 0.74;
   const d2 = d * 0.74;
+  batches.models?.facade(cx, h1, cz, w2, h2, d2);
   emitTexturedWallBelt(facade, cx, h1, cz, w2, h2, d2, FACADE_TILE.STONE_DECO, glass, 12, 22);
   structure.box(cx, h1 + h2 + 0.3, cz, w2 + 0.8, 0.65, d2 + 0.8, trim);
   ctx.solid(cx, h1 + h2 * 0.5, cz, w2, h2, d2, { tag: 'building', grip: true, roof: true });
@@ -292,6 +299,7 @@ function buildGlassBlade(ctx, batches, cx, cz, w, d, totalH, rand) {
 
   addStorefrontTrim(ctx, batches, cx, cz, w, d, rand);
   const hMain = totalH - 8;
+  batches.models?.facade(cx, 5.2, cz, w, hMain - 5.2, d);
   emitTexturedWallBelt(facade, cx, 5.2, cz, w, hMain - 5.2, d, tile, glass, 14, 24);
 
   // Exterior steel mullions & horizontal skyband glow trims

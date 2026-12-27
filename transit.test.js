@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { traffic, drive, railZ, trainStep, service, fleet, signal } from './src/arcCity/mobility.js';
 import { createTransit } from './src/arcCity/transit.js';
 import { streetLife } from './src/arcCity/streetLife.js';
@@ -58,7 +59,7 @@ test('GLBs, animation channels, realistic instancing workload', async () => {
   const models = await Promise.all(
     [...fleet, 'metro'].map(async (name) => {
       const b = readFileSync('public/models/transit/' + name + '.glb');
-      const result = await new GLTFLoader().parseAsync(
+      const result = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
         b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
         '',
       );

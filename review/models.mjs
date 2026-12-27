@@ -1,4 +1,5 @@
 // Original Arc City approval models. Run with Node 22+ from the project root.
+import { packTransit } from '../scripts/pack-transit.mjs';
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -131,6 +132,12 @@ function wheel(s) {
   }
   disk(0, 0, s * 0.16, 0.064, 0.019, ink, 16);
   disk(0, 0, s * 0.174, 0.039, 0.01, steel, 12);
+  // Machined lip and five recessed lug heads, shared by the whole fleet.
+  mesh(new T.TorusGeometry(.237, .011, 4, 24), chrome, 0, 0, s * .13);
+  for (let i = 0; i < 5; i++) {
+    const a = i * pi * .4;
+    disk(.052 * Math.cos(a), .052 * Math.sin(a), s * .174, .009, .012, chrome, 6);
+  }
 }
 function sedan() {
   root = group('Arc_Sedan', 0, 0, 0, null);
@@ -626,5 +633,5 @@ for (const [name, build] of [
     new T.AnimationClip(name !== 'metro' ? 'RollingSteer' : 'PlatformDoors', -1, tracks),
   ];
   const result = await new GLTFExporter().parseAsync(root, { binary: true, trs: true, animations });
-  writeFileSync('public/models/transit/' + name + '.glb', Buffer.from(result));
+  writeFileSync('public/models/transit/' + name + '.glb', await packTransit(Buffer.from(result)));
 }

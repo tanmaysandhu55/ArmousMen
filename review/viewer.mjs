@@ -12,7 +12,8 @@ const code = await build({
     contents: `
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
 renderer.setPixelRatio(Math.min(2,devicePixelRatio))
 renderer.shadowMap.enabled=true
@@ -29,7 +30,7 @@ let active=0,playing=true
 const items=[]
 async function init(){
 for(const data of ${JSON.stringify(models)}){
-const {scene:model,animations}=await new GLTFLoader().parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,'')
+const {scene:model,animations}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,'')
 model.traverse(o=>{if(o.isMesh)o.castShadow=!o.material.transparent})
 model.scale.setScalar(items.length?.415:1)
 scene.add(model)

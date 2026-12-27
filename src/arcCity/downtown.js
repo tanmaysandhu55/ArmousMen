@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cityModels } from './modelDetail.js';
 import { buildWater } from './water.js';
 import { Batch } from '../swingverse/world/batch.js';
 import { pack } from '../swingverse/render/pack.js';
@@ -125,6 +126,7 @@ export async function buildArcDowntown(ctx, onProgress) {
   });
 
   const batches = {
+    models: cityModels(),
     structure: new Batch(),
     horizon: new Batch(),
     facade: new Batch(),
@@ -148,7 +150,7 @@ export async function buildArcDowntown(ctx, onProgress) {
   const pigments = palette(ctx);
 
   batches.horizon.build(ctx, { name: 'ArcCityHorizon', shadow: false }, true);
-  batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true, uniforms: surfaces }, true);
+  const structure = batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true, uniforms: surfaces }, true);
   batches.facade.build(ctx, {
     name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: true,
     uniforms: {
@@ -187,6 +189,7 @@ export async function buildArcDowntown(ctx, onProgress) {
     true
   );
 
+  batches.models.attach(ctx, structure);
   buildWater(ctx);
   pack(ctx);
   pack(ctx, { loose: true });

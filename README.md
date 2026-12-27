@@ -29,3 +29,18 @@ original procedural masks generated locally. They require no external assets
 or extra downloads. Signs pack coverage into the existing atlas alpha channel.
 The other masks use about 1.35 MiB combined including mipmaps. Street lamps
 reuse the existing light budget, and the jet mask follows the suit glow color.
+
+## Model detail and transit assets
+
+The existing Arc City vehicles and metro are generated from original CC0-1.0
+models in `review/models.mjs`. Run `npm run bake:fleet` to rebuild all eight
+GLBs, including wheel, steering and door animation channels. The offline
+writer in `scripts/pack-transit.mjs` checks the compressed vertex attributes
+against their source bytes using Three.js's bundled Meshopt decoder.
+Meshoptimizer is copyright 2016–2024 Arseny Kapoulkine and distributed under
+the [MIT license](./public/MESHOPT_LICENSE.txt).
+
+Distant traffic, rooftop machinery, water tower fittings and facade trim use
+original procedural geometry. These details share the existing palette and
+require no extra texture downloads. Collision shapes and traffic simulation
+are independent of the camera's level of detail.

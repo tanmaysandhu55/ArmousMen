@@ -1,4 +1,5 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as T from 'three';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
@@ -29,7 +30,7 @@ const grid = Buffer.alloc(stride * 1080);
 for (const file of list) {
   const car = file !== 'metro',
     buf = readFileSync('public/models/transit/' + file + '.glb');
-  const { scene, animations } = await new GLTFLoader().parseAsync(
+  const { scene, animations } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
     buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
     '',
   );

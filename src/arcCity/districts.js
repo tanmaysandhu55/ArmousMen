@@ -122,12 +122,15 @@ function chiller(ctx, batch, x, y, z) {
 
 function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
   const { structure } = batches;
+  const first = structure.indexCount;
   parapet(structure, x, y, z, w, d, cap);
+  batches.models?.trim(structure, first, x, y, z, Math.max(w, d));
   if (design === 0 && y > 64) {
     const span = Math.min(w, d) * 0.42;
     const rise = 9 + rand() * 9;
     structure.box(x, y + 2, z, span, 4, span, cap);
     structure.box(x, y + 4, z, span + 0.4, 0.25, span + 0.4, bronze);
+    const lattice = structure.indexCount;
     // Tapered open lattice wraps the existing antenna, inside its roof footprint.
     for (const side of [-1, 1]) {
       const foot = x + side * (span / 2 - 0.15);
@@ -153,6 +156,7 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
       }
       batches.neon.box(x, y + 3.84, z + side * (span / 2 + 0.09), span, 0.11, 0.15, ice);
     }
+    batches.models?.trim(structure, lattice, x, y, z, rise);
     structure.rod([x, y + 4, z], [x, y + 4 + rise, z], 0.83, zinc, 6, 0.16);
     structure.box(x, y + 4 + rise, z, 0.54, 0.72, 0.54, beacon);
     ctx.solid(x, y + 2, z, span, 4, span, building);
@@ -165,7 +169,10 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
   }
   const hx = x - Math.min(w * 0.24, w / 2 - 2.8);
   const hz = z - Math.min(d * 0.23, d / 2 - 1.8);
+  const plant = structure.indexCount;
   chiller(ctx, structure, hx, y, hz);
+  batches.models?.cooler(hx, y, hz);
+  batches.models?.trim(structure, plant, hx, y, hz);
   if (w < 14 || d < 11) return;
   if (y < 52 && rand() < 0.19) {
     addWaterTower(ctx, batches, x + w * 0.24, y, z + d * 0.22);
@@ -180,6 +187,7 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
       [bx - 2.1, y + 2.73, bz - 2],
       zinc,
     );
+    const pipes = structure.indexCount;
     // Narrow service runs along the roof, clear of the landing area.
     structure.quad(
       [hx, y + 0.04, hz + 0.33],
@@ -195,6 +203,7 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
       [bx - 0.33, y + 0.04, hz + 0.33],
       zinc,
     );
+    batches.models?.trim(structure, pipes, x, y, z, Math.max(w, d));
     ctx.solid(bx, y + 1.36, bz, 4.2, 2.72, 4, building);
   }
 }
@@ -235,6 +244,7 @@ function parcel(ctx, batches, rand, x, z, w, d) {
     width = w,
     depth = d;
   function tier(y, top) {
+    batches.models?.facade(cx, y, cz, width, top - y, depth);
     emitTexturedWallBelt(batches.facade, cx, y, cz, width, top - y, depth, wall, mat, 18, 26);
     batches.structure.box(cx, top - 0.26, cz, width + 0.2, 0.52, depth + 0.2, cap);
     ctx.solid(cx, (top + y) / 2, cz, width, top - y, depth, building);
