@@ -1,15 +1,17 @@
+import { addHardware } from './hardware.mjs';
 import { Vector3 } from 'three';
 
 function palette(primary,secondary,accent,glow) { return {primary,secondary,accent,glow}; }
 export const palettes={
-  Shogun:palette('#7a1b22','#eeb75d','#241c26','#ffad20'),
-  Oni:palette('#393644','#aa7052','#191625','#ff1805'),
-  Tsuru:palette('#d4d6d8','#dfaa53','#262b42','#02bded'),
-  Raijin:palette('#343771','#becdeb','#18162c','#9025ff')
+  Shogun:palette('#72171a','#da9f56','#241c26','#ffad20'),
+  Oni:palette('#3c3740','#bc8763','#191625','#ff1805'),
+  Tsuru:palette('#c6c8c9','#dfaa53','#262b42','#02bded'),
+  Raijin:palette('#303969','#a8afb9','#18162c','#9025ff')
 };
 
 // Coordinates are in the same millimetre bind space as Vanguard, +Z forward.
-export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
+export function sculpt(id,tools) {
+  const {bind,shell,blade,hub,panel,fine,join,cap}=tools;
   const sh=id==='Shogun', oni=id==='Oni', bird=id==='Tsuru', storm=id==='Raijin';
   const plate='primary',gold='secondary',lining='accent',light='glow',black='visor';
   const front=[0,0,1], back=[0,0,-1], down=[0,-1,0];
@@ -37,7 +39,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
   }
   function jewel(x,y,z,r,sign=1){
     const axis=sign===1?front:back;
-    const segments=r<100?14:24;
+    const segments=r<90?18:32;
     hub(lining,[x,y,z],axis,[[r,0],[r,23],[r*.84,30]],segments);
     hub(gold,[x,y,z+sign*20],axis,[[r*.94,0],[r*.86,12],[r*.74,14],[r*.68,9]],segments);
     hub(light,[x,y,z+sign*28],axis,[[r*.69,0],[r*.67,9],[r*.51,14],[r*.26,16]],segments);
@@ -84,7 +86,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
     if(sh) fine(()=>{
       for(let j=0;j<36;j++){
         const a=j*Math.PI/18,s=Math.sin(a),c=Math.cos(a),r=j%2?139:159;
-        sweep(gold,[[99*s,1624+99*c,221,4,7],[r*s,1624+r*c,212,2,1]],5);
+        sweep(gold,[[96*s,1624+96*c,220,4,7],[r*s,1624+r*c,212,2,1]],5);
       }
     });
   }
@@ -104,7 +106,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
     blade(oni?lining:plate,[[148,1660,202,4,2],[218,1753,171,68,29,-32],[231,1822,137,67,25,-18],[240,1850,97,42,12]],28);
     sweep(oni?light:gold,[[117,1411,192,3],[191,1484,197,9],[279,1542,161,7],[332,1610,88,2]]);
     blade(gold,[[133,1690,212,2,2],[191,1732,218,9,4],[231,1775,198,11,4],[261,1814,151,10,5],[271,1838,101,4,2]],24);
-    if(oni) sweep(light,[[13,1547,247,5],[76,1591,244,12],[155,1649,227,9],[247,1718,190,2]]);
+    if(oni) sweep(light,[[13,1547,247,5],[76,1591,244,12],[147,1642,231,7],[185,1665,209,1]]);
     if(sh||storm) fine(()=>{
       for(let j=0;j<3;j++) {
         const y=1501+50*j;
@@ -120,7 +122,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
   // Kabuto, flared neck lames and a separately hinged mask.
   bind('helmet');
   shell(black,[[1920,68,76,0,46],[1995,118,132,0,20],[2093,144,167,0,11],[2208,121,148],[2258,91,99]],20);
-  shell(oni||sh?lining:plate,[[2116,162,180,0,-9,25],[2169,177,196,0,-7,12],[2248,140,161,0,-12],[2297,81,114,0,-25],[2315,40,63,0,-25]],24);
+  shell(oni||sh?lining:plate,[[2116,162,180,0,-9,25],[2169,177,196,0,-7,12],[2209,166,185,0,-10],[2248,140,161,0,-12],[2275,114,144,0,-18],[2297,81,114,0,-25],[2315,40,63,0,-25]],32);
   shell(gold,[[2305,48,67,0,-25],[2320,41,56,0,-25],[2327,22,34,0,-24]],16);
   const flare=sh?236:bird?196:181;
   for(let j=0;j<3;j++){
@@ -142,7 +144,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
     fine(()=>{
       for(let i=0;i<12;i++){
         const a=i*Math.PI/6;
-        sweep(sh?gold:lining,[[176,2175,196],[143,2248,163],[84,2298,114],[37,2313,60]].map(([w,y,d])=>[w*Math.sin(a),y,d*Math.cos(a)-13,4]),6);
+        sweep(sh?gold:lining,[[176,2175,196,-7],[167,2209,186,-10],[141,2248,162,-12],[115,2275,145,-18],[82,2297,115,-25],[42,2315,65,-25]].map(([w,y,d,z])=>[w*Math.sin(a),y,d*Math.cos(a)+z,5]),6);
       }
     });
   }
@@ -170,8 +172,8 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
     blade(plate,[[13,2109,194,15,4],[71,2154,184,70,17,-29,23],[99,2183,148,86,16,-63,18],[93,2213,114,55,15,-58,8]],29);
     sweep(gold,[[0,2118,213,6],[75,2153,202,9],[130,2173,170,7],[193,2180,72,2]]);
     if(oni){
-      sweep(gold,[[104,2182,96,52],[155,2251,101,50],[200,2337,103,37],[216,2418,136,22],[203,2491,189,1]],14);
-      sweep(plate,[[95,2164,79,56],[139,2225,100,60],[156,2252,103,54]],14);
+      sweep(gold,[[104,2182,96,52],[155,2251,101,50],[180,2297,100,42],[200,2337,103,37],[212,2376,116,30],[216,2418,136,22],[213,2455,161,12],[203,2491,189,1]],18);
+      sweep(plate,[[95,2164,79,56],[139,2225,100,60],[156,2252,103,54]],18);
       sweep(light,[[130,2212,96,61],[134,2219,100,61]],14);
     }
     if(storm){
@@ -179,13 +181,13 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
       sweep(light,[[45,2183,214,3],[168,2321,105,5],[111,2383,96,4],[249,2460,42,1]],5);
     }
     at('eye',true);
-    panel(light,[[15,2092],[47,2111,-3],[131,2134,-46],[98,2104,-25],[49,2081,-6]],192,14,4);
+    panel(light,[[24,2100],[56,2107,-4],[120,2130,-44],[87,2103,-23],[53,2092,-6]],201,9,2);
     at('visor');
     blade(sh?lining:plate,[[40,1944,155,12,3],[82,1991,152,43,17,-29],[107,2062,142,45,20,-29,14],[136,2122,88,11,7,-8]],46);
     sweep(gold,[[24,1928,159,3],[67,1964,184,7],[111,2015,164,7],[135,2078,135,2]]);
     if(oni){
       sweep(gold,[[66,1969,174,25],[89,1994,209,22],[109,2048,217,12],[117,2092,199,1]],10);
-      for(let j=0;j<3;j++)sweep(gold,[[12+18*j,2018,214,7],[13+18*j,1995+j*4,215,1]],6);
+
     }
   });
 
@@ -242,7 +244,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
     // Upper arm and overlapping shoulder lames.
     at('shoulder',true);
     shell(lining,[[1393,56,57,430],[1479,72,75,430],[1586,88,94,430,8],[1690,97,102,426],[1760,116,116,418],[1835,82,95,408]],14);
-    shell(plate,[[1652,118,129,431],[1777,137,146,416],[1849,96,121,405],[1882,53,81,390]],14);
+    shell(plate,[[1652,118,129,431],[1777,137,146,416],[1824,124,138,406],[1861,92,116,399],[1882,53,81,390]],20);
     if(bird){
       for(let i=0;i<3;i++){
         const x=505+64*i,y=1440+72*i;
@@ -257,7 +259,7 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
       if(oni) sweep(plate,[[x+47,y+57,0,47],[x+93,y+88,5,28],[x+159,y+122,11,1]],7);
       if(sh) fine(()=>{
         for(const u of [-55,0,55]){
-          sweep(lining,[[x+u,y+8,150,6],[x+u-26,y+72,161,7],[x+u-49,y+132,131,6]],6);
+          sweep(lining,[[x+u,y+8,147,6],[x+u-26,y+72,159,7],[x+u-49,y+132,125,6]],6);
           hub(gold,[x+u-12,y+43,156],front,[[8,0],[7,7]],6);
         }
       });
@@ -333,7 +335,8 @@ export function sculpt(id,{bind,shell,blade,hub,panel,fine,join,cap}) {
     at('foot',true);
     shell(lining,[[0,84,148,165,57],[12,93,163,165,63],[30,97,163,165,64]],14);
     shell(plate,[[26,97,159,165,64],[51,96,163,165,60,-6],[80,84,138,165,43,-15],[118,66,89,165,14,-16]],14);
-    blade(gold,[[165,24,222,36,6],[165,51,219,52,9],[165,85,155,9,3]],32);
-    hub(light,[165,13,30],down,[[52,0],[41,12]],10);
+    blade(gold,[[165,24,222,48,6],[165,43,221,64,9],[165,52,211,59,5]],32);
+    hub(light,[165,9,30],down,[[52,0],[41,12]],14);
   });
+  addHardware(id,tools,sweep,sides);
 }

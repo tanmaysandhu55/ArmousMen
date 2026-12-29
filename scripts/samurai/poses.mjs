@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {dress} from './finish.mjs';
 import {loadVanguard} from '../../src/game/vanguard.js';
 import {ARMOR_PRESETS,cloneArmor} from '../../src/game/armors.js';
 import {IronManPlayer} from '../../src/game/player.js';
@@ -15,6 +16,7 @@ export async function createPreview(id,colors,bytes) {
   armor.colors={...colors};
   const player=new IronManPlayer(scene,silent,silent,null,asset);
   player.applyArmor(armor);
+  dress(player,id);
   let mode='idle';
   function animate() {
     const flight=mode==='flight';

@@ -1,5 +1,6 @@
 // Offline only. Run from project root with node scripts/samurai/bake.mjs
 import * as T from 'three';
+import { bakeContact } from './contact.mjs';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { ARMOR_PRESETS } from '../../src/game/armors.js';
@@ -41,6 +42,11 @@ for (const [id,colors] of Object.entries(palettes)) {
   const skeleton=new T.Skeleton([...bones.values()]);
   for (const name of channels) {
     const {geometry:geo,baseCount}=geometry(name);
+    const normals=geo.attributes.normal;
+    for(let i=0;i<normals.count;i++){
+      const length=Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i));
+      if(!Number.isFinite(length)||Math.abs(1-length)>.0005) throw new Error(id+' invalid '+name+' normal at vertex '+i);
+    }
     const luminous=name===glow;
     const material=new T.MeshStandardMaterial({
       color:colors[name]??0x101624,
@@ -56,6 +62,7 @@ for (const [id,colors] of Object.entries(palettes)) {
     model.add(mesh);
     console.log(name,baseCount/3,'base triangles,',geo.index.count/3,'full');
   }
+  bakeContact(model.children.filter(m=>m.isSkinnedMesh));
   globalThis.FileReader=class {
     async readAsArrayBuffer(blob) {
       this.result=await blob.arrayBuffer();

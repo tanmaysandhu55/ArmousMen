@@ -30,7 +30,7 @@ async function setup(){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=.92;
+  renderer.toneMappingExposure=.9;
   stage.prepend(renderer.domElement);
   const camera=new T.PerspectiveCamera(32,1,.025,65);
   const controls=new OrbitControls(camera,renderer.domElement);
@@ -44,9 +44,12 @@ async function setup(){
   for(const id of keys){
     const entry=await createPreview(id,models[id].colors,bytes(id).buffer);
     const {scene}=entry;
-    scene.environment=environment;scene.environmentIntensity=.83;
-    scene.add(new T.HemisphereLight(0xd4e6ff,0x634969,1.24));
-    for(const [x,y,z,c,k] of [[3,4,3,0xffdfc3,2.7],[-4,1,2,0xbadfff,1.6],[-2,3,-3,0x649bff,3.4]]){
+    scene.environment=environment;scene.environmentIntensity=.93;
+    // The game carries two local suit lights. Studio lighting replaces
+    // those unoccluded point sources for the rotating inspection view.
+    entry.player.coreLight.visible=entry.player.backLight.visible=false;
+    scene.add(new T.HemisphereLight(0xd4e6ff,0x55465d,.79));
+    for(const [x,y,z,c,k] of [[-3,5,4,0xffe6c9,3.4],[4,1,2,0xbadfff,1.2],[2,4,-4,0x8ebfff,4.7],[-3,1,-4,0xffc08a,2.1]]){
       const light=new T.DirectionalLight(c,k);
       light.position.set(x,y,z);scene.add(light);
     }
@@ -75,13 +78,16 @@ async function setup(){
   }
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight;
+    quality();
     renderer.setSize(w,h);
     camera.aspect=w/h;camera.updateProjectionMatrix();
     frame();
   }
   function quality(){
     active.asset.setQuality(detail);
-    renderer.setPixelRatio(Math.min(detail==='low'?1:1.65,devicePixelRatio||1));
+    const targetRatio=Math.min(2,Math.max(1.4,devicePixelRatio||1));
+    const limit=Math.sqrt(3300000/Math.max(1,stage.clientWidth*stage.clientHeight));
+    renderer.setPixelRatio(detail==='low'?Math.min(1,limit):Math.min(targetRatio,limit));
     el('quality').textContent=detail==='high'?'High detail':'Low detail';
   }
   function pause(value){
