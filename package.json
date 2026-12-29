@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "bake:vanguard": "node scripts/bake-vanguard.mjs",
     "bake:fleet": "node review/models.mjs",
     "bake:surfaces": "node scripts/bake-city-materials.mjs",
     "build": "vite build",

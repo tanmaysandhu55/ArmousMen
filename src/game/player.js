@@ -27,7 +27,7 @@ function moveToward(current, target, maxDelta) {
 }
 
 export class IronManPlayer {
-  constructor(scene, vfx, sound, physics = null) {
+  constructor(scene, vfx, sound, physics = null, vanguard = null) {
     this.scene = scene;
     this.vfx = vfx;
     this.sound = sound;
@@ -69,6 +69,9 @@ export class IronManPlayer {
       rigBox.union(meshBox);
     });
     this.baseRigHeight = Math.max(2.0, rigBox.max.y - rigBox.min.y);
+
+    // Fit the render skin only after measuring the original collision envelope.
+    this.vanguard = vanguard?.attach(built);
 
     // Dedicated hero key & rim lights mounted on the rig so armor pops against any dusk backdrop
     this.coreLight = new THREE.PointLight('#fff6eb', 2.2, 13, 1.4);
@@ -212,6 +215,7 @@ export class IronManPlayer {
     this.armor = armor;
     this.vfxProfile = getSuitVfxProfile(armor);
     applySuitAppearance(this.rig, this.materials, this.parts, armor.colors, armor.frame);
+    this.vanguard?.select(armor.frame?.silhouette === 'vanguard');
     this.coreLight.color.set('#fff6eb');
     this.backLight.color.set(this.vfxProfile.blastColor || armor.colors.glow);
 

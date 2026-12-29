@@ -426,7 +426,7 @@ export function makeShadows(ctx) {
     u.solar_actor.value=roofs.depthTexture
   }
 
-  let subject, silhouette, skip=0
+  let subject, variant, silhouette, skip=0
   const center=new T.Vector3()
   // Conservative bounds for the short shadow ray. A high flight over open
   // air needs no moving depth pass. Include towers at any elevation.
@@ -460,8 +460,9 @@ export function makeShadows(ctx) {
     for (let node=root;node;node=node.parent) if (!node.visible) return
     root.getWorldPosition(center)
     if (ctx.arcCity ? !nearReceiver(center) : root.position.y>14) return
-    if (subject!==root) {
+    if (subject!==root || variant!==root.userData.shadowVariant) {
       subject=root
+      variant=root.userData.shadowVariant
       silhouette=casters(subject,material,false)
       skip=0
     }

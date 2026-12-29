@@ -1,5 +1,5 @@
 // Offline writer for the EXT_meshopt_compression v0 ATTRIBUTES stream.
-// The fleet exporter writes tightly packed, unindexed vec3 positions/normals.
+// Supports tightly packed vertex channels, including skin weights and UVs.
 // Verify every encoded view with the very same decoder used in the game.
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -55,7 +55,7 @@ function encodeAttributes(bytes, stride) {
 
 const extension = 'EXT_meshopt_compression';
 const pad = n => (4 - n % 4) % 4;
-export async function packTransit(glb) {
+export async function packModel(glb) {
   await MeshoptDecoder.ready;
   const end = 20 + glb.readUInt32LE(12);
   const doc = JSON.parse(glb.subarray(20, end));
@@ -67,7 +67,7 @@ export async function packTransit(glb) {
     let data = binary.subarray(offset, offset + view.byteLength);
     if (view.target === 34962) {
       const stride = view.byteStride;
-      if (stride !== 12 || data.length % stride) throw new Error('Unexpected transit attribute layout');
+      if (!stride || stride % 4 || stride > 252 || data.length % stride) throw new Error('Invalid vertex stride');
       const count = data.length / stride;
       const encoded = encodeAttributes(data, stride);
       const decoded = Buffer.alloc(data.length);

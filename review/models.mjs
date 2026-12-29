@@ -1,5 +1,5 @@
 // Original Arc City approval models. Run with Node 22+ from the project root.
-import { packTransit } from '../scripts/pack-transit.mjs';
+import { packModel } from '../scripts/pack-transit.mjs';
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -633,5 +633,5 @@ for (const [name, build] of [
     new T.AnimationClip(name !== 'metro' ? 'RollingSteer' : 'PlatformDoors', -1, tracks),
   ];
   const result = await new GLTFExporter().parseAsync(root, { binary: true, trs: true, animations });
-  writeFileSync('public/models/transit/' + name + '.glb', await packTransit(Buffer.from(result)));
+  writeFileSync('public/models/transit/' + name + '.glb', await packModel(Buffer.from(result)));
 }

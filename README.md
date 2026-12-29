@@ -7,6 +7,20 @@ An open-city 3D aerial flight & combat game built with Three.js and Rapier3D phy
 - **City, Sky, Shaders & Post-Processing**: Ported from **[Swingverse](https://github.com/earthtojake/swingverse)** by Thompson Labs LLC, licensed under the MIT License (see [SWINGVERSE_LICENSE.txt](./SWINGVERSE_LICENSE.txt)).
 - **Player Rig, Physics, Flight, Combat, Waves, Audio & Armory UI**: Original ArmousMen / IronMen Game systems using Three.js and `@dimforge/rapier3d-compat`.
 
+## Vanguard armour
+
+`public/models/vanguard.glb` is an original model authored for this project.
+The plate profiles, joint hardware and procedural scratch mask use no
+third-party art. Run `npm run bake:vanguard` to rebuild the Meshopt GLB after
+editing `scripts/bake-vanguard.mjs` or `scripts/vanguard-geometry.mjs`. The
+Meshopt decoder credit and license are listed under Model detail and transit assets.
+
+`src/game/vanguardJoints.js` maps the skin's 31 joints to the existing animator.
+The display and player share vertex data while retaining independent poses and
+colours. Low draws only the first set of triangles in each surface. The capsule
+still uses the original rig height. Run `node --test vanguard.test.js` to check
+the packed asset, socket positions, quality levels and suit switching.
+
 ## City textures
 
 The city shares one KTX2 array across concrete, brick, glass, metal and asphalt.

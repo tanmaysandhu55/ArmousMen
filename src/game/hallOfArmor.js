@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ARMOR_PRESETS } from './armors.js';
 import { buildSculptedSuitRig } from './suitModel.js';
 
-export function buildHallOfArmor(scene, basePos) {
+export function buildHallOfArmor(scene, basePos, vanguard = null) {
   const group = new THREE.Group();
   group.position.copy(basePos);
   scene.add(group);
@@ -180,7 +180,9 @@ export function buildHallOfArmor(scene, basePos) {
     bay.add(glassArc);
 
     // Sculpted 3D Suit standing inside the alcove
-    const { rig } = buildSculptedSuitRig(preset.colors, preset.frame, false);
+    const built = buildSculptedSuitRig(preset.colors, preset.frame, false);
+    const { rig } = built;
+    if (preset.frame.silhouette === 'vanguard') vanguard?.attach(built).select(true);
     rig.position.set(0, 0.52, 0);
     bay.add(rig);
 

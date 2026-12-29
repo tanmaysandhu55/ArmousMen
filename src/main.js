@@ -23,6 +23,7 @@ import {
   AutoQualityGovernor,
   getInitialQualityKey,
 } from './game/qualitySettings.js';
+import { loadVanguard } from './game/vanguard.js';
 import { buildHallOfArmor } from './game/hallOfArmor.js';
 import { PhysicsWorld, CHARACTER_PHYSICS_CONFIG } from './game/physics.js';
 import { VFXManager } from './game/vfx.js';
@@ -1354,6 +1355,7 @@ function animate() {
   destructibles?.update(simDt);
   // Menu particles can fade while a live gravity trap stays suspended.
   vfx.effects.quality = city.getQualityKey();
+  vanguard.setQuality(vfx.effects.quality);
   vfx.update(simDt, physics, combat.enemies, combat, gameState === 'playing');
 
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;
@@ -1546,13 +1548,18 @@ function animate() {
   city.render(elapsed, dt, player.position, swingActor);
 }
 
+let vanguard;
+
 async function boot() {
   btnLaunch.disabled = true;
   btnLaunch.textContent = 'LOADING CITY...';
   showBanner('LOADING SUNSET CITY', 'BUILDING SWINGVERSE WORLD');
-  city = await createSwingverseWorld(canvas, (frac) => {
-    waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
-  });
+  [city, vanguard] = await Promise.all([
+    createSwingverseWorld(canvas, (frac) => {
+      waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
+    }),
+    loadVanguard(),
+  ]);
   bannerTimer = 0.8;
 
   renderer = city.renderer;
@@ -1562,7 +1569,7 @@ async function boot() {
     hudQualityBtn.textContent = QUALITY_PRESETS[city.getQualityKey()]?.label ?? 'HIGH';
   }
 
-  hallOfArmor = buildHallOfArmor(scene, city.spawnPad);
+  hallOfArmor = buildHallOfArmor(scene, city.spawnPad, vanguard);
   city.transit = await createTransit(scene,camera,sound)
   const density=document.getElementById('traffic-density')
   try {
@@ -1578,7 +1585,7 @@ async function boot() {
   vfx = new VFXManager(scene);
   vfx.onStreetIncident=city.transit.alarm;
   multiverse = new MultiverseController(scene, city.lights, city.stage.u, vfx);
-  player = new IronManPlayer(scene, vfx, sound);
+  player = new IronManPlayer(scene, vfx, sound, null, vanguard);
   combat = new CombatManager(scene, vfx, sound, null, player.meteor, city.stage);
   waves.combat = combat;
   scenes = new RivalScenes(combat, player, camera);
