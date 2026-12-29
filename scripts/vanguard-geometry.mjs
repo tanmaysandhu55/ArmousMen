@@ -180,5 +180,5 @@ export function forge(joints, channels) {
     }
     return {geometry:mergeVertices(g, 1e-5),baseCount:base.length/4};
   }
-  return {bind,shell,panel,hub,blade,shield,strip,fine,geometry};
+  return {bind,shell,panel,hub,blade,shield,strip,fine,geometry,join,cap};
 }
