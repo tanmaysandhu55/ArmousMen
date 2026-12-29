@@ -7,7 +7,10 @@ An open-city 3D aerial flight & combat game built with Three.js and Rapier3D phy
 - **City, Sky, Shaders & Post-Processing**: Ported from **[Swingverse](https://github.com/earthtojake/swingverse)** by Thompson Labs LLC, licensed under the MIT License (see [SWINGVERSE_LICENSE.txt](./SWINGVERSE_LICENSE.txt)).
 - **Player Rig, Physics, Flight, Combat, Waves, Audio & Armory UI**: Original ArmousMen / IronMen Game systems using Three.js and `@dimforge/rapier3d-compat`.
 
-## Vanguard armour
+## Vanguard armour — Vector
+
+The Vector design pairs a moving smoked visor with twin back vents and articulated
+thrusters. Changing the plate or light colours leaves the visor tint intact.
 
 `public/models/vanguard.glb` is an original model authored for this project.
 The plate profiles, joint hardware and procedural scratch mask use no

@@ -61,6 +61,10 @@ test('saved Vanguard colours, bay isolation and repeated suit swaps reuse the sa
   const hall = buildHallOfArmor(p.scene, new T.Vector3(), asset);
   const bay = hall.group.getObjectByName('Vanguard');
   const skin = p.vanguard.model;
+  const visor = skin.getObjectByName('Vanguard_visor').material;
+  const tint = visor.color.getHex();
+  assert.ok(visor.roughness < p.materials.primary.roughness);
+  assert.equal(visor.roughnessMap, null);
   assert.ok(bay.visible && skin.visible);
   assert.equal(skin.children[0].geometry, bay.children[0].geometry);
   assert.notEqual(skin.children[0].skeleton, bay.children[0].skeleton);
@@ -82,7 +86,8 @@ test('saved Vanguard colours, bay isolation and repeated suit swaps reuse the sa
     assert.equal(p.rig.children.length, count);
     assert.ok(skin.visible);
     assert.equal(skin.children[0].material.color.getHexString(), '00aa45');
-    assert.equal(p.materials.glow.emissive.getHexString(), 'ee33ff');
+    assert.equal(skin.getObjectByName('Vanguard_glow').material.emissive.getHexString(), 'ee33ff');
+    assert.equal(visor.color.getHex(), tint);
     assert.equal(bay.children[0].material.color.getHexString(), preset.colors.primary.slice(1));
   }
 });

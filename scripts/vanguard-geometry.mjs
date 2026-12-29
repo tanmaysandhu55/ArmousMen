@@ -79,6 +79,65 @@ export function forge(joints, channels) {
     }
     cap(mat,last,point(0,0,profile.at(-1)[1]));
   }
+  // A curved blade follows a set of horizontal section lines. Each line
+  // contains the centre (x,y,z), half width, camber and optional cross slope.
+  // Rounded leading edges and recessed undersides keep the metal thin.
+  function blade(mat, sections, thickness = 9, rear = false) {
+    const direction = rear ? -1 : 1;
+    const profile = [[-1,-.65],[-.93,0],[-.51,.76],[0,1],[.51,.76],[.93,0],[1,-.65],[.79,-1],[-.79,-1]];
+    let previous;
+    for (const [x,y,z,w,h,slope=0,skew=0] of sections) {
+      const ring=profile.map(([u,v])=>[
+        x+u*w, y+u*skew, z+u*slope+direction*v*(v<0?thickness:h)
+      ]);
+      if (rear) ring.reverse();
+      if (previous) join(mat,previous,ring);
+      else cap(mat,ring,[x,y,z],true);
+      previous=ring;
+    }
+    cap(mat,previous,sections.at(-1),false);
+  }
+
+  // A continuous, wraparound shield. The crown of each arch can slope
+  // toward the chin independently of its wrap around the temples.
+  function shield(mat, sections, steps=18) {
+    let prev;
+    for (const [y,w,d,z,lift=0] of sections) {
+      const arc = [];
+      for(let i=0;i<=steps;i++){
+        const a=Math.PI*(i/steps-.5);
+        arc.push([w*Math.sin(a), y+lift*(1-Math.cos(a)), z+d*Math.cos(a)]);
+      }
+      if(prev) for(let i=0;i<steps;i++){
+        tri(mat,prev[i],prev[i+1],arc[i+1]);
+        tri(mat,prev[i],arc[i+1],arc[i]);
+      }
+      prev=arc;
+    }
+  }
+
+
+  // Interpolate directly on the visor sections. The running lights follow
+  // the compound curvature all the way around to the temple.
+  function strip(mat, sections, path) {
+    function sample(angle, row) {
+      const i=Math.floor(row);
+      const [y,w,d,z,lift]=sections[i].map((a,j)=>T.MathUtils.lerp(a,sections[i+1][j],row-i));
+      const t=T.MathUtils.degToRad(angle);
+      return [(w+1.8)*Math.sin(t),y+lift*(1-Math.cos(t)),z+(d+1.8)*Math.cos(t)];
+    }
+    let a,b;
+    for(const [angle,center,width] of path){
+      const c=sample(angle,center-width), d=sample(angle,center+width);
+      if(a) {
+        tri(mat,a,c,d);
+        tri(mat,a,d,b);
+      }
+      a=c;
+      b=d;
+    }
+  }
+
   function fine(fn) {
     detail=true;
     fn();
@@ -121,5 +180,5 @@ export function forge(joints, channels) {
     }
     return {geometry:mergeVertices(g, 1e-5),baseCount:base.length/4};
   }
-  return {bind,shell,panel,hub,fine,geometry};
+  return {bind,shell,panel,hub,blade,shield,strip,fine,geometry};
 }

@@ -61,16 +61,21 @@ function legacyPlates(parts) {
 export async function loadVanguard(bytes) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const gltf = bytes ? await loader.parseAsync(bytes, '') :
-    await loader.loadAsync(import.meta.env.BASE_URL + 'models/vanguard.glb');
+    await loader.loadAsync(import.meta.env.BASE_URL + 'models/vanguard.glb?v=vector');
   const surfaces = [];
   gltf.scene.traverse((mesh) => {
     if (mesh.isSkinnedMesh) surfaces.push(mesh);
   });
-  if (surfaces.length !== 5) throw new Error('Incomplete Vanguard GLB skin');
+  const names = new Set(surfaces.map((mesh) => mesh.material.name));
+  const required = ['primary', 'secondary', 'accent', 'glow', 'visor'];
+  if (surfaces.length !== required.length || required.some((key) => !names.has(key))) {
+    throw new Error('Incomplete Vector GLB skin');
+  }
   const bindPose = surfaces[0].skeleton;
   const scratches = wornMetal();
-  const metal = surfaces.find((m) => m.material.name === 'titanium').material;
-  metal.roughnessMap = scratches;
+  // The tinted optical coating stays smooth and independent of custom paint.
+  const visor = surfaces.find((m) => m.material.name === 'visor').material;
+  visor.envMapIntensity = 1.4;
   let lowDetail;
   return {
     setQuality(tier) {
@@ -93,7 +98,7 @@ export async function loadVanguard(bytes) {
       const model = new T.Group();
       model.name = 'Vanguard';
       for (const source of surfaces) {
-        const material = source.material.name === 'titanium' ? metal : materials[source.material.name];
+        const material = source.material.name === 'visor' ? visor : materials[source.material.name];
         const skin = new T.SkinnedMesh(source.geometry, material);
         skin.name = source.name;
         skin.bind(skeleton, source.bindMatrix);
