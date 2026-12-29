@@ -187,18 +187,6 @@ export function addHardware(id, tools, sweep, sides){
         const x=126+39*j;
         blade(steel,[[x,1712-j*16,217,3,2],[x+62,1757-j*16,212,19,4,-9,12],[x+117,1810-j*19,174,6,2]],21);
       }
-      // Segmented breastplate, with the lower edge following the ribs.
-      for(let j=0;j<3;j++){
-        const y=1445+74*j;
-        const x=sh||storm?115:oni?116:96;
-        const z=214+10*j;
-        for(const [m,d] of [[rubber,0],[enamel,8]]){
-          const y0=y+d;
-          panel(m,[[x,y0,0],[191,y0+29,-2],[277,y0+70,-39],[302,y0+106,-61],[209,y0+78,-7],[x+8,y0+41,1]],z+d,33,6,.87);
-        }
-        rib(j===0?trim:steel,[[x,y+7,z+8],[195,y+36,z+5],[275,y+76,z-29]],4);
-        bolt(238,y+71,z-6,5);
-      }
       if(oni) {
         blade(rubber,[[33,1619,221,22,8],[66,1670,225,50,14,-9,22],[108,1734,207,89,16,-15,21],[123,1793,173,38,12]],30);
         rib(trim,[[10,1626,235],[56,1666,244],[92,1698,233],[134,1756,210]],4);
@@ -216,17 +204,6 @@ export function addHardware(id, tools, sweep, sides){
         bolt(100,y+50,z+13,5);
       }
       at('thigh',true);
-      // Ridges follow the slope of each overlapping skirt plate.
-      for(let j=0;j<3;j++){
-        const y=733+j*99,x=175-j*14,w=116-j*11,z=185-9*j;
-        const tilt=sh?-8:bird?65:35;
-        for(const d of [1,-1]){
-          const p=(u,t)=>[x+u*w-t*.12,y+t+tilt*u*(1-t/260),d*(z+26-t*.22-35*u-18*u*u)];
-          rib(steel,[p(-.89,16),p(0,16),p(.91,16)],4);
-          if(sh||storm)rib(trim,[p(-.88,23),p(0,23),p(.9,23)],2);
-          for(const u of [-.72,.72])bolt(...p(u,43),6,d===1?front:back);
-        }
-      }
       at('knee',true);
       hub(rubber,[226,525,-5],out,[[63,-18],[66,17],[54,30]],16);
       bezel(258,525,-5,49,out,trim,16);
@@ -235,11 +212,6 @@ export function addHardware(id, tools, sweep, sides){
       panel(steel,[[165,449],[207,517,-12],[192,557,-5],[138,557,-5],[123,517,-12]],157,29,6);
       panel(enamel,[[165,462],[197,518,-10],[188,545,-4],[142,545,-4],[133,518,-10]],166,17,6);
       bolt(165,526,173,9);
-      for(let i=0;i<3;i++){
-        const y=189+i*72,z=98+8*i;
-        panel(rubber,[[173,y],[236,y+53,-25],[229,y+80,-21],[163,y+32],[108,y+61,-18],[105,y+35,-19]],z+14,30,5);
-        rib(enamel,[[112,y+45,z],[168,y+14,z+19],[229,y+57,z-4]],5);
-      }
       at('foot',true);
       // Fluted instep and sole propulsion aperture, visible in flight.
       for(let i=0;i<3;i++){
@@ -260,7 +232,7 @@ export function addHardware(id, tools, sweep, sides){
         at('chest');
         for(const [x,y] of [[493,1951],[412,2166],[230,2304]]){
           for(const [z,axis] of [[-392,back],[-247,front]]){
-            bezel(x,y,z,65,axis,steel,16);
+            bezel(x,y,z,65,axis,steel,12);
             for(let i=0;i<6;i++){
               const a=i*Math.PI/3;
               hub(trim,[x+Math.sin(a)*81,y+Math.cos(a)*81,z],axis,[[6,-13],[5,1]],5);

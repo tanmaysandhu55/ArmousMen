@@ -1,5 +1,6 @@
 // Offline only. Run from project root with node scripts/samurai/bake.mjs
 import * as T from 'three';
+import { tailor } from './tailor.mjs';
 import { bakeContact } from './contact.mjs';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -42,6 +43,7 @@ for (const [id,colors] of Object.entries(palettes)) {
   const skeleton=new T.Skeleton([...bones.values()]);
   for (const name of channels) {
     const {geometry:geo,baseCount}=geometry(name);
+    tailor(geo,names,id);
     const normals=geo.attributes.normal;
     for(let i=0;i<normals.count;i++){
       const length=Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i));

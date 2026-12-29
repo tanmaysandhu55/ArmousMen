@@ -11,6 +11,17 @@ function finishMap(fabric){
     return seed/4294967296;
   }
   const clamp=v=>Math.min(255,Math.max(0,Math.round(v)));
+  // Periodic value noise for broad areas of tarnish between the
+  // fine directional brush lines. Avoid visible seams on the wrap.
+  const fields=[4,16,64].map(n=>{
+    const values=Float32Array.from({length:n*n},()=>random()-.5);
+    const at=(x,y)=>values[(y%n)*n+x%n];
+    const blend=(a,b,t)=>a+t*t*(3-2*t)*(b-a);
+    return (x,y)=>{
+      const u=x*n/size,v=y*n/size,i=Math.floor(u),j=Math.floor(v);
+      return blend(blend(at(i,j),at(i+1,j),u-i),blend(at(i,j+1),at(i+1,j+1),u-i),v-j);
+    };
+  });
   for(let y=0;y<size;y++){
     const streak=random()-.5;
     for(let x=0;x<size;x++){
@@ -19,9 +30,9 @@ function finishMap(fabric){
       const u=(x+y)*Math.PI/8,v=(x-y)*Math.PI/8;
       const weave=Math.cos(u)*Math.cos(2*v)+Math.sin(v)*Math.sin(2*u);
       const brushed=streak*(.6+.4*Math.cos(x*Math.PI/32));
-      const polish=Math.cos(u/8)*Math.sin(v/4)*Math.sin(u/2);
+      const polish=fields[0](x,y)+.70*fields[1](x,y)+.51*fields[2](x,y);
       data[k]=clamp(128+grain*20+(fabric?52*weave:brushed*11));
-      data[k+1]=clamp(199+grain*33+(fabric?28*weave:38*brushed+24*polish));
+      data[k+1]=clamp(194+grain*27+(fabric?28*weave:30*brushed+62*polish));
     }
   }
   if(!fabric){
@@ -48,23 +59,36 @@ function finishMap(fabric){
   return map;
 }
 
-const metal=finishMap(false),weave=finishMap(true);
+export const surfaces={metal:finishMap(false),weave:finishMap(true)};
+
+export function response(id,channel){
+  if(channel==='accent')return {roughness:.85,metalness:.16};
+  if(channel==='secondary')return {roughness:.355,metalness:.94};
+  if(channel==='visor')return {roughness:.31,metalness:.83};
+  return ({
+    Shogun:{roughness:.39,metalness:.66},
+    Oni:{roughness:.59,metalness:.81},
+    Tsuru:{roughness:.43,metalness:.37},
+    Raijin:{roughness:.45,metalness:.77}
+  })[id];
+}
 
 export function dress(player,id){
   const {primary,secondary,accent,glow}=player.materials;
   for(const mesh of player.vanguard.model.children){
     const m=mesh.material;
     m.vertexColors=Boolean(mesh.geometry.attributes.color);
+    mesh.castShadow=mesh.receiveShadow=m!==glow;
     if(m===glow) continue;
     const cloth=m===accent;
     // These five materials belong to the viewer. Use the physical lighting
     // response directly, without the player's additive outline.
     m.onBeforeCompile=T.Material.prototype.onBeforeCompile;
-    m.roughnessMap=m.bumpMap=cloth?weave:metal;
+    m.roughnessMap=m.bumpMap=cloth?surfaces.weave:surfaces.metal;
     m.bumpScale=cloth ? .0014 : .00062;
-    m.roughness=cloth ? .76:m===secondary ? .335:m===primary ? .47 : .39;
-    m.metalness=cloth ? .31:m===primary?(id==='Tsuru' ? .56 : .74) : .91;
-    m.envMapIntensity=cloth ? .8:1.04;
+    const channel=cloth?'accent':m===secondary?'secondary':m===primary?'primary':'visor';
+    Object.assign(m,response(id,channel));
+    m.envMapIntensity=cloth ? .68:1.08;
     m.needsUpdate=true;
   }
 }

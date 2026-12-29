@@ -3,8 +3,57 @@ import {createPreview} from './poses.mjs';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 
+import {portable} from './portable.mjs';
+import {inflateSync,crc32} from 'node:zlib';
+
+async function checkDownload(id,bytes,maps,meshes){
+  const file=read('out/SamuraiPBR/'+id+'.glb');
+  assert.deepEqual(Buffer.from(await portable(bytes,id,maps)),file);
+  assert.equal(file.readUInt32LE(8),file.length);
+  const end=20+file.readUInt32LE(12);
+  const doc=JSON.parse(file.toString('utf8',20,end));
+  assert.equal(doc.images.length,4);
+  assert.equal(doc.buffers.length,1);
+  assert.equal(doc.buffers[0].byteLength,file.length-end-8);
+  assert.ok(!doc.extensionsRequired?.includes('EXT_meshopt_compression'));
+  for(const {bufferView} of doc.images){
+    const view=doc.bufferViews[bufferView];
+    const start=end+8+view.byteOffset;
+    const png=file.subarray(start,start+view.byteLength);
+    assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
+    const chunks=[];
+    for(let i=8;i<png.length;){
+      const stop=i+8+png.readUInt32BE(i);
+      assert.equal(crc32(png.subarray(i+4,stop)),png.readUInt32BE(stop));
+      if(png.toString('ascii',i+4,i+8)==='IDAT')chunks.push(png.subarray(i+8,stop));
+      i=stop+4;
+    }
+    assert.equal(inflateSync(Buffer.concat(chunks)).length,(512*3+1)*512);
+  }
+  for(const mesh of meshes){
+    const primitive=doc.meshes.find(m=>m.name===mesh.name)?.primitives[0]
+      ?? doc.meshes.find(m=>doc.materials[m.primitives[0].material].name===mesh.name.split('_').at(-1))?.primitives[0];
+    assert.ok(primitive);
+    const mat=doc.materials[primitive.material];
+    if(mat.name!=='glow'){
+      assert.ok(doc.textures[mat.normalTexture.index]);
+      assert.ok(doc.textures[mat.pbrMetallicRoughness.metallicRoughnessTexture.index]);
+    }
+    const g=mesh.geometry;
+    for(const [a,attr] of [[primitive.indices,g.index],[primitive.attributes.POSITION,g.attributes.position],
+      [primitive.attributes.JOINTS_0,g.attributes.skinIndex],[primitive.attributes.WEIGHTS_0,g.attributes.skinWeight]]){
+      const accessor=doc.accessors[a];
+      const view=doc.bufferViews[accessor.bufferView];
+      const start=end+8+view.byteOffset+(accessor.byteOffset||0);
+      const data=Buffer.from(attr.array.buffer,attr.array.byteOffset,attr.array.byteLength);
+      assert.ok(data.equals(file.subarray(start,start+data.length)),id+' '+mat.name+' accessor '+a);
+    }
+  }
+}
+
 const html=read('out/SamuraiPreview.html','utf8');
 const models=JSON.parse(html.split('id="collection">')[1].split('</script>')[0]);
+const maps=JSON.parse(html.split('id="maps">')[1].split('</script>')[0]);
 const ids=Object.keys(models);
 assert.deepEqual(ids,['Shogun','Oni','Tsuru','Raijin']);
 for(const id of ids) {
@@ -14,6 +63,7 @@ for(const id of ids) {
   const {asset,player,scene,pose,animate,armor}=await createPreview(id,colors,bytes.buffer);
   const meshes=player.vanguard.model.children;
   assert.equal(meshes.length,5);
+  await checkDownload(id,bytes,maps,meshes);
   assert.ok(player.coreLight.isLight && player.backLight.isLight);
   for(const mesh of meshes){
     if(mesh.material===player.materials.glow) continue;

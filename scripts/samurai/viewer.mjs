@@ -1,3 +1,4 @@
+import {portable} from './portable.mjs';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
@@ -20,17 +21,21 @@ function describe(id){
   el('index').textContent='0'+(keys.indexOf(id)+1)+'   /   04';
   pressed('suit',id);
 }
-el('save').onclick=()=>{
-  const url=URL.createObjectURL(new Blob([bytes(current)],{type:'model/gltf-binary'}));
+el('save').onclick=async()=>{
+  const id=current;
+  const data=await portable(bytes(id),id,JSON.parse(el('maps').textContent));
+  const url=URL.createObjectURL(new Blob([data],{type:'model/gltf-binary'}));
   const a=document.createElement('a');
-  a.href=url;a.download=current+'.glb';a.click();
+  a.href=url;a.download=id+'.glb';a.click();
   setTimeout(()=>URL.revokeObjectURL(url),5000);
 };
 async function setup(){
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
   renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=.9;
+  renderer.toneMappingExposure=.85;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
   const camera=new T.PerspectiveCamera(32,1,.025,65);
   const controls=new OrbitControls(camera,renderer.domElement);
@@ -38,20 +43,38 @@ async function setup(){
   controls.minDistance=.53;controls.maxDistance=14;
   const pmrem=new T.PMREMGenerator(renderer);
   const room=new RoomEnvironment();
-  const environment=pmrem.fromScene(room,.06).texture;
+  // Tall reflected light cards describe bevels on lacquer and bare metal.
+  for(const [x,y,z,w,h,k] of [[-4,2,3,1.1,6,6],[4,1,-2,.65,5,8],[1,4,3,4,.6,4]]){
+    const card=new T.Mesh(new T.PlaneGeometry(w,h),
+      new T.MeshBasicMaterial({color:new T.Color(k,k,k),side:T.DoubleSide}));
+    card.position.set(x,y,z);
+    card.lookAt(0,0,0);
+    room.add(card);
+  }
+  const environment=pmrem.fromScene(room,.025).texture;
   room.dispose();pmrem.dispose();
   const suits={};
   for(const id of keys){
     const entry=await createPreview(id,models[id].colors,bytes(id).buffer);
     const {scene}=entry;
-    scene.environment=environment;scene.environmentIntensity=.93;
+    scene.environment=environment;scene.environmentIntensity=.70;
     // The game carries two local suit lights. Studio lighting replaces
     // those unoccluded point sources for the rotating inspection view.
     entry.player.coreLight.visible=entry.player.backLight.visible=false;
-    scene.add(new T.HemisphereLight(0xd4e6ff,0x55465d,.79));
-    for(const [x,y,z,c,k] of [[-3,5,4,0xffe6c9,3.4],[4,1,2,0xbadfff,1.2],[2,4,-4,0x8ebfff,4.7],[-3,1,-4,0xffc08a,2.1]]){
+    scene.add(new T.HemisphereLight(0xd4e6ff,0x55465d,.42));
+    for(const [x,y,z,c,k] of [[-3,5,4,0xffe6c9,3.9],[4,1,2,0xbadfff,.73],[2,4,-4,0x8ebfff,4.7],[-3,1,-4,0xffc08a,2.1]]){
       const light=new T.DirectionalLight(c,k);
       light.position.set(x,y,z);scene.add(light);
+      if(z===4){
+        entry.key=light;
+        light.target.position.set(0,1,.45);
+        scene.add(light.target);
+        light.shadow.mapSize.set(1536,1536);
+        Object.assign(light.shadow.camera,{left:-1.94,right:1.94,top:1.94,bottom:-1.94,near:.1,far:12});
+        light.shadow.camera.updateProjectionMatrix();
+        light.shadow.normalBias=.003;
+        light.shadow.bias=-.00013;
+      }
     }
     suits[id]=entry;
   }
@@ -85,6 +108,8 @@ async function setup(){
   }
   function quality(){
     active.asset.setQuality(detail);
+    active.key.castShadow=detail==='high';
+    renderer.shadowMap.enabled=active.key.castShadow;
     const targetRatio=Math.min(2,Math.max(1.4,devicePixelRatio||1));
     const limit=Math.sqrt(3300000/Math.max(1,stage.clientWidth*stage.clientHeight));
     renderer.setPixelRatio(detail==='low'?Math.min(1,limit):Math.min(targetRatio,limit));

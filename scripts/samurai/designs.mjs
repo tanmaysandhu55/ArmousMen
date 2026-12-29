@@ -1,3 +1,4 @@
+import { fittings } from './tailor.mjs';
 import { addHardware } from './hardware.mjs';
 import { Vector3 } from 'three';
 
@@ -39,7 +40,7 @@ export function sculpt(id,tools) {
   }
   function jewel(x,y,z,r,sign=1){
     const axis=sign===1?front:back;
-    const segments=r<90?18:32;
+    const segments=r<90?14:32;
     hub(lining,[x,y,z],axis,[[r,0],[r,23],[r*.84,30]],segments);
     hub(gold,[x,y,z+sign*20],axis,[[r*.94,0],[r*.86,12],[r*.74,14],[r*.68,9]],segments);
     hub(light,[x,y,z+sign*28],axis,[[r*.69,0],[r*.67,9],[r*.51,14],[r*.26,16]],segments);
@@ -339,4 +340,5 @@ export function sculpt(id,tools) {
     hub(light,[165,9,30],down,[[52,0],[41,12]],14);
   });
   addHardware(id,tools,sweep,sides);
+  fittings(id,tools,sweep,sides);
 }
