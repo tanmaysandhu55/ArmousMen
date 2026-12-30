@@ -1,3 +1,4 @@
+import { finisherTarget } from './game/botFinisher.js';
 import { resolveAirStrike } from './game/aerialCombo.js';
 import { meleeInput } from './game/melee.js';
 import { createHangar, powerDetails } from './game/hangar.js';
@@ -462,6 +463,7 @@ const controls = createControls();
 const { input } = controls;
 function resetInput() {
   controls.reset();
+  if (scenes) scenes.pending = null;
   player?.guard.release();
   player?.grip.drop();
   tabHeld = false;
@@ -760,6 +762,9 @@ window.addEventListener('keydown', (e) => {
     case 'KeyF':
       if (!e.repeat) player.toggleJetFlight();
       break;
+    case 'KeyY':
+      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !weaponWheelOpen) scenes.requestFinish();
+      break;
     case 'KeyJ':
       if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !weaponWheelOpen) {
         if (!player.grip.start(player, combat, camera)) {
@@ -853,7 +858,7 @@ window.addEventListener('keyup', (e) => {
       tryFireMissiles();
     }
   }
-  if (e.code === 'KeyJ' && gameState === 'playing' && player.grip.target) {
+  if (e.code === 'KeyJ' && gameState === 'playing' && player.grip.target && !scenes.pending) {
     player.grip.release(getAssistedAimPoint());
   }
   if (e.code === 'KeyG') player?.guard.liftKey();
@@ -1221,10 +1226,13 @@ function updateCooldown(fill, remaining, duration) {
 
 function updateHUD() {
   const chain = player.airCombo;
-  const cue = player.grip.target ? (player.grip.released ? 'THROW' : 'RELEASE J · THROW')
+  const ready = finisherTarget(combat, player, camera);
+  const cue = ready ? 'Y · FINISH ' + ready.cfg.name.toUpperCase()
+    : player.grip.target ? (player.grip.released ? 'THROW' : 'RELEASE J · THROW')
     : chain?.connected && chain.target.hp > 0 && chain.target.airMotion && !player.meleeBufferedInput
     ? (chain.mode === 'launch' ? 'V · CHASE' : 'V · AXE KICK') : '';
   if (airCue.textContent !== cue) airCue.textContent = cue;
+  airCue.classList.toggle('finish-ready', Boolean(ready));
   updateRivalHud(combat.rival?.hp > 0 ? combat.rival : null);
   hudHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
   hudHpBar.style.width = `${(player.hp / player.maxHp) * 100}%`;

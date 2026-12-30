@@ -1,3 +1,4 @@
+import { botFrame, createPulse } from './botFinisher.js';
 import * as THREE from 'three';
 import { SCENES } from './combatConfig.js';
 
@@ -28,8 +29,9 @@ function streaks() {
 }
 
 export class RivalShot {
-  constructor(kind, player, enemy, camera, combat) {
+  constructor(kind, player, enemy, camera, combat, drop = 0) {
     this.kind = kind;
+    this.drop = drop;
     this.player = player;
     this.enemy = enemy;
     this.camera = camera;
@@ -54,11 +56,8 @@ export class RivalShot {
     const nodes = [
       camera,
       enemy.mesh,
-      r.torso,
-      ...r.arms,
-      ...r.legs.map((x) => x.jet),
-      r.guide,
-      r.warnMesh,
+      ...(enemy.bot ? [enemy.barBg, enemy.warnMesh, ...Object.values(enemy.bot.parts)] :
+        [r.torso, ...r.arms, ...r.legs.map(x => x.jet), r.guide, r.warnMesh]),
       player.rig,
       p.pelvisPivot,
       p.spinePivot,
@@ -87,10 +86,15 @@ export class RivalShot {
         visible: node.visible,
       });
     }
-    r.guide.visible = r.warnMesh.visible = false;
+    if (enemy.bot) {
+      this.pulse = createPulse(this);
+      enemy.warnMesh.visible = enemy.barBg.visible = false;
+    } else {
+      r.guide.visible = r.warnMesh.visible = false;
+      r.torso.position.y = 0;
+    }
     combat.vfx.group.visible = false;
     enemy.mesh.rotation.set(0, this.yaw, 0);
-    r.torso.position.y = 0;
     if (kind !== 'entrance') {
       // Stage only the visual rig. Never move the player's Rapier body.
       player.rig.rotation.set(0, this.yaw + Math.PI, 0);
@@ -120,15 +124,17 @@ export class RivalShot {
     this.camera.updateMatrixWorld();
     this.enemy.hullMat.emissive.copy(this.emission);
     this.enemy.hullMat.emissiveIntensity = this.intensity;
-    if (this.burst) {
-      this.burst.removeFromParent();
-      this.burst.geometry.dispose();
-      this.burst.material.dispose();
+    for (const effect of [this.burst, this.pulse]) {
+      if (!effect) continue;
+      effect.removeFromParent();
+      effect.geometry.dispose();
+      effect.material.dispose();
     }
   }
 
   frame(time, result, taps) {
-    if (this.kind === 'entrance') this.entrance(time);
+    if (this.enemy.bot) botFrame(this, time);
+    else if (this.kind === 'entrance') this.entrance(time);
     else this.duel(time, result, taps);
     // Clip the camera boom against the same city colliders as normal play.
     this.eye.y = Math.max(0.6, this.eye.y);

@@ -186,7 +186,14 @@ export const SUIT_STATS = {
   },
 };
 
+export const FINISH = {
+  health: 0.30, range: 14, minDrop: 4,
+  punchHit: 1.36, diveHit: 1.94, knock: 34,
+};
+
 export const SCENES = {
+  breaker: 3.05,
+  skyHammer: 3.45,
   entrance: 3.6,
   clash: 4.6,
   finisher: 4.2,

@@ -1,5 +1,7 @@
+import { finishDrop, finisherTarget } from './botFinisher.js';
+import { breakCombo } from './melee.js';
 import { Vector3 } from 'three';
-import { SCENES } from './combatConfig.js';
+import { FINISH, SCENES } from './combatConfig.js';
 import { repelObsidian } from './obsidian.js';
 import { RivalShot } from './rivalShot.js';
 
@@ -18,22 +20,39 @@ export class RivalScenes {
     return this.shot !== null;
   }
 
+  requestFinish() {
+    this.pending = finisherTarget(this.combat, this.player, this.camera);
+  }
+
   beginIfNeeded() {
-    const e = this.combat.rival;
+    let e = this.combat.rival;
     const p = this.player;
-    if (this.active || !e || e.finished || p.hp <= 0 || p.isDying) return false;
-    const kind = e.hp <= 0 ? 'finisher' : !e.introduced ? 'entrance' : e.clashPending ? 'clash' : null;
-    if (!kind) return false;
-    e.introduced = true;
-    if (kind === 'clash') {
-      e.clashed = true;
-      e.clashPending = false;
+    const requested = this.pending;
+    this.pending = null;
+    if (this.active || p.hp <= 0 || p.isDying) return false;
+    // A scheduled boss sequence always takes precedence over a manual finish.
+    let kind = !e || e.finished ? null :
+      e.hp <= 0 ? 'finisher' : !e.introduced ? 'entrance' : e.clashPending ? 'clash' : null;
+    let drop = 0;
+    if (kind) {
+      e.introduced = true;
+      if (kind === 'clash') {
+        e.clashed = true;
+        e.clashPending = false;
+      }
+    } else {
+      if (!requested || requested !== finisherTarget(this.combat, p, this.camera)) return false;
+      e = requested;
+      drop = finishDrop(this.combat, p, e);
+      kind = drop ? 'skyHammer' : 'breaker';
+      p.grip.drop();
+      breakCombo(p);
     }
     this.kind = kind;
     this.time = this.taps = 0;
     this.result = null;
     this.skip = false;
-    this.shot = new RivalShot(kind, p, e, this.camera, this.combat);
+    this.shot = new RivalShot(kind, p, e, this.camera, this.combat, drop);
     return true;
   }
 
@@ -57,7 +76,8 @@ export class RivalScenes {
 
   step(dt) {
     const e = this.shot.enemy;
-    if (this.combat.rival !== e || this.player.isDying) {
+    const lostTarget = e.bot ? !this.combat.enemies.includes(e) || e.hp <= 0 : this.combat.rival !== e;
+    if (lostTarget || this.player.isDying || this.player.hp <= 0) {
       this.cancel();
       return;
     }
@@ -68,8 +88,18 @@ export class RivalScenes {
       else if (this.time >= SCENES.tapEnd) this.result = 'rival';
     }
     if (this.skip || this.time >= SCENES[this.kind]) {
-      const forward = this.shot.forward;
+      const { forward, drop } = this.shot;
       this.cancel();
+      if (e.bot) {
+        // Commit only after restoring the visual transforms. Skip and natural
+        // completion share the same damage, wreckage, pickup and score paths.
+        e.mesh.position.y += drop;
+        e.airMotion = null;
+        e.vel.set(0, 0, 0);
+        const impulse = drop ? new Vector3(0, -FINISH.knock, 0) : forward.clone().multiplyScalar(-FINISH.knock);
+        this.combat.damageEnemy(e, e.hp, e.mesh.position.clone(), this.player.armor.colors.glow, impulse, true, 'punch');
+        return;
+      }
       if (this.kind === 'finisher') e.finished = true;
       if (this.result === 'player') {
         repelObsidian(e, new Vector3().copy(forward).negate(), this.combat.physics);
@@ -88,6 +118,7 @@ export class RivalScenes {
   }
 
   cancel() {
+    this.pending = null;
     this.shot?.restore();
     this.shot = null;
   }
