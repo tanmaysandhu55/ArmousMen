@@ -1,6 +1,6 @@
-import { MathUtils, Quaternion, Vector3 } from 'three';
-import { equipKatana } from './suitPowers.js';
-import { SEQUENCES, sequenceKey } from './assemblySequences.js';
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
+import { createDraw, placeFist, CUT_START, CUT_END } from './katanaDraw.js';
+import { ONI_HIT, SEQUENCES, sequenceKey } from './assemblySequences.js';
 
 const ease = MathUtils.smoothstep;
 export function pulse(t, start, peak, hold, end) {
@@ -17,8 +17,8 @@ export function createHangarPose(player) {
     p.legL.leg, p.legR.leg, p.legL.knee, p.legR.knee, p.legL.ankle, p.legR.ankle];
   const rotations = nodes.map(() => new Quaternion());
   const rest = hip.position.clone();
-  const grip = new Quaternion(), weaponSpace = new Quaternion(), direction = new Vector3();
-  const bladeAxis = new Vector3(0, -1, 0);
+  const fist = new Vector3();
+  let sword;
   let applied = false;
   let key;
 
@@ -26,21 +26,14 @@ export function createHangarPose(player) {
     if (!applied) return;
     for (let i = 0; i < nodes.length; i++) nodes[i].quaternion.copy(rotations[i]);
     hip.position.copy(rest);
-    if (key === 'Shogun') {
-      right.katana.visible = false;
-      right.katana.quaternion.copy(grip);
-      right.katana.scale.setScalar(1);
-    }
+    if (key === 'Shogun') sword.reset();
     applied = false;
   }
 
   function start() {
     restore();
     key = sequenceKey(player.armor);
-    if (key === 'Shogun') {
-      equipKatana(player);
-      grip.copy(right.katana.quaternion);
-    }
+    if (key === 'Shogun') sword ??= createDraw(player);
     player.startArmorAssembly(SEQUENCES[key].seconds);
   }
 
@@ -58,6 +51,23 @@ export function createHangarPose(player) {
       limb.leg.rotation.z += limb === p.legL ? -width : width;
       limb.knee.rotation.x += 2 * bend;
       limb.ankle.rotation.x -= bend;
+    }
+  }
+
+  // Keep the boots at a fixed lateral distance as the knees compress.
+  // Rotate the whole folded leg outward, then level the ankle on the deck.
+  const plant = new Quaternion(), angles = new Euler(0, 0, 0, 'ZXY');
+  function plantOni(bend, weight) {
+    const pitch = -Math.atan2(0.46 * Math.sin(2 * bend), 0.48 + 0.46 * Math.cos(2 * bend));
+    const reach = 0.48 * Math.cos(pitch) + 0.46 * Math.cos(pitch + 2 * bend);
+    const spread = Math.asin(0.235 / reach);
+    hip.position.y += weight * (0.086 + reach * Math.cos(spread) - hip.position.y);
+    hip.quaternion.slerp(plant.identity(), weight);
+    for (const limb of [p.legL, p.legR]) {
+      const tilt = limb === p.legL ? -spread : spread;
+      limb.leg.quaternion.slerp(plant.setFromEuler(angles.set(pitch, 0, tilt, 'ZXY')), weight);
+      limb.knee.rotation.x += weight * (2 * bend - limb.knee.rotation.x);
+      limb.ankle.quaternion.slerp(plant.setFromEuler(angles.set(pitch + 2 * bend, 0, tilt, 'ZXY')).invert(), weight);
     }
   }
 
@@ -123,36 +133,39 @@ export function createHangarPose(player) {
         arm(left, -1.23 * rise - 0.23 * strike, -0.33 * rise, 1.07 * (rise - strike));
         arm(right, -0.28 * rise, 0.13 * rise, 1.47 * rise);
         break;
-      case 'Shogun': { // Formal bow, then a diagonal draw and follow-through.
-        const bow = pulse(t, 0.17, 0.39, 0.46, 0.62);
-        const draw = pulse(t, 0.4, 0.59, 0.62, 0.74);
-        const cut = pulse(t, 0.62, 0.74, 0.83, 0.99);
-        brace(0.27 * rise, 0.15 * rise);
-        spine.rotation.x += 0.51 * bow + 0.18 * strike;
-        p.head.rotation.x += 0.34 * bow;
-        spine.rotation.y += 0.62 * draw - 0.6 * cut;
-        p.head.rotation.y -= 0.52 * draw - 0.42 * cut;
-        arm(left, -0.35 * rise, 0.2 * cut, 0.93 * rise);
-        arm(right, -0.78 * draw - 1.03 * cut, -0.87 * draw + 0.86 * cut, 0.84 * draw);
-        const extension = pulse(t, 0.53, 0.62, 0.83, 0.94);
-        right.katana.visible = extension > 0;
-        right.katana.scale.set(0.82, 0.57 * extension, 0.82);
-        // Aim through the arc in rig space instead of pointing down the camera.
-        const sweep = ease(t, 0.61, 0.76);
-        direction.set(-0.96 + 1.61 * sweep, -0.24 + 1.02 * sweep, 0.21 + 0.53 * Math.sin(Math.PI * sweep));
-        direction.normalize().applyQuaternion(player.rig.getWorldQuaternion(weaponSpace));
-        direction.applyQuaternion(right.hand.getWorldQuaternion(weaponSpace).invert());
-        right.katana.quaternion.setFromUnitVectors(bladeAxis, direction);
+      case 'Shogun': {
+        const bow = pulse(t, 0.12, 0.29, 0.32, 0.46);
+        const stance = pulse(t, 0.29, 0.46, 0.965, 1);
+        const draw = pulse(t, 0.44, CUT_START, 0.84, 0.975);
+        const cut = pulse(t, CUT_START, CUT_END, 0.81, 0.89);
+        brace(0.4 * stance, 0.19 * stance);
+        spine.rotation.x += 0.47 * bow + 0.33 * stance + 0.06 * cut;
+        p.head.rotation.x += 0.24 * bow - 0.2 * stance;
+        spine.rotation.y += -0.37 * stance + 0.43 * draw - 0.12 * cut;
+        p.head.rotation.y -= spine.rotation.y * 0.79;
+        p.head.rotation.z -= 0.12 * cut;
+        sword.pose(t);
         break;
       }
-      case 'Oni': { // Raise both fists and hammer the deck.
-        const lift = pulse(t, 0.22, 0.53, 0.59, 0.71);
-        const slam = pulse(t, 0.58, 0.7, 0.76, 0.97);
-        brace(0.87 * slam, 0.36 * rise);
-        spine.rotation.x += 1.08 * slam - 0.23 * lift;
-        p.head.rotation.x -= 0.69 * slam;
-        arm(left, -2.5 * lift - 1.08 * slam, 0.52 * lift, 0.62 * lift);
-        arm(right, -2.5 * lift - 1.08 * slam, 0.52 * lift, 0.62 * lift);
+      case 'Oni': {
+        // Coil low, lead with the left fist, then accelerate both fists into
+        // the deck. Keep them planted during the first part of the rebound.
+        const coil = pulse(t, 0.11, 0.31, 0.34, 0.5);
+        const stance = pulse(t, 0.13, 0.34, 0.88, 1);
+        const lift = pulse(t, 0.32, 0.54, 0.596, ONI_HIT);
+        const lag = pulse(t, 0.38, 0.58, 0.61, ONI_HIT);
+        const slam = ease(t, 0.58, ONI_HIT) ** 2 * (1 - ease(t, 0.798, 0.964));
+        const recoil = pulse(t, ONI_HIT, 0.728, 0.73, 0.79);
+        const roar = pulse(t, 0.81, 0.907, 0.924, 1);
+        plantOni(0.16 + 0.42 * coil + 0.82 * slam - 0.052 * recoil, stance);
+        spine.rotation.x += 0.43 * coil + 1.39 * slam - 0.24 * lift - 0.19 * roar;
+        spine.rotation.y += 0.29 * coil - 0.19 * lift;
+        p.head.rotation.x += 0.16 * coil - 0.75 * slam - 0.21 * roar;
+        arm(left, -0.48 * coil - 2.51 * lift - 1.22 * slam, 0.53 * lift + 0.93 * roar, coil + 0.53 * lift + 0.71 * roar);
+        arm(right, -0.36 * coil - 2.56 * lag - 1.22 * slam, 0.48 * lag + 0.88 * roar, coil + 0.6 * lag + 0.71 * roar);
+        const contact = pulse(t, 0.645, ONI_HIT, 0.8, 0.877);
+        placeFist(player.rig, left, fist.set(-0.48, 0.102, 0.76), -1, contact);
+        placeFist(player.rig, right, fist.set(0.48, 0.102, 0.76), 1, contact);
         break;
       }
       case 'Tsuru': { // Weight over one foot, wings unfurl in sequence.

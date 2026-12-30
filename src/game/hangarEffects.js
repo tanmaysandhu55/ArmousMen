@@ -1,11 +1,13 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { STREAK, PLUME, FIRE, FLARE, WAVE, SMOKE } from './combatBatch.js';
-import { SEQUENCES } from './assemblySequences.js';
+import { bladePoint, CUT_START, CUT_END } from './katanaDraw.js';
+import { ONI_HIT, SEQUENCES } from './assemblySequences.js';
 import { pulse } from './hangarPose.js';
 
 const { sin, cos, PI } = Math;
 const tau = 2 * PI;
 const a = new Vector3(), b = new Vector3(), center = new Vector3(), tint = new Color();
+const amber = new Color('#ffb345').multiplyScalar(1.8), soot = new Color('#604535');
 const smoke = new Color('#322341');
 
 // Write directly into the existing GPU batch. Hangar effects have no lifetime
@@ -26,16 +28,16 @@ export function drawSuitUp(player, key, t) {
     batch.add(kind, a, b, size, tint, 1 - Math.min(1, strength), 36 * t);
   }
 
-  function impact(hit, radius) {
+  function impact(hit, radius, z = 0, sparks = true) {
     const age = (t - hit) / 0.16;
     if (age < 0 || age >= 1) return;
-    const n = fx.budget(36);
+    const n = fx.budget(sparks ? 36 : 24);
     const r = radius * (1 - (1 - age) ** 3);
     for (let i = 0; i < n; i++) {
       const angle = tau * i / n, next = angle + tau / n;
-      segment(r * cos(angle), 0.05, r * sin(angle), r * cos(next), 0.05, r * sin(next),
+      segment(r * cos(angle), 0.05, z + r * sin(angle), r * cos(next), 0.05, z + r * sin(next),
         0.046, 0.85 * (1 - age));
-      if (i % 2 === 0) {
+      if (sparks && i % 2 === 0) {
         const y = 1.8 * age * (1 - age) * (0.8 + 0.28 * cos(i * 31));
         segment(r * cos(angle), y, r * sin(angle), 0.92 * r * cos(angle), y * 0.8, 0.92 * r * sin(angle),
           0.018, 1 - age, PLUME);
@@ -124,25 +126,78 @@ export function drawSuitUp(player, key, t) {
       break;
     }
     case 'Shogun': {
-      const cut = MathUtils.smoothstep(t, 0.61, 0.76);
-      const fade = pulse(t, 0.61, 0.7, 0.75, 0.86);
-      const n = fx.budget(26);
-      for (let i = 0; i < n; i++) {
-        const angle = -1.16 + 2.38 * cut * i / n, next = angle + 2.38 * cut / n;
-        segment(1.36 * sin(angle), 1.34 + angle * 0.5, 1.25 * cos(angle),
-          1.36 * sin(next), 1.34 + next * 0.5, 1.25 * cos(next),
-          0.067 * sin(PI * (i + 0.5) / n), fade * (0.14 + 0.69 * i / n));
+      // The ribbon follows earlier positions of the actual cutting edge.
+      const n = fx.budget(24);
+      const slash = pulse(t, CUT_START, 0.68, CUT_END, 0.842);
+      const turn = Math.min(CUT_END, t);
+      const tail = Math.max(CUT_START, t - 0.112);
+      if (slash > 0) {
+        for (let i = 0; i < n; i++) {
+          const u = i / n;
+          bladePoint(tail + (turn - tail) * u, 1, a).applyMatrix4(matrix);
+          bladePoint(tail + (turn - tail) * (u + 1 / n), 1, b).applyMatrix4(matrix);
+          batch.add(STREAK, a, b, 0.016 + 0.036 * u, tint, 1 - slash * u * 0.78, 0);
+          if (!fx.low) {
+            bladePoint(tail + (turn - tail) * u, 0.62, b).applyMatrix4(matrix);
+            batch.add(PLUME, a, b, 0.085, amber, 1 - slash * u * 0.16, i);
+          }
+        }
+      }
+      const glint = pulse(t, 0.50, 0.58, 0.735, 0.82);
+      if (glint > 0) {
+        bladePoint(t, 0.07 + 0.93 * MathUtils.smoothstep(t, 0.50, 0.605), a).applyMatrix4(matrix);
+        batch.add(FLARE, a, a, 0.42, amber, 1 - glint, 0);
       }
       break;
     }
-    case 'Oni':
+    case 'Oni': {
+      const age = (t - ONI_HIT) / 0.23;
+      const heat = pulse(t, 0.28, 0.535, 0.63, 0.815);
+      const n = fx.budget(6);
       for (const arm of [parts.armL, parts.armR]) {
+        const side = arm === parts.armL ? -1 : 1;
         arm.hand.updateWorldMatrix(true, false);
-        a.set(0, -0.09, 0).applyMatrix4(arm.hand.matrixWorld);
-        batch.add(FIRE, a, a, 0.28, tint, 1 - power, 25 * t);
+        center.set(0, -0.055, 0).applyMatrix4(arm.hand.matrixWorld);
+        if (heat > 0) {
+          batch.add(FIRE, center, center, 0.14 + 0.05 * heat, tint, 1 - heat * 0.84, 22 * t);
+          for (let i = 0; i < n; i++) {
+            const phase = (i / n + 7 * t) % 1;
+            const theta = 2.4 * i + 12 * t * side;
+            a.copy(center);
+            a.x += 0.114 * cos(theta);
+            a.z += 0.114 * sin(theta);
+            a.y += 0.27 * phase;
+            b.copy(a);
+            b.y += 0.069 + 0.11 * phase;
+            b.x += 0.045 * sin(theta + phase);
+            batch.add(PLUME, a, b, 0.049, i % 2 ? amber : tint, 1 - heat * (1 - phase), theta);
+          }
+        }
+        if (age < 0 || age >= 1) continue;
+        const x = side * 0.48;
+        a.set(x, 0.093, 0.76).applyMatrix4(matrix);
+        batch.add(FLARE, a, a, 1.02, amber, Math.min(1, age * 4), 0);
+        for (let i = 0; i < n; i++) {
+          const theta = i * 2.4, dx = cos(theta), dz = sin(theta);
+          const r = (0.48 + 0.31 * cos(3 * i)) * Math.min(1, age * 5);
+          const y = 0.047;
+          const mx = x + r * (0.47 * dx - 0.15 * dz);
+          const mz = 0.76 + r * (0.47 * dz + 0.15 * dx);
+          segment(x, y, 0.76, mx, y, mz, 0.018, 0.7 * (1 - age));
+          segment(mx, y, mz, x + r * dx, y, 0.76 + r * dz, 0.012, 0.55 * (1 - age));
+          const d = age * (0.78 + 0.49 * sin(i * 7));
+          const h = (1.43 + 1.1 * sin(i * 9)) * age * (1 - age);
+          segment(x + d * dx, y + h, 0.76 + d * dz, x + d * dx * 0.91,
+            y + h * 0.94, 0.76 + d * dz * 0.91, 0.024, 1 - age, PLUME);
+          if (i % 2 === 0) {
+            a.set(x + dx * age * 0.73, 0.14 + 0.23 * age, 0.76 + dz * age * 0.73).applyMatrix4(matrix);
+            batch.add(SMOKE, a, a, 0.17 + 0.32 * age, soot, 0.27 + 0.73 * age, theta);
+          }
+        }
       }
-      impact(0.7, 1.43);
+      impact(ONI_HIT, 1.48, 0.76, false);
       break;
+    }
     case 'Tsuru': {
       const count = fx.budget(20);
       for (let i = 0; i < count; i++) {

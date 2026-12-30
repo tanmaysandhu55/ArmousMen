@@ -1,6 +1,8 @@
 import { MathUtils } from 'three';
 import { powerKey } from './combatConfig.js';
 
+export const ONI_HIT = 0.695;
+
 // A stage starts at the indicated fraction of the sequence. The visor
 // always follows the helmet, even when the rest of the suit arrives top-down.
 export const SEQUENCES = {
@@ -11,8 +13,8 @@ export const SEQUENCES = {
   nighthawk:  { seconds: 2.12, stages: [0.34, 0.25, 0.18, 0.10, 0.04, 0.02], lock: 0.46 },
   starburst:  { seconds: 2.36, stages: [0.29, 0.19, 0.08, 0.14, 0.25, 0.33], lock: 0.64 },
   sentinel:   { seconds: 2.25, stages: [0.06, 0.14, 0.22, 0.03, 0.00, 0.35], lock: 0.63 },
-  Shogun:     { seconds: 2.65, stages: [0.00, 0.09, 0.14, 0.24, 0.19, 0.32], lock: 0.61 },
-  Oni:        { seconds: 2.42, stages: [0.26, 0.19, 0.13, 0.07, 0.01, 0.32], lock: 0.61 },
+  Shogun:     { seconds: 3.18, stages: [0.00, 0.065, 0.12, 0.16, 0.135, 0.21], lock: 0.475 },
+  Oni:        { seconds: 2.85, stages: [0.21, 0.18, 0.13, 0.07, 0.01, 0.29], lock: 0.55 },
   Tsuru:      { seconds: 2.52, stages: [0.00, 0.08, 0.15, 0.25, 0.32, 0.22], lock: 0.54 },
   Raijin:     { seconds: 2.58, stages: [0.17, 0.11, 0.09, 0.03, 0.22, 0.26], lock: 0.55 },
 };

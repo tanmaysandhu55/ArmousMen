@@ -5,7 +5,8 @@ import * as T from 'three';
 import { ARMOR_PRESETS, SAMURAI_PRESETS, cloneArmor } from './src/game/armors.js';
 import { SUIT_POWERS, powerKey } from './src/game/combatConfig.js';
 import { createHangar, frameHangar, powerDetails } from './src/game/hangar.js';
-import { sequenceKey } from './src/game/assemblySequences.js';
+import { bladePoint } from './src/game/katanaDraw.js';
+import { ONI_HIT, sequenceKey } from './src/game/assemblySequences.js';
 import { createHangarPose } from './src/game/hangarPose.js';
 import { drawSuitUp } from './src/game/hangarEffects.js';
 import { ASSEMBLY_TIME } from './src/game/plateAssembly.js';
@@ -238,7 +239,7 @@ test('all ten finishes use bounded menu-only effects, restore on interruption an
         if (i % 2 === 0 && tier === 'high') {
           p.root.updateMatrixWorld(true);
           for (const [w, h, panel] of [[800, 800, rect], [1366, 768, {left:303,top:77,width:678,height:619}]]) {
-            frameHangar(cam, p.position, w, h, panel, 1-t, p.rig.scale.x);
+            frameHangar(cam, p.position, w, h, panel, 1-t, p.rig.scale.x, pose.key);
             cam.updateMatrixWorld();
             const box = new T.Box3();
             p.rig.traverseVisible(o => {
@@ -264,4 +265,66 @@ test('all ten finishes use bounded menu-only effects, restore on interruption an
       assert.deepEqual(p.consumeCombatEvents(), []);
     }
   }
+});
+
+test('Shogun grips a rigid katana and the arc follows the actual tapered tip until interrupted', () => {
+  const p = player(), pose = createHangarPose(p);
+  p.applyArmor(SAMURAI_PRESETS[0]);
+  p.reset(new T.Vector3());
+  pose.start();
+  const { katana, hand } = p.parts.armR;
+  const sword = katana.getObjectByName('Ceremonial katana');
+  const saya = p.rig.getObjectByName('Lacquered saya');
+  const original = katana.children.filter(part => part !== sword);
+  const vertices = sword.children[0].geometry.attributes.position;
+  const tip = new T.Vector3().fromBufferAttribute(vertices, vertices.count - 1);
+  const local = (node, point) => p.rig.worldToLocal(node.localToWorld(point));
+  for (let i = 1; i <= 96; i++) {
+    pose.restore();
+    p.stepArmoryIdle(p.assemblyDuration / 100);
+    const t = i / 100;
+    pose.apply(t);
+    if (t < 0.47) continue;
+    assert.ok(sword.visible && saya.visible && original.every(part => !part.visible));
+    const hilt = local(sword, new T.Vector3());
+    const end = local(sword, tip.clone());
+    assert.ok(Math.abs(hilt.distanceTo(end) - tip.length()) < 1e-5);
+    assert.ok(end.distanceTo(bladePoint(t, 1, new T.Vector3())) < 1e-5);
+    assert.ok(hilt.distanceTo(local(hand, new T.Vector3(0, -0.055, 0))) < 0.025, 'grip at ' + t);
+    if (i === 60) assert.ok(end.x < 0);
+    if (i === 75) assert.ok(end.x > 1);
+  }
+  pose.restore();
+  assert.ok(!sword.visible && !saya.visible && !katana.visible);
+  assert.ok(original.length && original.every(part => part.visible));
+  pose.start();
+  assert.equal(katana.children.length, original.length + 1);
+  assert.equal(p.rig.getObjectByName('Lacquered saya'), saya);
+});
+
+test('Oni plants both boots and strikes the deck with both fists on the shockwave cue', () => {
+  const p = player(), pose = createHangarPose(p);
+  p.applyArmor(SAMURAI_PRESETS[1]);
+  p.reset(new T.Vector3());
+  pose.start();
+  const boots = [p.parts.legL.foot, p.parts.legR.foot];
+  const fixed = [];
+  for (let i = 1; i <= 175; i++) {
+    pose.restore();
+    p.stepArmoryIdle(p.assemblyDuration / 200);
+    const t = i / 200;
+    pose.apply(t);
+    if (t < 0.4) continue;
+    boots.forEach((boot, j) => {
+      const at = p.rig.worldToLocal(boot.getWorldPosition(new T.Vector3()));
+      fixed[j] ??= at;
+      assert.ok(at.distanceTo(fixed[j]) < 0.001, 'boot at ' + t);
+    });
+    if (t < ONI_HIT || t > 0.8) continue;
+    for (const arm of [p.parts.armL, p.parts.armR]) {
+      const fist = p.rig.worldToLocal(arm.hand.localToWorld(new T.Vector3(0, -0.055, 0)));
+      assert.ok(fist.y > 0.05 && fist.y < 0.16 && Math.abs(fist.z - 0.76) < 0.06, 'fist at ' + t);
+    }
+  }
+  pose.restore();
 });

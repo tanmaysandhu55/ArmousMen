@@ -25,12 +25,14 @@ export function powerDetails(armor) {
 
 // Frame the turntable in the open space between the panels, including on
 // portrait screens. Keep the camera on-axis so the gantry arms stay clear.
-export function frameHangar(camera, position, width, height, rect, remaining, bulk) {
-  // The helmet is the last part to dock. Hold the wide shot until it descends.
+export function frameHangar(camera, position, width, height, rect, remaining, bulk, suit) {
+  // Keep room for the returning katana and Oni's outstretched arms on narrow screens.
   const spread = MathUtils.smoothstep(remaining, 0, 0.23);
+  const horizontal = suit === 'Shogun' || suit === 'Oni'
+    ? MathUtils.smoothstep(remaining, 0, 0.12) : spread;
   const extra = Math.max(0, bulk - 1);
   const span = Math.max((2.9 + extra * 1.5 + spread * 1.06) / rect.height,
-    (1.98 + extra + spread * 1.54) / rect.width);
+    (1.98 + extra + horizontal * 1.54) / rect.width);
   const distance = 5.8;
   camera.fov = MathUtils.radToDeg(2 * Math.atan(span * height / (2 * distance)));
   camera.setViewOffset(width, height, (width - rect.width) / 2 - rect.left,
@@ -120,7 +122,7 @@ export function createHangar(player, camera, hall, sound) {
         height = innerHeight;
       }
       if (rect.width && rect.height) {
-        frameHangar(camera, player.position, width, height, rect, remaining, player.rig.scale.x);
+        frameHangar(camera, player.position, width, height, rect, remaining, player.rig.scale.x, pose.key);
       }
     },
   };
