@@ -4,6 +4,7 @@ import { CombatBatch, STREAK, PLUME, SMOKE, FIRE, WAVE, CHIP, BOLT } from './com
 const capacity = 640;
 const a = new T.Vector3(),
   b = new T.Vector3(),
+  rim = new T.Vector3(),
   color = new T.Color();
 const orange = 0xff601c,
   ember = 0xffc465,
@@ -168,6 +169,28 @@ export class CombatEffects {
     this.engine(p.parts.legR.bootFlame, tint, 1.15);
     this.engine(p.parts.armL.palmFlame, tint, 0.67);
     this.engine(p.parts.armR.palmFlame, tint, 0.67);
+    if (p.grip?.target) {
+      const bot = p.grip.target;
+      const point = bot.mesh.position;
+      p.parts.armR.palmGlow.getWorldPosition(a);
+      color.set(p.armor.colors.glow);
+      this.batch.add(STREAK, a, point, 0.085, color, 0.04, 0);
+      this.batch.add(STREAK, a, a, 0.39, color, 0.08, 0);
+      // Three filaments join the rotating field around the captured torso.
+      const count = this.budget(24);
+      const radius = bot.cfg.radius * (0.75 - 0.13 * p.grip.wind);
+      for (let i = 0; i <= count; i++) {
+        const phase = this.clock * 3 + i * 2 * Math.PI / count;
+        b.set(Math.cos(phase), Math.sin(phase) * 0.41, Math.sin(phase) * 0.91)
+          .multiplyScalar(radius).add(point);
+        if (i > 0) this.batch.add(STREAK, rim, b, 0.047, color, 0.22, phase);
+        if (i % (count / 3) === 0 && i < count) {
+          this.batch.add(STREAK, a, b, 0.04, color, 0.35, phase);
+          this.batch.add(STREAK, b, b, 0.16, color, 0.1, phase);
+        }
+        rim.copy(b);
+      }
+    }
     if (!p.meleeTimer || p.meleeMode === 'none' || p.isDying) {
       this.mode = null;
       return;
@@ -208,6 +231,11 @@ export class CombatEffects {
     for (const s of vfx.singularities) this.orbit(s);
     for (const e of combat.enemies) {
       if (e.hp <= 0) continue;
+      if (e.thrown) {
+        const pos = e.mesh.position;
+        b.copy(pos).addScaledVector(e.vel, -0.06);
+        this.batch.add(PLUME, pos, b, 0.65, color.set(e.thrown.color), 0.18, this.clock * 55);
+      }
       if (e.brain?.state === 'dash') {
         // The rival's jet wake follows the locked dash, never the player's next position.
         for (const leg of e.rig.legs) {

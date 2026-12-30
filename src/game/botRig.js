@@ -91,7 +91,7 @@ export function poseBot(enemy, dt, camera) {
     armor.geometry = model.armor;
     lights.geometry = model.lights;
   }
-  const stunned = enemy.stunTimer > 0;
+  const stunned = enemy.stunTimer > 0 || !!enemy.grippedBy;
   const speed = Math.min(1, enemy.vel.length() / enemy.cfg.speed);
   localVelocity.copy(enemy.vel).applyQuaternion(inverse.copy(enemy.mesh.quaternion).invert());
   const bank = T.MathUtils.clamp(localVelocity.x / enemy.cfg.speed, -1, 1);

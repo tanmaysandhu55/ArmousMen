@@ -1,3 +1,4 @@
+import { EnemyGrip } from './enemyGrip.js';
 import { cancelAir, steerAir } from './aerialCombo.js';
 import { breakCombo, startMelee, tickMelee, emitMeleeContact } from './melee.js';
 import { ASSEMBLY_TIME, createPlateAssembly } from './plateAssembly.js';
@@ -113,6 +114,7 @@ export class IronManPlayer {
 
     this.armor = null;
     this.powers = new SuitPowers();
+    this.grip = new EnemyGrip();
     this.hp = 120;
     this.maxHp = 120;
     this.energy = 100;
@@ -217,6 +219,7 @@ export class IronManPlayer {
 
   applyArmor(armor, playAssembly = false, playVisor = false) {
     if (this.armor?.id !== armor.id) {
+      this.grip.drop();
       cancelAir(this);
       this.finishArmorAssembly();
       this.cancelOverload();
@@ -286,6 +289,7 @@ export class IronManPlayer {
   }
 
   reset(spawnPos) {
+    this.grip.reset();
     this.powers.cancel(this);
     this.powers.cooldowns.clear();
     this.spawnPos.copy(spawnPos);
@@ -383,6 +387,7 @@ export class IronManPlayer {
     this.cancelOverload();
     this.powers.cancel(this);
     breakCombo(this);
+    this.grip.drop();
     this.isDying = true;
     this.guard.reset();
     this.meteor.reset();
@@ -420,6 +425,7 @@ export class IronManPlayer {
   }
 
   teleportTo(pos) {
+    this.grip.drop();
     cancelAir(this);
     this.position.copy(pos);
     this.prevPhysicsPos.copy(pos);
@@ -478,7 +484,10 @@ export class IronManPlayer {
 
   takeDamage(amount, impulseDir = null) {
     if (this.isDying) return;
-    if (amount > 0) cancelAir(this);
+    if (amount > 0) {
+      this.grip.drop();
+      cancelAir(this);
+    }
     this.hp = Math.max(0, this.hp - amount);
     this.hurtFlash = 0.28;
     this.triggerCameraShake(0.55, impulseDir || new THREE.Vector3(0, 0, 1));
@@ -666,6 +675,7 @@ export class IronManPlayer {
 
     const sideInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     breakCombo(this);
+    this.grip.drop();
     this.dodgeDir = sideInput !== 0 ? sideInput : 1;
     this.mediumLandingTimer = 0;
     this.mediumLandingMode = 'none';
@@ -1188,10 +1198,14 @@ export class IronManPlayer {
       0.55
     );
 
+    this.grip.tick(this, dt);
+
     // Smooth character facing: follow movement direction; turn toward aim only while firing
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
     const aiming = activeInput && (this.aimArmTimer > 0 || input.firing);
-    if (horizSpeed > 0.4 && !this.isDying && this.dodgeTimer <= 0 && this.meleeTimer <= 0) {
+    if (this.grip.target) {
+      this.facingYaw = lerpAngle(this.facingYaw, this.yaw, 1 - Math.exp(-18 * dt));
+    } else if (horizSpeed > 0.4 && !this.isDying && this.dodgeTimer <= 0 && this.meleeTimer <= 0) {
       const moveYaw = Math.atan2(-this.velocity.x, -this.velocity.z);
       this.facingYaw = lerpAngle(this.facingYaw, moveYaw, 1 - Math.exp(-12 * dt));
     } else if (aiming && this.dodgeTimer <= 0) {
@@ -1282,6 +1296,7 @@ export class IronManPlayer {
         meteorPhase: this.meteor.phase,
         guarding: this.guard.active,
         parrying: this.guard.flash > 0,
+        grip: this.grip.target ? this.grip : null,
         meleeMode: this.meleeMode,
         meleeProgress:
           this.meleeTimer > 0 && this.meleeDuration > 0

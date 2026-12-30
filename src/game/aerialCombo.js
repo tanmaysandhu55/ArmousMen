@@ -6,7 +6,7 @@ const center = new Vector3();
 const next = { launch: 'pursuit', pursuit: 'axe' };
 
 function available(e) {
-  return e?.hp > 0 && e.mesh.parent && !e.frozen && !e.roarTime &&
+  return e?.hp > 0 && e.mesh.parent && !e.thrown && !e.grippedBy && !e.frozen && !e.roarTime &&
     (e.type === 'scout' || e.type === 'interceptor' || e.type === 'gunship');
 }
 

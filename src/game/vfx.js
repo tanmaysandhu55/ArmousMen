@@ -809,7 +809,7 @@ export class VFXManager {
 
         if (enemies && enemies.length > 0) {
           for (const e of enemies) {
-            if (e.hp <= 0 || !e.mesh || e.brain) continue;
+            if (e.hp <= 0 || !e.mesh || e.brain || e.grippedBy || e.thrown) continue;
             this._singDir.subVectors(center, e.mesh.position);
             const dist = this._singDir.length();
             if (dist > 0.01 && dist < s.pullRadius) {

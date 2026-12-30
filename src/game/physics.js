@@ -101,6 +101,7 @@ export class PhysicsWorld {
     this.dynamicBodies = []; // { body, collider, mesh, life, maxLife, kind, exploded }
     this.dynamicColliderSet = new Set();
     this.ragdollJoints = [];
+    this._botBall = new RAPIER.Ball(1);
     this._camBall = new RAPIER.Ball(CHARACTER_PHYSICS_CONFIG.cameraRadius);
 
     // Kinematic character state
@@ -659,6 +660,16 @@ export class PhysicsWorld {
     if (!this.playerBody) return out;
     const t = this.playerBody.translation();
     return out.set(t.x, t.y - this.playerCenterOffset, t.z);
+  }
+
+  // The pilot and loose debris do not obstruct a held bot. Roads, moving
+  // cars and buildings do. Ignore initial contact when moving away from it.
+  botSweep(position, radius, direction, distance) {
+    this._botBall.radius = radius;
+    const hit = this.world.castShape(position, { x: 0, y: 0, z: 0, w: 1 },
+      direction, this._botBall, 0, distance, false,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, CAMERA_QUERY_GROUPS, this.playerCollider);
+    return hit?.time_of_impact ?? Infinity;
   }
 
   // One sphere sweep per aerial hit. Reserve the bot's radius at the roof

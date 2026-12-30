@@ -217,6 +217,7 @@ export class ProceduralAnimator {
       meteorPhase = null,
       guarding = false,
       parrying = false,
+      grip = null,
       meleeMode = 'none',
       meleeProgress = 0,
       aerialSlamActive = false,
@@ -1249,6 +1250,26 @@ export class ProceduralAnimator {
       tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, twist, weight);
     }
 
+    if (grip && !isDying) {
+      // Reach with the palm, draw the weight back past the shoulder and
+      // drive it forward. Begin extension early enough for the arm spring.
+      const brace = smoothstep(0, 0.12, grip.age);
+      const draw = Math.sin(Math.PI * smoothstep(0, 0.74, grip.wind));
+      const hurl = smoothstep(0.39, 0.83, grip.wind);
+      const pull = smoothstep(0.07, 0.25, grip.age) * (1 - hurl);
+      tRigPitch *= 1 - brace;
+      tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, -0.11 - 0.2 * draw + 0.47 * hurl, brace);
+      tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, 0.27 + 0.48 * draw - 0.65 * hurl, brace);
+      tHeadY = THREE.MathUtils.lerp(tHeadY, -0.22 - 0.35 * draw + 0.56 * hurl, brace);
+      tArmRX = THREE.MathUtils.lerp(tArmRX, -1.68 + 0.41 * pull + 0.68 * draw - 0.31 * hurl, brace);
+      tArmRZ = THREE.MathUtils.lerp(tArmRZ, 0.18 + 0.42 * pull + 0.29 * draw - 0.39 * hurl, brace);
+      tElbowR = THREE.MathUtils.lerp(tElbowR, -0.08 - 0.68 * pull - 0.39 * draw, brace);
+      tHandRX = THREE.MathUtils.lerp(tHandRX, 0.79 - 0.3 * draw, brace);
+      tArmLX = THREE.MathUtils.lerp(tArmLX, -0.43 - 0.9 * draw + 0.93 * hurl, brace);
+      tArmLZ = THREE.MathUtils.lerp(tArmLZ, -0.85, brace);
+      tElbowL = THREE.MathUtils.lerp(tElbowL, -0.53, brace);
+    }
+
     // 9. UNIFIED SPRING-DAMPED SOLVER (smooth zero-snap integration)
     // -------------------------------------------------------------------------
     const s = this.springs;
@@ -1272,7 +1293,7 @@ export class ProceduralAnimator {
       meleeMode === 'cyclone' || meleeMode === 'sweep' ||
       meleeMode === 'rising' || meleeMode === 'twin';
     const limbOmega = rapidStrike ? 40 : isGroundCrisp ? 22.0 : 13.5;
-    const armOmega = guardPose ? 39 : limbOmega;
+    const armOmega = guardPose || grip ? 39 : limbOmega;
     const zeta = isGroundCrisp ? 0.84 : 0.66;
 
     if (!preserveRigYaw) {

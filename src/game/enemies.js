@@ -1,3 +1,4 @@
+import { advanceThrow } from './enemyGrip.js';
 import { advanceAirTarget } from './aerialCombo.js';
 import * as THREE from 'three';
 
@@ -470,6 +471,11 @@ export class CombatManager {
       this._removeProj(this.playerProjectiles, i);
     }
 
+    // Resolve thrown-body contacts before either bot can be scored or removed.
+    for (const bot of this.enemies) {
+      if (bot.thrown) advanceThrow(this, bot, dt);
+    }
+
     // Update enemies
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -509,6 +515,21 @@ export class CombatManager {
 
       if (e === this.rival) {
         updateObsidian(this, e, player, dt);
+        continue;
+      }
+
+      if (e.grippedBy || e.thrown) {
+        if (e.grippedBy) {
+          e.mesh.lookAt(player.position);
+          e.mesh.rotateZ(-0.35 - 0.21 * Math.sin(e.grippedBy.age * 8));
+        }
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+        e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5);
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.hullMat.emissive.set(e.thrown?.color ?? player.armor.colors.glow);
+        e.hullMat.emissiveIntensity = 0.085 + 0.042 * Math.sin(e.bot.age * 20);
+        this._updateHealthBar(e, camera);
+        poseBot(e, dt, camera);
         continue;
       }
 
@@ -765,6 +786,8 @@ export class CombatManager {
   }
 
   _disposeEnemy(enemy) {
+    enemy.grippedBy?.drop();
+    enemy.thrown = null;
     this.group.remove(enemy.mesh);
     if (enemy === this.rival) {
       enemy.rig.light.dispose();

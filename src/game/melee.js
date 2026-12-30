@@ -74,7 +74,7 @@ function chooseMove(p, input) {
 }
 
 export function startMelee(p, input, target) {
-  if (p.meteor.phase || p.powers.cast || p.guard.active || p.isDying || !p.armor ||
+  if (p.grip?.target || p.meteor.phase || p.powers.cast || p.guard.active || p.isDying || !p.armor ||
       p.aerialSlamActive || p.dodgeTimer > 0.08) return false;
   if (p.meleeCooldown > 0) {
     // Accept one early follow-up during a chain. Preserve the direction

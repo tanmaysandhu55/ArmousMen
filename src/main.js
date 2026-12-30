@@ -463,6 +463,7 @@ const { input } = controls;
 function resetInput() {
   controls.reset();
   player?.guard.release();
+  player?.grip.drop();
   tabHeld = false;
   eHeld = pendingLmbBuffer = false;
   queuedMelee = null;
@@ -759,6 +760,13 @@ window.addEventListener('keydown', (e) => {
     case 'KeyF':
       if (!e.repeat) player.toggleJetFlight();
       break;
+    case 'KeyJ':
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !weaponWheelOpen) {
+        if (!player.grip.start(player, combat, camera)) {
+          pushStylePopup(player.grip.cooldown > 0 ? 'GRIP RECHARGING' : 'GRIP UNAVAILABLE');
+        }
+      }
+      break;
     case 'KeyG':
       if (!e.repeat) player.guard.press(player);
       break;
@@ -845,6 +853,9 @@ window.addEventListener('keyup', (e) => {
       tryFireMissiles();
     }
   }
+  if (e.code === 'KeyJ' && gameState === 'playing' && player.grip.target) {
+    player.grip.release(getAssistedAimPoint());
+  }
   if (e.code === 'KeyG') player?.guard.liftKey();
   controls.key(e.code, false);
 });
@@ -897,7 +908,10 @@ window.addEventListener('mousemove', (e) => {
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   pointerHint.classList.toggle('hidden', locked);
-  if (!locked) input.firing = false;
+  if (!locked) {
+    input.firing = false;
+    player?.grip.drop();
+  }
 });
 
 function getAssistedAimPoint() {
@@ -907,6 +921,7 @@ function getAssistedAimPoint() {
   let bestScore = 0.965;
 
   for (const e of combat.enemies) {
+    if (e.hp <= 0 || e.grippedBy) continue;
     const toE = e.mesh.position.clone().sub(camOrigin);
     const dist = toE.length();
     if (dist > 320) continue;
@@ -1206,7 +1221,8 @@ function updateCooldown(fill, remaining, duration) {
 
 function updateHUD() {
   const chain = player.airCombo;
-  const cue = chain?.connected && chain.target.hp > 0 && chain.target.airMotion && !player.meleeBufferedInput
+  const cue = player.grip.target ? (player.grip.released ? 'THROW' : 'RELEASE J · THROW')
+    : chain?.connected && chain.target.hp > 0 && chain.target.airMotion && !player.meleeBufferedInput
     ? (chain.mode === 'launch' ? 'V · CHASE' : 'V · AXE KICK') : '';
   if (airCue.textContent !== cue) airCue.textContent = cue;
   updateRivalHud(combat.rival?.hp > 0 ? combat.rival : null);

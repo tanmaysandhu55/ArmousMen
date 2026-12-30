@@ -66,6 +66,12 @@ export function powerKey(armor) {
   return Object.hasOwn(SUIT_POWERS, key) ? key : null;
 }
 
+export const GRAB = {
+  range: 14, maxHold: 3.5, cooldown: 1.25,
+  pullTime: 0.24, pullSpeed: 88, windTime: 0.2,
+  speed: 90, flight: 1.4, impactDamage: 85, targetDamage: 105, knock: 36,
+};
+
 // Aerial follow-ups use the existing jab, cross and kick damage and cooldowns.
 export const AERIAL = {
   startRange: 9, chaseRange: 16, contact: 3.4, speed: 54,
