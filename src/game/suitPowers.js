@@ -2,7 +2,7 @@ import * as T from 'three';
 import { powerKey, SUIT_POWERS } from './combatConfig.js';
 
 // Build once per rig. The blade and tsuba follow the animated grip and suit palette.
-function equipKatana(p) {
+export function equipKatana(p) {
   const arm = p.parts.armR;
   if (arm.katana) return;
   const sword = arm.katana = new T.Group();

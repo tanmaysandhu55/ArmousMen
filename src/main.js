@@ -1593,7 +1593,7 @@ function animate() {
   combat.wrecks.group.visible = gameState === 'playing';
   combat.palmLaser.group.visible = gameState === 'playing';
   if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
-  else vfx.effects.batch.mesh.visible = false;
+  else if (gameState !== 'menu') vfx.effects.batch.mesh.visible = false;
   city.stage.holdImpact = vfx.effects.holdFrame(rawDt) && gameState === 'playing';
   city.render(elapsed, dt, player.position, swingActor);
 }

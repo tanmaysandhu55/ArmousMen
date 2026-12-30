@@ -1,7 +1,8 @@
 import { MathUtils } from 'three';
 import { setInspectionStance } from './suitModel.js';
 import { powerKey, SUIT_POWERS } from './combatConfig.js';
-import { ASSEMBLY_TIME } from './plateAssembly.js';
+import { createHangarPose } from './hangarPose.js';
+import { drawSuitUp } from './hangarEffects.js';
 
 export function powerDetails(armor) {
   const key = powerKey(armor);
@@ -26,10 +27,10 @@ export function powerDetails(armor) {
 // portrait screens. Keep the camera on-axis so the gantry arms stay clear.
 export function frameHangar(camera, position, width, height, rect, remaining, bulk) {
   // The helmet is the last part to dock. Hold the wide shot until it descends.
-  const spread = MathUtils.smoothstep(remaining, 0, 0.32);
+  const spread = MathUtils.smoothstep(remaining, 0, 0.23);
   const extra = Math.max(0, bulk - 1);
   const span = Math.max((2.9 + extra * 1.5 + spread * 1.06) / rect.height,
-    (1.98 + extra + spread * 1.25) / rect.width);
+    (1.98 + extra + spread * 1.54) / rect.width);
   const distance = 5.8;
   camera.fov = MathUtils.radToDeg(2 * Math.atan(span * height / (2 * distance)));
   camera.setViewOffset(width, height, (width - rect.width) / 2 - rect.left,
@@ -40,6 +41,7 @@ export function frameHangar(camera, position, width, height, rect, remaining, bu
 }
 
 export function createHangar(player, camera, hall, sound) {
+  const pose = createHangarPose(player);
   const view = document.getElementById('model-view');
   const spin = document.getElementById('spin');
   const replay = document.getElementById('replay');
@@ -69,15 +71,16 @@ export function createHangar(player, camera, hall, sound) {
   replay.addEventListener('click', () => {
     sound.ensureContext();
     yaw = -0.32;
-    player.startArmorAssembly();
+    pose.start();
     hall.triggerSwapPulse(player.armor.colors.glow);
   });
 
   return {
     select(animate) {
       yaw = -0.32;
+      pose.restore();
       setInspectionStance(player.parts, Boolean(player.armor.frame?.design));
-      if (animate && !reduced.matches) player.startArmorAssembly();
+      if (animate && !reduced.matches) pose.start();
     },
     show() {
       resize();
@@ -88,6 +91,8 @@ export function createHangar(player, camera, hall, sound) {
     hide() {
       drag = null;
       if (help.open) help.close();
+      pose.restore();
+      player.vfx.effects.batch.mesh.visible = false;
       player.finishArmorAssembly();
       setInspectionStance(player.parts, false);
       player.rig.position.y = 0;
@@ -98,10 +103,17 @@ export function createHangar(player, camera, hall, sound) {
       camera.updateProjectionMatrix();
     },
     update(dt) {
+      pose.restore();
       player.stepArmoryIdle(dt);
-      const remaining = player.armorAssemblyTimer / ASSEMBLY_TIME;
+      const remaining = player.armorAssemblyTimer ? player.armorAssemblyTimer / player.assemblyDuration : 0;
       if (rotating && !remaining && !drag) yaw = (yaw + dt * 0.38) % (Math.PI * 2);
       player.rig.rotation.set(0, yaw, 0);
+      if (remaining) {
+        pose.apply(1 - remaining);
+        drawSuitUp(player, pose.key, 1 - remaining);
+      } else {
+        player.vfx.effects.batch.mesh.visible = false;
+      }
       if (!rect || width !== innerWidth || height !== innerHeight) {
         rect = view.getBoundingClientRect();
         width = innerWidth;

@@ -265,9 +265,11 @@ export class IronManPlayer {
     this.stepArmorAssembly(dt);
   }
 
-  startArmorAssembly() {
-    this.assembly.begin();
-    this.armorAssemblyTimer = ASSEMBLY_TIME;
+  startArmorAssembly(duration = ASSEMBLY_TIME) {
+    const sequence = this.assembly.begin(this.armor);
+    this.assemblyDuration = duration;
+    this.assemblyLock = duration * (1 - sequence.lock);
+    this.armorAssemblyTimer = duration;
   }
 
   finishArmorAssembly() {
@@ -279,9 +281,9 @@ export class IronManPlayer {
     if (!this.armorAssemblyTimer) return;
     const before = this.armorAssemblyTimer;
     this.armorAssemblyTimer = Math.max(0, before - dt);
-    const lock = ASSEMBLY_TIME * 0.07;
+    const lock = this.assemblyLock;
     if (before > lock && this.armorAssemblyTimer <= lock) this.sound.playEquip();
-    this.assembly.sample(1 - this.armorAssemblyTimer / ASSEMBLY_TIME);
+    this.assembly.sample(1 - this.armorAssemblyTimer / this.assemblyDuration);
   }
 
   reset(spawnPos) {

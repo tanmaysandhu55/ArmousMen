@@ -5,6 +5,9 @@ import * as T from 'three';
 import { ARMOR_PRESETS, SAMURAI_PRESETS, cloneArmor } from './src/game/armors.js';
 import { SUIT_POWERS, powerKey } from './src/game/combatConfig.js';
 import { createHangar, frameHangar, powerDetails } from './src/game/hangar.js';
+import { sequenceKey } from './src/game/assemblySequences.js';
+import { createHangarPose } from './src/game/hangarPose.js';
+import { drawSuitUp } from './src/game/hangarEffects.js';
 import { ASSEMBLY_TIME } from './src/game/plateAssembly.js';
 import { IronManPlayer } from './src/game/player.js';
 import { VFXManager } from './src/game/vfx.js';
@@ -145,7 +148,19 @@ test('drag, replay, interrupt and resume restore the camera, player and skeleton
     hangar.update(1/60);
     assert.notEqual(rig.children[0].skeleton, frame);
     assert.equal(cam.view.enabled, true);
+    // Switch during the sword cut, then leave during a drumbeat.
+    p.applyArmor(SAMURAI_PRESETS[0]);
+    hangar.select(true);
+    for (let i = 0; i < 114; i++) hangar.update(1/60);
+    assert.ok(p.parts.armR.katana.visible);
+    p.applyArmor(SAMURAI_PRESETS[3]);
+    hangar.select(true);
+    assert.equal(p.parts.armR.katana.visible, false);
+    assert.equal(p.parts.armR.katana.scale.y, 1);
+    for (let i = 0; i < 100; i++) hangar.update(1/60);
+    assert.ok(p.vfx.effects.batch.mesh.visible);
     hangar.hide();
+    assert.equal(p.vfx.effects.batch.mesh.visible, false);
     assert.equal(p.rig.position.y, 0);
     assert.equal(p.parts.legL.leg.rotation.z, 0);
     assert.deepEqual(p.position, initial);
@@ -155,5 +170,98 @@ test('drag, replay, interrupt and resume restore the camera, player and skeleton
     assert.equal(cam.view.enabled, false);
   } finally {
     for (const key of ['window','document','ResizeObserver','innerWidth','innerHeight']) delete globalThis[key];
+  }
+});
+
+test('each design has its own choreography and a saved finish keeps it', () => {
+  const p = player();
+  const pose = createHangarPose(p);
+  const signatures = new Set();
+  for (const suit of suits) {
+    const saved = cloneArmor(suit);
+    saved.id = 'custom-100';
+    assert.equal(sequenceKey(saved), sequenceKey(suit));
+    p.applyArmor(saved);
+    p.reset(new T.Vector3());
+    pose.start();
+    const signature = [];
+    for (let i = 0; i < 120; i++) {
+      pose.restore();
+      p.stepArmoryIdle(p.assemblyDuration / 120);
+      const progress = (i + 1) / 120;
+      pose.apply(progress);
+      if ([48, 72, 90].includes(i)) {
+        const {armL, armR, legL, pelvisPivot, spinePivot} = p.parts;
+        for (const joint of [armL.shoulder, armR.elbow, legL.knee, pelvisPivot, spinePivot]) {
+          signature.push(...joint.quaternion.toArray().map(n => n.toFixed(3)));
+        }
+      }
+    }
+    pose.restore();
+    assert.ok(p.armorAssemblyTimer < 1e-10);
+    signatures.add(signature.join(','));
+  }
+  assert.equal(signatures.size, suits.length);
+  assert.equal(p.sound.locks, suits.length);
+});
+
+test('all ten finishes use bounded menu-only effects, restore on interruption and stay in frame', () => {
+  const p = player();
+  const pose = createHangarPose(p);
+  const cam = new T.PerspectiveCamera();
+  const point = new T.Vector3();
+  const fx = p.vfx.effects;
+  const { geometry } = fx.batch.mesh;
+  const rect = { left: 228, top: 80, width: 246, height: 660 };
+  p.rig.position.y = 0.39;
+  for (const suit of suits) {
+    p.applyArmor(suit);
+    p.reset(new T.Vector3());
+    p.rig.rotation.y = -0.32;
+    let fullCount = 0;
+    for (const tier of ['high','low']) {
+      fx.quality = tier;
+      pose.start();
+      let count = 0;
+      for (let i = 1; i < 60; i++) {
+        pose.restore();
+        p.stepArmoryIdle(p.assemblyDuration / 60);
+        const rest = p.parts.armR.shoulder.quaternion.clone();
+        const t = i / 60;
+        pose.apply(t);
+        drawSuitUp(p, pose.key, t);
+        count += geometry.instanceCount;
+        assert.ok(geometry.instanceCount < 100);
+        for (const attr of fx.batch.buffers) {
+          assert.ok(attr.array.subarray(0, geometry.instanceCount * attr.itemSize).every(Number.isFinite));
+        }
+        if (i % 2 === 0 && tier === 'high') {
+          p.root.updateMatrixWorld(true);
+          for (const [w, h, panel] of [[800, 800, rect], [1366, 768, {left:303,top:77,width:678,height:619}]]) {
+            frameHangar(cam, p.position, w, h, panel, 1-t, p.rig.scale.x);
+            cam.updateMatrixWorld();
+            const box = new T.Box3();
+            p.rig.traverseVisible(o => {
+              if (!o.isMesh || o.material.transparent) return;
+              for (let j = 0; j < o.geometry.attributes.position.count; j += 9) {
+                o.getVertexPosition(j, point).applyMatrix4(o.matrixWorld).project(cam);
+                point.set((point.x + 1)*w/2-panel.left, (1-point.y)*h/2-panel.top, 0);
+                box.expandByPoint(point);
+              }
+            });
+            assert.ok(box.min.x >= 0 && box.min.y >= 0 && box.max.x <= panel.width && box.max.y <= panel.height,
+              JSON.stringify({ suit: suit.name, t, panel, box }));
+          }
+        }
+        pose.restore();
+        assert.deepEqual(p.parts.armR.shoulder.quaternion.toArray(), rest.toArray());
+        assert.ok(!p.parts.armR.katana?.visible);
+      }
+      if (tier === 'high') fullCount = count;
+      else assert.ok(count <= fullCount && count > 0);
+      p.finishArmorAssembly();
+      assert.equal(fx.slots.filter(slot => slot.duration).length, 0);
+      assert.deepEqual(p.consumeCombatEvents(), []);
+    }
   }
 });
