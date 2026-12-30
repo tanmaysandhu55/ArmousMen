@@ -1,3 +1,4 @@
+import { BattleDamage } from './battleDamage.js';
 import { EnemyGrip } from './enemyGrip.js';
 import { cancelAir, steerAir } from './aerialCombo.js';
 import { breakCombo, startMelee, tickMelee, emitMeleeContact } from './melee.js';
@@ -77,6 +78,7 @@ export class IronManPlayer {
 
     // Fit the render skin only after measuring the original collision envelope.
     this.vanguard = vanguard?.attach(built);
+    this.damage = new BattleDamage(this.rig, this.materials, this.parts);
 
     // Dedicated hero key & rim lights mounted on the rig so armor pops against any dusk backdrop
     this.coreLight = new THREE.PointLight('#fff6eb', 2.2, 13, 1.4);
@@ -239,6 +241,8 @@ export class IronManPlayer {
     this.maxHp = armor.stats.maxHp;
     this.hp = Math.max(1, Math.round(this.maxHp * prevRatio));
 
+    this.damage.select();
+    this.damage.sync(this);
     if (playAssembly) this.startArmorAssembly();
     if (playVisor || playAssembly) {
       this.triggerVisorDrop();
@@ -262,6 +266,7 @@ export class IronManPlayer {
   }
 
   stepArmoryIdle(dt) {
+    this.damage.reset();
     this.animator.updateIdle(dt, this.parts, this.rig, this.materials);
     if (this.armor?.frame?.design) setInspectionStance(this.parts);
     this.stepArmorAssembly(dt);
@@ -311,6 +316,7 @@ export class IronManPlayer {
     this.jumpBufferTimer = 0;
     this.takeoffFrames = 0;
     this.hp = this.maxHp;
+    this.damage.reset();
     this.energy = this.maxEnergy;
     this.guard.reset();
     this.meteor.reset();
@@ -489,6 +495,7 @@ export class IronManPlayer {
       cancelAir(this);
     }
     this.hp = Math.max(0, this.hp - amount);
+    this.damage.sync(this);
     this.hurtFlash = 0.28;
     this.triggerCameraShake(0.55, impulseDir || new THREE.Vector3(0, 0, 1));
     this.stumbleTimer = 0.36;
@@ -1343,6 +1350,7 @@ export class IronManPlayer {
     );
 
     this.powers.afterPose(this);
+    this.damage.afterPose(this, dt);
     emitMeleeContact(this);
 
     // Sample after animation. In a multi-step frame the rendered root can
@@ -1380,7 +1388,7 @@ export class IronManPlayer {
         const trailSize = this.boosting || this.dodgeTimer > 0 ? 0.36 : speed > 12 ? 0.2 : 0.12;
         const ribbonCol = this.vfxProfile?.ribbonColor || this.armor.colors.glow;
         const palmSecCol = this.vfxProfile?.secondaryColor || this.armor.colors.secondary || '#ffd166';
-        this.vfx.spawnTrail(pL, ribbonCol, trailSize, velDir, true);
+        if (this.damage.jet > 0.42) this.vfx.spawnTrail(pL, ribbonCol, trailSize * this.damage.jet, velDir, true);
         this.vfx.spawnTrail(pR, ribbonCol, trailSize, velDir, true);
 
         // Emit short ribbons from both palms during hover, ascent & flight when not aiming
