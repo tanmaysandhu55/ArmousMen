@@ -290,6 +290,16 @@ class SoundEngine {
     osc.stop(now + 0.15);
   }
 
+  playSword(sheath = false) {
+    if (sheath) {
+      this._powerSweep('triangle', 920, 240, 0.052, 0.09);
+      this._powerSweep('sine', 2870, 2510, 0.12, 0.035);
+    } else {
+      this._powerSweep('triangle', 1810, 405, 0.11, 0.082);
+      this._powerSweep('sine', 3280, 2670, 0.18, 0.029);
+    }
+  }
+
   playMelee(heavy = false) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;

@@ -1,6 +1,6 @@
 import { cancelAir, checkAir, chooseAir } from './aerialCombo.js';
 import { Vector3 } from 'three';
-import { COMBAT } from './combatConfig.js';
+import { COMBAT, SWORD } from './combatConfig.js';
 
 // Each branch inherits the damage, cooldown, reach and stagger of its combo slot.
 const moves = {
@@ -110,6 +110,7 @@ export function startMelee(p, input, target) {
 
   const mode = air || chooseMove(p, input);
   const move = moves[mode];
+  p.sword?.start(mode);
   p.meleeMode = mode;
   p.meleeTimer = p.meleeDuration = move.duration;
   p.meleeHitAt = move.hit;
@@ -154,8 +155,10 @@ export function emitMeleeContact(p) {
   origin.y += 1.35;
   const color = p.vfxProfile?.bladeColor || p.armor.colors.glow;
   const heavy = move.profile === 'heavy' || move.profile === 'spin';
-  p.vfx.spawnMeleeArc(origin, forward, color, heavy ? 1.35 : 0.95, move.tilt, move.reverse ? -1 : 1, move.bank ?? 0);
+  const cut = p.sword?.cut;
+  const angle = cut ? SWORD[cut.stance].angle : move.tilt;
+  p.vfx.spawnMeleeArc(origin, forward, color, heavy ? 1.35 : 0.95, angle, move.reverse ? -1 : 1, cut ? angle : move.bank ?? 0);
   if (mode === 'twin') p.vfx.spawnMeleeArc(origin, forward, color, 1.35, -move.tilt, -1, -move.tilt);
   if (heavy || mode === 'kick' || air) p.vfx.spawnAnamorphicFlare(limbPos, color, 6.2, 0.16);
-  p.combatEvents.push({ type: 'melee_' + move.profile, origin, limbPos, forward, air, label: move.label });
+  p.combatEvents.push({ type: 'melee_' + move.profile, origin, limbPos, forward, air, cut, label: move.label });
 }

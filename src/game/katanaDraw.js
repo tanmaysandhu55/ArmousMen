@@ -140,6 +140,7 @@ export function bladePoint(t, fraction, out) {
 }
 
 export function createDraw(player) {
+  if (player.katanaRig) return player.katanaRig;
   equipKatana(player);
   const { rig, parts: {armR, armL} } = player;
   const sword = armR.katana;
@@ -148,28 +149,64 @@ export function createDraw(player) {
   display.name = 'Ceremonial katana';
   saya.name = 'Lacquered saya';
   makeMounts(display, saya);
+  // Stow the hilt at the mouth of the scabbard while the hand is free.
+  // These two fittings share the drawn sword's materials and buffers.
+  const handle = new T.Group();
+  handle.add(display.children[1].clone(), display.children[2].clone());
+  handle.position.y = -guard;
+  handle.visible = false;
   const finishes = new Set([...display.children, ...saya.children].map(mesh => mesh.material));
+  saya.add(handle);
   display.visible = saya.visible = false;
   display.matrixAutoUpdate = false;
   sword.add(display);
   rig.add(saya);
   const hilt = new T.Vector3();
   const transform = new T.Matrix4();
-  return {
+  const grip = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  const orientation = new T.Quaternion();
+  function opacityFor(value) {
+    for (const material of finishes) {
+      material.opacity = value;
+      if (material.transparent !== (value < 1)) {
+        material.transparent = value < 1;
+        material.needsUpdate = true;
+      }
+    }
+  }
+  return player.katanaRig = {
+    saya, display,
     reset() {
+      handle.visible = false;
+      saya.rotation.set(0, 0, 0);
       display.visible = saya.visible = sword.visible = false;
       for (const mesh of combatParts) mesh.visible = true;
+    },
+    field(mouth, direction, blade) {
+      opacityFor(1);
+      saya.visible = true;
+      saya.position.copy(mouth);
+      saya.quaternion.setFromUnitVectors(up, direction);
+      handle.visible = !blade;
+      display.visible = sword.visible = Boolean(blade);
+      for (const mesh of combatParts) mesh.visible = false;
+      if (!blade) return;
+      // Use the IK result as the actual grip, even at the reach limit.
+      armR.hand.localToWorld(grip.set(0, -0.055, 0));
+      rig.worldToLocal(grip);
+      orientation.setFromUnitVectors(up, blade);
+      transform.makeRotationFromQuaternion(orientation).setPosition(grip);
+      sword.updateWorldMatrix(true, false);
+      display.matrix.copy(sword.matrixWorld).invert().multiply(rig.matrixWorld).multiply(transform);
+      display.matrixWorldNeedsUpdate = true;
+    },
+    tip(out) {
+      return display.localToWorld(out.set(bladeCurve(1), guard + length, 0));
     },
     pose(t) {
       if (t < 0.24 || t >= 0.998) return;
       const opacity = ease(t, 0.24, 0.35) * (1 - ease(t, 0.97, 0.998));
-      for (const material of finishes) {
-        material.opacity = opacity;
-        if (material.transparent !== (opacity < 1)) {
-          material.transparent = opacity < 1;
-          material.needsUpdate = true;
-        }
-      }
+      opacityFor(opacity);
       const angle = swordPath(t, hilt);
       const draw = drawAmount(t);
       const hold = ease(t, 0.32, 0.47) * (1 - ease(t, 0.965, 1));

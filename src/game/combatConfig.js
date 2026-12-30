@@ -66,6 +66,12 @@ export function powerKey(armor) {
   return Object.hasOwn(SUIT_POWERS, key) ? key : null;
 }
 
+// Retain the existing V combo's damage and recovery for every stance.
+export const SWORD = {
+  Wind: { reach: 0.95, width: 1.14, angle: 0.12 },
+  Mountain: { reach: 1.94, width: 0.74, angle: -1.38 },
+  Moon: { reach: 1.12, width: 0.94, angle: 0.73, delayed: true },
+};
 export const GRAB = {
   range: 14, maxHold: 3.5, cooldown: 1.25,
   pullTime: 0.24, pullSpeed: 88, windTime: 0.2,

@@ -762,6 +762,12 @@ window.addEventListener('keydown', (e) => {
     case 'KeyF':
       if (!e.repeat) player.toggleJetFlight();
       break;
+    case 'KeyN':
+      if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !weaponWheelOpen) {
+        const stance = player.sword.cycle(player);
+        if (stance) pushStylePopup(stance.toUpperCase() + ' STANCE', '#ffcf57');
+      }
+      break;
     case 'KeyY':
       if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !weaponWheelOpen) scenes.requestFinish();
       break;
@@ -1065,7 +1071,8 @@ function processPlayerCombatEvents() {
       const baseDmg = COMBAT.melee[ev.type.slice(6)].damage;
       const dmg = chainBonus ? Math.round(baseDmg * COMBAT.boostMeleeMultiplier) : baseDmg;
       const bladeCol = player.vfxProfile?.bladeColor || suitFxColor;
-      sound.playMelee(isHeavy);
+      if (ev.cut) sound.playSword();
+      else sound.playMelee(isHeavy);
       const range = isSlam ? 2.0 : isKick ? 7.2 : isSpin ? 6.8 : 5.8;
       const radius = isSlam ? 13.0 : isSpin ? 8.2 : isHeavy ? 6.2 : 5.0;
       const knock = isSlam ? 56 : isSpin ? 52 : isHeavy ? 48 : isKick ? 42 : 26;
@@ -1089,8 +1096,12 @@ function processPlayerCombatEvents() {
 
       const hitCount = ev.air
         ? resolveAirStrike(combat, player, ev, dmg, bladeCol)
-        : combat.performMeleeStrike(ev.origin, strikeDir, range, radius, dmg, knock, bladeCol, camera).hitCount;
+        : combat.performMeleeStrike(ev.origin, strikeDir, range, radius, dmg, knock, bladeCol, camera, ev.cut).hitCount;
       if (hitCount > 0) {
+        if (ev.cut?.delayed && !ev.cut.sheathed) {
+          if (chainBonus) recordStyleHit(bladeCol);
+          continue;
+        }
         hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
         player.triggerCameraShake(isHeavy || isKick ? 0.56 : 0.3, strikeDir);
         sound.playExplosion(isSlam || isHeavy);
@@ -1239,9 +1250,10 @@ function updateHUD() {
 
   const guard = player.guard;
   const status = guard.flash > 0 ? 'PARRY!' : guard.exhausted ? 'RELEASE G' :
-    guard.active ? (guard.window > 0 ? 'PARRY WINDOW' : 'BLOCKING') : 'G · GUARD';
+    guard.active ? (guard.window > 0 ? 'PARRY WINDOW' : 'BLOCKING') :
+    player.sword.active ? 'N · ' + player.sword.stance.toUpperCase() : 'G · GUARD';
   if (hudGuard.textContent !== status) hudGuard.textContent = status;
-  hudGuard.classList.toggle('idle-hint', !guard.active && !guard.exhausted && guard.flash <= 0);
+  hudGuard.classList.toggle('idle-hint', !player.sword.active && !guard.active && !guard.exhausted && guard.flash <= 0);
   hudGuard.classList.toggle('guard-active', guard.active);
   hudGuard.classList.toggle('guard-parry', guard.flash > 0);
   hudEnergyText.textContent = `${Math.round(player.energy)}%`;

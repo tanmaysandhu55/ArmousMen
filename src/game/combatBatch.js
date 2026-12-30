@@ -12,7 +12,8 @@ export const STREAK = 0,
   CHIP = 5,
   BOLT = 6,
   FLARE = 7,
-  REACTOR = 8;
+  REACTOR = 8,
+  PETAL = 9;
 const vertexShader = `
 attribute vec3 originPoint,tipPoint,tint;
 attribute vec4 shape, motion;
@@ -34,7 +35,9 @@ void main(){
   vec2 along=span>.0001?delta/span:vec2(1.,0.);
   vec3 p=mix(a,b,uv.x);
   coord=uv*2.-1.;
-  if(shape.y>7.5){
+  if(shape.y>8.5){
+    p.xy+=coord*radius;
+  }else if(shape.y>7.5){
     // Expand away from the chest. Keep the core visible when looking along it.
     float width=mix(min(radius,.36),radius,uv.x);
     p.xy+=vec2(-along.y,along.x)*coord.y*width;
@@ -102,6 +105,14 @@ void main(){
     float edge=1.-smoothstep(.0,1.,abs(q.x));
     float line=exp(-6.*abs(q.y));
     rgb=(ink*line+vec3(.64)*line*line)*edge*fade;
+  }else if(kind>8.5){
+    float a=seed+life*7.;
+    vec2 leaf=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
+    leaf.x/=0.43+0.2*cos(a*2.);
+    float notch=0.28*exp(-26.*leaf.x*leaf.x);
+    float edge=length(vec2(leaf.x,leaf.y+notch));
+    float mask=1.-smoothstep(.73,.92,edge);
+    rgb=ink*mask*(1.5-.34*leaf.x)*smoothstep(0.,.36,fade);
   }else{
     float wave=sin(q.x*44.-life*31.);
     float d=abs(q.y+.035*wave);

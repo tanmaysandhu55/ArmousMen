@@ -1,3 +1,4 @@
+import { blossoms, resolveBladeCut, returnBladeBolt } from './shogunBlade.js';
 import { advanceThrow } from './enemyGrip.js';
 import { advanceAirTarget } from './aerialCombo.js';
 import * as THREE from 'three';
@@ -9,7 +10,7 @@ import { PalmLaser } from './palmLaser.js';
 import { hitTime } from './projectileCollision.js';
 
 import { createObsidian, updateObsidian, stunObsidian } from './obsidian.js';
-import { COMBAT, OVERLOAD, ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
+import { COMBAT, SWORD, OVERLOAD, ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
 
 export class CombatManager {
   constructor(scene, vfx, sound, physics = null, meteor = null, stage = null) {
@@ -32,6 +33,7 @@ export class CombatManager {
     this.playerProjectiles = [];
     this.enemyProjectiles = [];
     this.pendingHits = [];
+    this.pendingCuts = [];
     this.pickups = [];
 
     // Pooled projectile slots keep per-shot allocations & WebGL draw churn at zero
@@ -319,17 +321,37 @@ export class CombatManager {
     }
   }
 
-  performMeleeStrike(origin, forwardDir, range, radius, damage, knockbackImpulse, colorHex, camera = null) {
+  performMeleeStrike(origin, forwardDir, range, radius, damage, knockbackImpulse, colorHex, camera = null, cut = null) {
+    const stance = cut && SWORD[cut.stance];
+    if (stance) {
+      range *= stance.reach;
+      radius *= stance.width;
+    }
     const center = origin.clone().addScaledVector(forwardDir, range * 0.55);
+    const lane = stance && new THREE.Line3(origin, center);
     let hitCount = 0;
     let killedCount = 0;
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
-      const dist = e.mesh.position.distanceTo(center);
+      const contact = lane ? lane.closestPointToPoint(e.mesh.position, true, new THREE.Vector3()) : center;
+      const dist = e.mesh.position.distanceTo(contact);
       if (dist <= e.cfg.radius + radius) {
-        const hitPt = e.mesh.position.clone().lerp(center, 0.35);
+        const hitPt = e.mesh.position.clone().lerp(contact, 0.35);
         const knockDir = e.mesh.position.clone().sub(origin).normalize();
         const impulse = knockDir.multiplyScalar(knockbackImpulse).add(new THREE.Vector3(0, 6, 0));
+        if (stance) {
+          const dir = e.mesh.position.clone().sub(origin);
+          const distance = dir.length();
+          if (dir.dot(forwardDir) < 0 || this.physics?.palmSurface?.(origin, dir.normalize(), distance)) continue;
+          const mark = { enemy: e, cut, damage, color: colorHex, impulse, point: hitPt.sub(e.mesh.position) };
+          if (stance.delayed && !cut.sheathed) {
+            this.pendingCuts.push(mark);
+            this.vfx.spawnSpark(e.mesh.position, colorHex, 4);
+          } else resolveBladeCut(this, mark);
+          hitCount++;
+          if (e.hp <= 0) killedCount++;
+          continue;
+        }
         this.damageEnemy(e, damage, hitPt, colorHex, impulse, true, 'punch');
         // damageEnemy already emits the contact flash, smoke and shards.
         this.vfx.onStreetIncident?.(hitPt, 1.15, false);
@@ -388,6 +410,21 @@ export class CombatManager {
 
   update(dt, player, spireCenter, camera, callbacks) {
     if (this.cinematics?.active) return;
+    // A Moon cut follows the target, not a saved world position or timeout.
+    let cutLanded = false;
+    for (let i = this.pendingCuts.length - 1; i >= 0; i--) {
+      const mark = this.pendingCuts[i];
+      if (!mark.cut.sheathed && mark.enemy.hp > 0 && player.hp > 0) continue;
+      this.pendingCuts.splice(i, 1);
+      if (player.hp > 0 && mark.enemy.hp > 0 && this.enemies.includes(mark.enemy)) {
+        resolveBladeCut(this, mark);
+        if (!cutLanded) {
+          player.triggerCameraShake(0.3, mark.impulse);
+          cutLanded = true;
+        }
+        this.vfx.spawnAnamorphicFlare(mark.enemy.mesh.position, mark.color, 4.2, 0.13);
+      }
+    }
     for (const e of this.enemies) {
       if (e.hp > 0 && (e.solarTicks || e.frozen || e.roarTime)) advancePowerEffects(this, e, dt);
     }
@@ -656,6 +693,9 @@ export class CombatManager {
       const outcome = this.resolveEnemyHit(
         player, shot.source, shot.damage, shot.point ?? shot.mesh.position, shot.vel, shot.contactTime, shot.attack
       );
+      if (outcome === 'parry' && player.sword?.active && !shot.point && shot.mesh) {
+        returnBladeBolt(this, shot);
+      }
       if (shot.attack === 'dash' && outcome !== 'clash') this.sound.playMelee(true);
     }
     this.pendingHits.length = 0;
@@ -699,6 +739,7 @@ export class CombatManager {
     }
     const outcome = player.guard?.intercept(player, damage, contactTime) ?? 'hit';
     if (outcome === 'parry') {
+      if (player.sword?.active) blossoms(this.vfx.effects, point);
       player.meteor?.gain(METEOR.perParry);
       if (source?.hp > 0) {
         source.stunTimer = GUARD.stunDuration;
@@ -812,6 +853,7 @@ export class CombatManager {
 
   clear() {
     this.cloakOwner = null;
+    this.pendingCuts.length = 0;
     this.cinematics?.cancel();
     this.palmLaser.clear();
     this.shockwave = null;
