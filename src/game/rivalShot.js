@@ -1,4 +1,5 @@
-import { botFrame, createPulse } from './botFinisher.js';
+import { createPulse } from './finishEffects.js';
+import { botFrame } from './botFinisher.js';
 import * as THREE from 'three';
 import { SCENES } from './combatConfig.js';
 
@@ -53,7 +54,12 @@ export class RivalShot {
     this.intensity = enemy.hullMat.emissiveIntensity;
     const r = enemy.rig,
       p = player.parts;
+    const hidden = enemy.bot ? [
+      p.armL.palmFlame, p.armR.palmFlame, p.legL.bootFlame, p.legR.bootFlame,
+      p.armL.palmOrb, p.armR.palmOrb, p.legL.bootOrb, p.legR.bootOrb, p.dashAura, p.orbitalRingGroup,
+    ] : [];
     const nodes = [
+      ...hidden,
       camera,
       enemy.mesh,
       ...(enemy.bot ? [enemy.barBg, enemy.warnMesh, ...Object.values(enemy.bot.parts)] :
@@ -87,6 +93,8 @@ export class RivalShot {
       });
     }
     if (enemy.bot) {
+      for (const fx of hidden) if (fx) fx.visible = false;
+      p.pelvisPivot.position.y = 1.02;
       this.pulse = createPulse(this);
       enemy.warnMesh.visible = enemy.barBg.visible = false;
     } else {
@@ -112,8 +120,10 @@ export class RivalShot {
     }
   }
 
-  restore() {
+  restore(keepWreckPose = false) {
     for (const { node, position, rotation, scale, visible } of this.restoreList) {
+      // A completed finisher hands the last pose to BotWrecks. Interruptions restore everything.
+      if (keepWreckPose && (node === this.enemy.mesh || this.enemy.bot.skeleton.bones.includes(node))) continue;
       node.position.copy(position);
       node.rotation.copy(rotation);
       node.scale.copy(scale);
@@ -124,7 +134,7 @@ export class RivalShot {
     this.camera.updateMatrixWorld();
     this.enemy.hullMat.emissive.copy(this.emission);
     this.enemy.hullMat.emissiveIntensity = this.intensity;
-    for (const effect of [this.burst, this.pulse]) {
+    for (const effect of [this.burst, this.pulse, this.trails?.mesh]) {
       if (!effect) continue;
       effect.removeFromParent();
       effect.geometry.dispose();

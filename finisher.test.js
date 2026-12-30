@@ -53,7 +53,7 @@ for (const flying of [false, true]) {
       assert.ok(c.beginIfNeeded());
       assert.equal(c.kind, kind);
       let disposed = 0;
-      for (const fx of [c.shot.pulse, c.shot.burst]) {
+      for (const fx of [c.shot.pulse, c.shot.burst, c.shot.trails.mesh]) {
         for (const resource of [fx.geometry, fx.material]) {
           resource.addEventListener('dispose', () => disposed++);
         }
@@ -67,8 +67,12 @@ for (const flying of [false, true]) {
       let checked = false;
       for (let i = 0; c.active && i <= Math.ceil(SCENES[kind] * hz); i++) {
         c.step(1 / (hz || 60));
-        if (!c.active || checked || c.time < hit) continue;
+        if (!c.active) continue;
         camera.updateMatrixWorld();
+        const head = p.parts.head.getWorldPosition(new Vector3()).project(camera);
+        assert.ok(Math.abs(head.x) < 0.95 && Math.abs(head.y) < 0.86 && Math.abs(head.z) < 1,
+          'helmet inside the letterbox at ' + c.time);
+        if (checked || c.time < hit) continue;
         const ndc = c.shot.contact.clone().project(camera);
         assert.ok(Math.abs(ndc.x) < 0.9 && Math.abs(ndc.y) < 0.9 && Math.abs(ndc.z) < 1);
         const fist = p.parts.armR.hand.localToWorld(new Vector3(0, -0.055, 0));
@@ -78,7 +82,7 @@ for (const flying of [false, true]) {
       }
       assert.equal(checked, Boolean(hz));
       assert.equal(c.active, false);
-      assert.equal(disposed, 4);
+      assert.equal(disposed, 6);
       assert.equal(sounds.filter(s => s === 'playMelee').length, hz ? 1 : 0);
       assert.ok(camera.position.equals(eye) && camera.fov === 58);
       assert.ok(p.rig.position.equals(pilot));
@@ -144,4 +148,59 @@ test('carrier is ineligible regardless of health', t => {
   const { c } = setup(t, false, 'dreadnought');
   c.requestFinish();
   assert.equal(c.beginIfNeeded(), false);
+});
+
+test('Core Breaker lands the lead hand, pulls back, and holds the final strike', t => {
+  const { c, p, e, sounds } = setup(t);
+  const hp = e.hp;
+  c.requestFinish();
+  c.beginIfNeeded();
+  c.step(FINISH.jab);
+  const fist = arm => arm.hand.localToWorld(new Vector3(0, -0.055, 0));
+  assert.ok(fist(p.parts.armL).distanceTo(c.shot.contact) < 0.001);
+  c.step(1.15 - FINISH.jab);
+  assert.ok(c.shot.charge > 0.9 && fist(p.parts.armR).distanceTo(c.shot.contact) > 1);
+  c.step(FINISH.punchHit - 1.15);
+  const first = fist(p.parts.armR);
+  c.step(0.07);
+  assert.ok(first.distanceTo(fist(p.parts.armR)) < 0.001);
+  assert.equal(e.hp, hp);
+  assert.equal(sounds.filter(k => k === 'playMelee').length, 1);
+  c.cancel();
+});
+
+test('Sky Hammer keeps a displaced pilot in frame and hands the final pose to the wreck', t => {
+  const { c, p, e, camera, m, tick } = setup(t, true, 'gunship');
+  const offset = new Vector3(32, 51, -42);
+  for (const v of [p.position, p.currPhysicsPos, e.mesh.position, camera.position]) v.add(offset);
+  c.requestFinish();
+  assert.ok(c.beginIfNeeded());
+  c.step(0.53);
+  camera.updateMatrixWorld();
+  const head = p.parts.head.getWorldPosition(new Vector3()).project(camera);
+  assert.ok(Math.abs(head.x) < 0.9 && Math.abs(head.y) < 0.86);
+  assert.ok(Math.abs(p.rig.rotation.z - Math.PI) < 0.01);
+  c.step(SCENES.skyHammer - 0.54);
+  const pose = e.bot.parts.body.quaternion.clone();
+  c.step(0.02);
+  tick();
+  assert.ok(m.wrecks.pool[0].bot.parts.body.quaternion.angleTo(pose) < 0.001);
+});
+
+test('low quality reduces impact instances and cancellation removes the batch', t => {
+  const { c, m, e } = setup(t, true);
+  const start = e.bot.parts.body.position.clone();
+  const counts = [];
+  for (const low of [false, true]) {
+    m.vfx.effects.low = low;
+    c.requestFinish();
+    c.beginIfNeeded();
+    const batch = c.shot.trails.mesh;
+    c.step(FINISH.diveHit + 0.05);
+    counts.push(batch.geometry.instanceCount);
+    c.cancel();
+    assert.equal(batch.parent, null);
+    assert.ok(e.bot.parts.body.position.equals(start));
+  }
+  assert.ok(counts[0] > counts[1] && counts[1] > 0);
 });

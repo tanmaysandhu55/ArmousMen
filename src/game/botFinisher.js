@@ -1,7 +1,8 @@
-import { AdditiveBlending, DoubleSide, MathUtils, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three';
-import { FINISH, SCENES } from './combatConfig.js';
+import { MathUtils, Vector3 } from 'three';
+import { FINISH } from './combatConfig.js';
+import { drawFinishEffects } from './finishEffects.js';
 
-const { smoothstep, lerp } = MathUtils;
+const { smoothstep } = MathUtils;
 const origin = new Vector3(), aim = new Vector3(), delta = new Vector3();
 
 // Both the reticle prompt and the key press use the same eligibility check.
@@ -40,93 +41,146 @@ export function finishDrop(combat, player, enemy) {
   return travel <= -FINISH.minDrop ? travel : 0;
 }
 
-export function createPulse(shot) {
-  const pulse = new Mesh(new RingGeometry(0.91, 1, shot.combat.vfx.effects.low ? 24 : 48),
-    new MeshBasicMaterial({ color: shot.player.armor.colors.glow, transparent: true,
-      blending: AdditiveBlending, side: DoubleSide, depthWrite: false, toneMapped: false }));
-  pulse.visible = false;
-  shot.combat.group.add(pulse);
-  return pulse;
+// A different movement path for each attack. The rig travels around its hips.
+// Only lock the last few frames of a strike to the actual knuckles.
+function breaker(s, t, hit, kick, out) {
+  const rig = s.player.rig, p = s.player.parts;
+  const rush = smoothstep(t, 0, FINISH.jab);
+  const jab = smoothstep(t, FINISH.jab - 0.17, FINISH.jab) - smoothstep(t, FINISH.jab + 0.04, 0.82);
+  const wind = smoothstep(t, FINISH.jab + 0.06, FINISH.punchHit - 0.17);
+  const fire = smoothstep(hit, -0.16, 0);
+  const pull = smoothstep(hit, 0.19, 0.52);
+  const cross = fire - pull;
+  const load = wind - fire;
+  const twist = 0.52 * jab + 0.85 * load - 0.64 * cross;
+  const stride = 1 - rush + fire - kick;
+  rig.rotation.set(0.32 * stride - 0.27 * load + 0.19 * cross - 0.25 * out,
+    s.yaw + Math.PI, 0.19 * load - 0.18 * cross, 'YXZ');
+  p.pelvisPivot.rotation.set(0, 0.29 * twist, -0.12 * load);
+  p.spinePivot.rotation.set(0.11 + 0.23 * load, 0.71 * twist, -0.14 * jab + 0.19 * cross);
+  p.head.rotation.set(-0.22 - 0.27 * stride + 0.3 * out, -0.74 * twist, 0.1 * load);
+  p.armL.shoulder.rotation.set(-0.32 - 1.52 * jab - 0.63 * load + 1.12 * cross, 0, -0.59 + 0.8 * jab - 0.45 * out);
+  p.armL.elbow.rotation.x = -1.25 + 1.13 * jab + 0.62 * cross + 0.74 * out;
+  p.armR.shoulder.rotation.set(0.19 + 0.81 * load - 1.87 * cross - 0.52 * pull, 0, 0.54 + 0.61 * load - 0.59 * cross);
+  p.armR.elbow.rotation.x = -1.18 - 0.71 * load + 1.06 * cross - 0.86 * pull + out;
+  p.legL.leg.rotation.set(-0.44 - 0.73 * load - 0.59 * cross + 0.53 * stride, 0, -0.22);
+  p.legL.knee.rotation.x = 0.8 + 0.84 * load + 0.48 * cross;
+  p.legR.leg.rotation.set(0.54 - 1.32 * jab - 0.46 * load - 1.24 * out, 0, 0.21);
+  p.legR.knee.rotation.x = 0.34 + 0.89 * jab + 0.88 * out;
+
+  const gap = 0.99 + 3.8 * (1 - rush) + 0.92 * load + 2.1 * out;
+  rig.position.copy(s.contact).addScaledVector(s.forward, gap)
+    .addScaledVector(s.right, 0.86 * (1 - rush) - 0.41 * load + 0.54 * out);
+  rig.position.y += -0.68 - 0.46 * (1 - rush) + 0.36 * load + 0.36 * out;
+  centerHips(s);
+  anchor(s, p.armL.hand, smoothstep(jab, 0.52, 1));
+  anchor(s, p.armR.hand, smoothstep(cross, 0.42, 1));
+  s.boost = 0.19 + 0.84 * (1 - rush) + 0.9 * stride + 0.44 * Math.sin(out * Math.PI);
+  s.charge = load;
 }
 
-// The pilot's visual rig moves in the paused shot, never the Rapier capsule.
-// Anchor the animated hand to the bot's chest for every armour scale.
-export function botFrame(s, t) {
-  const { enemy, player, center, forward, right, contact, hand } = s;
-  const { mesh, hullMat, bot } = enemy;
-  const p = player.parts, hero = player.rig;
-  const dive = s.kind === 'skyHammer';
-  const hitAt = dive ? FINISH.diveHit : FINISH.punchHit;
-  const approach = smoothstep(t, 0.02, 0.64);
-  const coil = smoothstep(t, 0.46, 1.04);
-  const punch = smoothstep(t, 1.04, FINISH.punchHit);
-  const drive = dive ? smoothstep(t, 0.88, hitAt) ** 1.65 : 0;
-  const impact = t - hitAt;
-  const recoil = smoothstep(impact, 0, 0.19);
-  const release = smoothstep(impact, 0.34, SCENES[s.kind] - hitAt);
-  const scale = bot.group.scale.x;
-  mesh.position.copy(center);
-  mesh.position.y += s.drop * drive;
-  const b = bot.parts;
-  b.body.rotation.set(-0.15 * approach - 0.39 * recoil - (dive ? 0.56 * coil : 0), 0, -0.14 * recoil);
-  b.head.rotation.x = -0.55 * recoil + 0.19 * coil;
+function hammer(s, t, hit, kick, out, drive) {
+  const rig = s.player.rig, p = s.player.parts;
+  const vault = smoothstep(t, 0, 0.83);
+  const roll = smoothstep(t, 0.09, 0.97);
+  const tuck = Math.sin(roll * Math.PI);
+  const dive = smoothstep(t, 0.82, FINISH.drive);
+  const reach = smoothstep(t, 1, FINISH.drive) - smoothstep(hit, 0.17, 0.53);
+  const pitch = 0.31 - 0.46 * tuck + 1.69 * dive - 2.2 * out;
+  rig.rotation.set(pitch, s.yaw + Math.PI, 2 * Math.PI * roll + 0.24 * out - 0.26 * Math.sin(Math.PI * drive), 'YXZ');
+  p.pelvisPivot.rotation.set(-0.22 * tuck, -0.18 * reach, 0.06 * reach);
+  p.spinePivot.rotation.set(0.18 + 0.47 * tuck - 0.21 * reach, 0.61 * vault - 0.97 * reach, 0);
+  p.head.rotation.set(-0.39 + 0.48 * tuck - 0.21 * reach, -0.34 * (vault - reach), 0);
+  p.armR.shoulder.rotation.set(0.44 + 0.71 * vault - 2.36 * reach - 1.24 * out, 0, 0.81 - 0.94 * reach);
+  p.armR.elbow.rotation.x = -1.54 + 1.44 * reach + 1.03 * out;
+  p.armL.shoulder.rotation.set(0.36 - 1.55 * tuck + 0.5 * reach, 0, -1.21 + 0.97 * reach + 0.73 * tuck);
+  p.armL.elbow.rotation.x = -0.53 - 0.87 * tuck;
+  p.legL.leg.rotation.set(-0.74 - 0.73 * tuck + 0.14 * reach - 0.42 * out, 0, -0.22);
+  p.legR.leg.rotation.set(0.23 - 1.3 * tuck - 0.29 * reach - 0.11 * out, 0, 0.14);
+  p.legL.knee.rotation.x = 1.38 + 0.49 * tuck - 0.41 * reach;
+  p.legR.knee.rotation.x = 0.57 + 1.23 * tuck + 0.31 * kick;
+
+  rig.position.copy(s.contact).addScaledVector(s.forward, 3.3 - 1.87 * vault - 1.04 * dive + 2.2 * out)
+    .addScaledVector(s.right, 1.46 * Math.sin(vault * Math.PI) + 0.89 * out);
+  rig.position.y += -0.78 + 4.37 * vault - 2.21 * dive + 0.46 * Math.sin(Math.PI * out) - 1.14 * out;
+  centerHips(s);
+  anchor(s, p.armR.hand, smoothstep(reach, 0.49, 1));
+  s.boost = 0.32 + 1.3 * (1 - vault) + 1.5 * (dive - kick) + 0.74 * Math.sin(out * Math.PI);
+  s.charge = vault - dive;
+}
+
+// Rotate around the pelvis rather than swinging the feet around the origin.
+function centerHips(s) {
+  const hero = s.player.rig;
+  delta.copy(s.player.parts.pelvisPivot.position).multiply(hero.scale).applyQuaternion(hero.quaternion);
+  hero.parent.worldToLocal(hero.position).sub(delta);
+}
+
+function anchor(s, joint, weight) {
+  if (weight <= 0) return;
+  joint.localToWorld(s.hand.set(0, -0.055, 0));
+  s.player.rig.position.addScaledVector(delta.subVectors(s.contact, s.hand), weight);
+}
+
+function react(s, t, dive, kick, out, drive) {
+  const { enemy, center, contact } = s;
+  const b = enemy.bot.parts;
+  const jab = dive ? 0 : smoothstep(t, FINISH.jab, FINISH.jab + 0.11) - smoothstep(t, 0.59, 1.2);
+  const up = dive ? smoothstep(t, 0.38, FINISH.drive + 0.19) : 0;
+  const whip = Math.sin(kick * Math.PI);
+  const limp = smoothstep(out, 0.24, 1);
+  enemy.mesh.position.copy(center);
+  enemy.mesh.position.y += s.drop * drive;
+  // Settle the back plating near the surface without moving the collider.
+  b.body.position.y = -0.96 * drive ** 4;
+  b.body.rotation.set(-0.29 * jab - 1.17 * up - (dive ? 0.3 : 0.78) * kick - 0.13 * whip + 0.14 * limp,
+    -0.46 * jab + 0.31 * kick, 0.24 * jab - 0.23 * kick);
+  b.head.rotation.set(-0.41 * jab - 0.27 * up - 0.56 * whip + 0.76 * limp, -0.54 * jab + 0.25 * kick, 0.24 * limp);
   for (let i = 0; i < 2; i++) {
     const side = i * 2 - 1;
-    b['shoulder' + i].rotation.set(-0.35 + recoil, 0, side * (0.46 + 0.66 * recoil));
-    b['elbow' + i].rotation.x = -0.86 + 0.69 * recoil;
-    b['hip' + i].rotation.x = -0.28 + 0.63 * drive - 0.44 * recoil;
-    b['knee' + i].rotation.x = 0.64 + 0.48 * recoil;
+    const flinch = jab * (i ? 1 : 0.21) + kick;
+    b['shoulder' + i].rotation.set(-0.54 + flinch + 0.44 * up, 0, side * (0.41 + 0.72 * flinch + 1.37 * up - 0.58 * limp));
+    b['elbow' + i].rotation.x = -1.09 + 0.83 * flinch - 0.42 * limp;
+    b['hip' + i].rotation.set(-0.21 - side * 0.46 * jab - 0.58 * kick + side * 0.3 * up, 0, side * (0.11 + 0.28 * kick));
+    b['knee' + i].rotation.x = 0.46 + 0.52 * kick + side * 0.22 * up;
+    b['wing' + i].rotation.set(0.4 * kick, 0, side * (0.26 * jab + 0.54 * kick));
   }
   b.body.localToWorld(contact.set(0, 0.39, 0.694));
-  const reach = dive ? approach : punch;
-  hero.rotation.set(dive ? 0.37 + 0.71 * coil - 0.65 * release : 0.04, s.yaw + Math.PI, 0, 'YXZ');
-  p.spinePivot.rotation.set(0.28 * reach - 0.14 * coil, 0.61 * coil - 0.93 * reach, 0);
-  p.head.rotation.x = -0.22 * reach;
-  p.armR.shoulder.rotation.set(0.68 * coil * (1 - reach) - 1.7 * reach, 0, 0.46 - 0.68 * reach);
-  p.armR.elbow.rotation.x = -1.46 + 1.34 * reach;
-  p.armL.shoulder.rotation.set(-1.64 * approach + (dive ? 0.14 : 1.95) * punch, 0, -0.4 + 0.54 * approach);
-  p.armL.elbow.rotation.x = -0.13 - 0.68 * (1 - approach);
-  p.legL.leg.rotation.x = -0.85 + 0.48 * drive;
-  p.legR.leg.rotation.x = 0.42 + 0.45 * drive;
-  p.legL.knee.rotation.x = 1.48 - drive;
-  hero.position.set(0, 0, 0);
-  // Start on the left-hand catch, then transfer the anchor to the punching fist.
-  p.armR.hand.localToWorld(hand.set(0, -0.055, 0));
-  if (!dive) {
-    p.armL.hand.localToWorld(delta.set(0, -0.055, 0));
-    hand.lerp(delta, 1 - punch);
-  }
-  hero.position.subVectors(contact, hand)
-    .addScaledVector(forward, (1 - approach) * 3.2 + release * 2.5);
-  hero.position.y += (1 - approach) * 1.36 + (dive ? release * 1.5 : 0);
-  hullMat.emissive.set(impact < 0 ? '#ff4321' : '#ffdfab');
-  hullMat.emissiveIntensity = impact < 0 ? 0.04 + 0.05 * coil : 0.015 + 2.1 * Math.exp(-impact * 16);
-  if (impact >= 0 && !s.hit) {
-    s.hit = true;
-    s.combat.sound.playMelee(true);
-    if (dive) s.combat.sound.playExplosion(true);
-  }
-  const wave = smoothstep(impact, 0, 0.64);
-  s.burst.visible = s.pulse.visible = impact >= 0 && wave < 1;
-  s.burst.position.copy(contact);
-  s.burst.rotation.z = t * 0.9;
-  s.burst.scale.setScalar(0.42 + 2.7 * Math.sqrt(wave));
-  s.burst.material.opacity = 1 - wave;
-  s.pulse.position.copy(contact);
-  s.pulse.rotation.set(dive ? -Math.PI / 2 : 0, dive ? 0 : s.yaw, 0);
-  if (dive) s.pulse.position.y = mesh.position.y - enemy.cfg.radius + 0.09;
-  s.pulse.scale.setScalar((dive ? 7 : 3.1) * Math.sqrt(wave) + 0.19);
-  s.pulse.material.opacity = 0.86 * (1 - wave);
+}
 
-  // Sweep through a three-quarter view and linger on contact before pulling back.
-  const orbit = lerp(0.14, 0.98, smoothstep(t, 0, SCENES[s.kind]));
-  const distance = (8.8 - 2.45 * approach + 0.85 * drive + 3.2 * release) *
-    Math.max(1, scale * 0.75) * Math.max(1, 1 / s.camera.aspect);
-  s.focus.copy(contact).addScaledVector(forward, 0.54 + (1 - approach) * 1.45);
-  s.focus.y += dive ? 0.1 - 1.18 * drive : -0.24;
-  s.eye.copy(s.focus).addScaledVector(right, Math.cos(orbit) * distance)
-    .addScaledVector(forward, Math.sin(orbit) * distance);
-  s.eye.y += dive ? 2.6 - 1.25 * drive : 0.74 - 1.1 * approach;
-  if (impact > 0) s.eye.y += Math.sin(impact * 83) * Math.exp(-impact * 10) * 0.24;
-  s.camera.fov = 46 - 6 * approach + 8 * recoil;
+function frameCamera(s, t, dive, hit, kick, out, drive) {
+  // Track the two subjects rather than the rapidly moving fist.
+  const rise = dive ? smoothstep(t, 0, 0.85) - smoothstep(t, 0.85, FINISH.drive) : 0;
+  const wind = smoothstep(t, 0, dive ? FINISH.drive : FINISH.punchHit);
+  const push = smoothstep(hit, -0.42, 0) - kick;
+  const orbit = dive ? 0.18 + 0.28 * rise - 0.23 * drive : 0.67 - 0.56 * wind + 0.53 * out;
+  const size = Math.max(1, s.enemy.bot.group.scale.x * 0.79);
+  const distance = (5.7 + 2.24 * (1 - wind) - 0.65 * push + 2.69 * out + 0.69 * rise) *
+    size * Math.max(1, 1 / s.camera.aspect);
+  s.focus.copy(s.enemy.mesh.position).addScaledVector(s.forward, 1.19 + 1.24 * (1 - wind) + 0.72 * out);
+  s.focus.y += dive ? 0.53 + 1.89 * rise + 1.05 * wind - 0.38 * drive - 0.97 * drive ** 4 : 0.15 + 0.27 * wind - 0.42 * out;
+  s.eye.copy(s.focus).addScaledVector(s.right, Math.cos(orbit) * distance)
+    .addScaledVector(s.forward, Math.sin(orbit) * distance);
+  s.eye.y += dive ? 0.21 - 0.56 * rise + 2.0 * wind - 0.54 * drive : 0.88 - 1.37 * wind + 1.06 * out;
+  if (hit > 0) {
+    const jolt = Math.exp(-hit * 10);
+    s.eye.y += Math.sin(hit * 78) * jolt * 0.29;
+    s.eye.addScaledVector(s.right, Math.sin(hit * 57) * jolt * 0.37);
+  }
+  s.camera.fov = 44 - 5 * push + 7 * kick + 5 * rise;
+}
+
+export function botFrame(s, t) {
+  const dive = s.kind === 'skyHammer';
+  const hit = t - (dive ? FINISH.diveHit : FINISH.punchHit);
+  // Accelerate into the floor. Hold the contact pose for 80ms before recoil.
+  const travel = MathUtils.clamp((t - FINISH.drive) / (FINISH.diveHit - FINISH.drive), 0, 1);
+  const drive = dive ? travel * travel : 0;
+  const kick = smoothstep(hit, 0.08, 0.32);
+  const out = smoothstep(hit, 0.16, 0.84);
+  react(s, t, dive, kick, out, drive);
+  if (dive) hammer(s, t, hit, kick, out, drive);
+  else breaker(s, t, hit, kick, out);
+  frameCamera(s, t, dive, hit, kick, out, drive);
+  drawFinishEffects(s, t, hit, dive, kick, drive);
 }

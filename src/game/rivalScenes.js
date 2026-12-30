@@ -89,11 +89,13 @@ export class RivalScenes {
     }
     if (this.skip || this.time >= SCENES[this.kind]) {
       const { forward, drop } = this.shot;
-      this.cancel();
+      const finalY = this.shot.center.y + drop;
+      this.shot.restore(Boolean(e.bot && !this.skip));
+      this.shot = null;
       if (e.bot) {
-        // Commit only after restoring the visual transforms. Skip and natural
+        // Commit only after releasing the cinematic clock. Skip and natural
         // completion share the same damage, wreckage, pickup and score paths.
-        e.mesh.position.y += drop;
+        e.mesh.position.y = finalY;
         e.airMotion = null;
         e.vel.set(0, 0, 0);
         const impulse = drop ? new Vector3(0, -FINISH.knock, 0) : forward.clone().multiplyScalar(-FINISH.knock);
