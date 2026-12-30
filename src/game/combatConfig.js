@@ -66,6 +66,12 @@ export function powerKey(armor) {
   return Object.hasOwn(SUIT_POWERS, key) ? key : null;
 }
 
+// Aerial follow-ups use the existing jab, cross and kick damage and cooldowns.
+export const AERIAL = {
+  startRange: 9, chaseRange: 16, contact: 3.4, speed: 54,
+  lift: 7.2, relaunch: 3.6, drop: 16, window: 0.9, dropTime: 0.32,
+};
+
 export const COMBAT = {
   unibeamCooldown: 6.5,
   missileCooldown: 4.5,

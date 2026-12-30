@@ -1,3 +1,5 @@
+import { frameFlight } from './src/game/flightCamera.js';
+import { resolveAirStrike } from './src/game/aerialCombo.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
@@ -36,7 +38,7 @@ function arena(t, ledge = false) {
       p.applyInterpolation(1);
     }
   }
-  return { p, step, input, vfx, scene, sound };
+  return { p, step, input, vfx, scene, sound, physics, camera };
 }
 
 for (const [side, third, fourth] of [
@@ -159,4 +161,173 @@ test('fast taps preserve the selected route without queuing repeat attacks', t =
   assert.deepEqual(hits.slice(-2).map(e => e.label), ['RISING EDGE', 'TWIN FANG']);
   assert.equal(p.meleeBufferedInput, null);
   assert.equal(p.meleeMode, 'none');
+});
+
+function airArena(t, type = 'gunship', flying = false) {
+  const { p, vfx, scene, sound, camera, physics, input } = arena(t);
+  const m = new CombatManager(scene, vfx, sound, physics, p.meteor);
+  const origin = new Vector3(0, flying ? 20 : 0.03, 0);
+  if (flying) {
+    p.teleportTo(origin);
+    p.jetFlight = true;
+    p.grounded = false;
+  }
+  const core = new Vector3(100, 12, -65);
+  m.spawnEnemy(type, new Vector3(0, origin.y + 4, -9));
+  const bot = m.enemies[0];
+  bot.targetMode = 'player';
+  bot.orbitAngle = 0.42;
+  const contacts = [], killed = [];
+  const callbacks = { onEnemyKilled: e => killed.push(e), onSpireHit() {} };
+  let accumulator = 0;
+  function tick(frames = 1, hz = 60) {
+    for (let i = 0; i < frames; i++) {
+      accumulator += 60 / hz;
+      while (accumulator >= 1) {
+        accumulator--;
+        p.fixedStep(dt, input, camera, m.enemies);
+        physics.step(dt);
+      }
+      for (const ev of p.consumeCombatEvents()) {
+        if (!ev.air) continue;
+        const damage = COMBAT.melee[ev.type.slice(6)].damage;
+        const hit = resolveAirStrike(m, p, ev, damage, '#ffffff');
+        if (hit) contacts.push([ev.air.mode, p.currPhysicsPos.y, bot.mesh.position.y]);
+      }
+      p.applyInterpolation(1);
+      m.update(1 / hz, p, core, camera, callbacks);
+      vfx.update(1 / hz);
+    }
+  }
+  return { p, m, physics, bot, contacts, killed, tick, input, camera };
+}
+
+for (const hz of [30, 60, 120]) {
+  for (const flying of [false, true]) {
+    test('air chain hits one bot three times at ' + hz + ' Hz from ' + (flying ? 'flight' : 'ground'), t => {
+      const { p, m, bot, tick, contacts } = airArena(t, 'gunship', flying);
+      const startY = p.position.y;
+      assert.ok(p.triggerMelee({ forward: true }, bot));
+      tick(hz / 6, hz);
+      assert.ok(bot.airMotion);
+      m.spawnEnemy('scout', p.position.clone().add(new Vector3(1, 3, -4)));
+      const nearer = m.enemies[1];
+      p.triggerMelee({}, nearer);
+      tick(hz / 3, hz);
+      p.triggerMelee({}, nearer);
+      tick(hz / 3, hz);
+      assert.deepEqual(contacts.map(c => c[0]), ['launch', 'pursuit', 'axe']);
+      assert.ok(contacts[1][1] > startY + 4, 'player actually climbed');
+      assert.ok(contacts[2][2] > contacts[1][2] + 1, 'second hit lifts the same bot higher');
+      assert.equal(nearer.hp, nearer.maxHp);
+      assert.equal(bot.hp, bot.maxHp - 36 - 46 - 62);
+      assert.equal(p.airCombo, null);
+      assert.equal(p.jetFlight, flying);
+      tick(hz / 3, hz);
+      assert.ok(!bot.airMotion);
+      assert.ok(bot.mesh.position.y < contacts[2][2] - 5 && bot.mesh.position.y >= bot.cfg.radius - 0.1);
+      assert.equal(contacts.length, 3);
+    });
+  }
+}
+
+test('a lethal cross uses the ordinary kill path and clears buffered kicks', t => {
+  const { p, bot, tick, contacts, killed } = airArena(t, 'scout');
+  p.triggerMelee({ forward: true }, bot);
+  tick(10);
+  p.triggerMelee({});
+  tick(9);
+  p.triggerMelee({});
+  tick(45);
+  assert.deepEqual(contacts.map(c => c[0]), ['launch', 'pursuit']);
+  assert.deepEqual(killed, [bot]);
+  assert.equal(p.airCombo, null);
+  assert.equal(p.meleeBufferedInput, null);
+  assert.equal(p.meleeMode, 'none');
+});
+
+test('pursuit stops on interruption and AI resumes after the release window', t => {
+  const { p, bot, tick, contacts } = airArena(t);
+  p.triggerMelee({ forward: true }, bot);
+  tick(11);
+  p.triggerMelee({});
+  tick(7);
+  assert.equal(p.meleeMode, 'pursuit');
+  p.triggerDodge({ left: true });
+  assert.equal(p.airCombo, null);
+  tick(66);
+  assert.equal(contacts.length, 1);
+  assert.ok(!bot.airMotion && bot.fireTimer < bot.cfg.fireInterval);
+});
+
+test('blocked approach cannot start through a wall or deal delayed contact damage', t => {
+  const { p, physics, bot, tick, contacts } = airArena(t);
+  physics._addFixedBox(0, 6, -2, 10, 6, 0.4);
+  physics.world.step();
+  assert.equal(p.triggerMelee({ forward: true }, bot), false);
+  tick(20);
+  assert.equal(contacts.length, 0);
+  assert.equal(bot.hp, bot.maxHp);
+});
+
+test('a ceiling limits the launch and follow-up checks line of sight again', t => {
+  const { p, physics, bot, tick, contacts } = airArena(t);
+  physics._addFixedBox(0, 11, -9, 10, 0.5, 4);
+  physics.world.step();
+  p.triggerMelee({ forward: true }, bot);
+  tick(12);
+  assert.ok(bot.airMotion);
+  const top = 10.5 - bot.cfg.radius;
+  assert.ok(bot.airMotion.start + bot.airMotion.travel <= top + 0.01);
+  p.triggerMelee({});
+  tick(5);
+  physics._addFixedBox(0, 6, -6, 10, 6, 0.2);
+  physics.world.step();
+  tick(18);
+  assert.equal(contacts.length, 1);
+  assert.ok(bot.mesh.position.y <= top + 0.01);
+  assert.equal(p.airCombo, null);
+});
+
+test('bosses keep the original melee route', t => {
+  const { p, bot } = airArena(t, 'dreadnought');
+  p.triggerMelee({ forward: true }, bot);
+  assert.equal(p.meleeMode, 'jab');
+  assert.ok(!p.airCombo);
+});
+
+test('the camera keeps the launched bot and the pilot in view during the chase', t => {
+  const { p, physics, bot, camera, tick, input } = airArena(t);
+  camera.fov = 58;
+  camera.aspect = 16 / 9;
+  camera.updateProjectionMatrix();
+  camera.position.set(1, 2, 6);
+  const lag = new Vector3();
+  input.forward = true;
+  p.triggerMelee(input, bot);
+  for (let i = 0; i < 38; i++) {
+    if (i === 19) p.triggerMelee(input, bot);
+    tick();
+    frameFlight(camera, p, physics, lag, dt, i * dt, 0);
+    for (const joint of [p.parts.head, p.parts.legL.foot, p.parts.legR.foot, bot.mesh]) {
+      const v = joint.getWorldPosition(new Vector3()).project(camera);
+      assert.ok(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) <= 1, 'frame ' + i + ' ' + v.toArray());
+    }
+  }
+});
+
+test('jet flight, direct damage and target removal release a pursuit without firing at a replacement', t => {
+  for (const interrupt of ['flight', 'damage', 'remove']) {
+    const { p, m, bot, tick, contacts } = airArena(t);
+    p.triggerMelee({ forward: true }, bot);
+    tick(11);
+    p.triggerMelee({});
+    tick(7);
+    if (interrupt === 'flight') p.toggleJetFlight();
+    else if (interrupt === 'damage') p.takeDamage(1);
+    else m.clear();
+    tick(30);
+    assert.equal(p.airCombo, null);
+    assert.equal(contacts.length, 1);
+  }
 });

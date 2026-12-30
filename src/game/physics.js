@@ -661,6 +661,19 @@ export class PhysicsWorld {
     return out.set(t.x, t.y - this.playerCenterOffset, t.z);
   }
 
+  // One sphere sweep per aerial hit. Reserve the bot's radius at the roof
+  // or street and leave a margin below the player's flight ceiling.
+  verticalBotTravel(pos, radius, distance) {
+    const sign = Math.sign(distance);
+    const limit = Math.max(0, Math.min(Math.abs(distance),
+      sign > 0 ? 260 - pos.y - radius : pos.y - radius));
+    if (!limit) return 0;
+    const hit = this.world.castShape(pos, { x: 0, y: 0, z: 0, w: 1 },
+      { x: 0, y: sign, z: 0 }, new RAPIER.Ball(radius), 0, limit, false,
+      RAPIER.QueryFilterFlags.ONLY_FIXED, CAMERA_QUERY_GROUPS, this.playerCollider);
+    return sign * (hit ? Math.max(0, hit.time_of_impact - 0.05) : limit);
+  }
+
   hasSlamClearance(height) {
     // Allow existing ground contact when casting away from the floor.
     return !this.world.castShape(

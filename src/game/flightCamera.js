@@ -31,11 +31,14 @@ export function frameFlight(camera, player, physics, lag, dt, elapsed, ultCamWei
   const halfAngle = MathUtils.degToRad(camera.fov * 0.5);
   const halfWidth = Math.atan(Math.tan(halfAngle) * camera.aspect);
   const clearance = radius / Math.sin(Math.min(halfAngle * 0.78, halfWidth * 0.82));
+  // Leave headroom for the launched bot without rotating the player's aim.
+  const target = player.airCombo?.target;
+  const lift = target ? MathUtils.clamp(target.mesh.position.y - focus.y - 1, 0, 10) : 0;
   const slam = player.meteor.cameraWeight;
   const pitch = MathUtils.lerp(player.pitch + player.skyDomePitchKick, player.meteor.cameraPitch, slam);
   const reach = Math.max(
     clearance,
-    cfg.cameraDistFlight + 1.05 + 3.5 * slam + 1.85 * ultCamWeight + player.dashFovPulse * 0.75,
+    cfg.cameraDistFlight + 1.05 + lift * 0.52 + 3.5 * slam + 1.85 * ultCamWeight + player.dashFovPulse * 0.75,
   );
   angles.set(pitch, player.yaw, 0);
   offset.set(0.66 * Math.min(1, camera.aspect), 0.72, reach).applyEuler(angles);
@@ -65,6 +68,7 @@ export function frameFlight(camera, player, physics, lag, dt, elapsed, ultCamWei
     }
   }
   camera.position.copy(safe);
+  focus.y += lift * 0.32;
   camera.lookAt(focus);
   camera.rotateX(Math.atan(0.16 * Math.tan(halfAngle)));
   camera.rotateY(-Math.atan(0.095 * Math.tan(Math.min(halfAngle, halfWidth))));

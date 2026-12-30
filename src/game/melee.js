@@ -1,8 +1,12 @@
+import { cancelAir, checkAir, chooseAir } from './aerialCombo.js';
 import { Vector3 } from 'three';
 import { COMBAT } from './combatConfig.js';
 
 // Each branch inherits the damage, cooldown, reach and stagger of its combo slot.
 const moves = {
+  launch:  { profile: 'jab', duration: 0.24, hit: 0.14, tilt: 1.3, bank: 1.3, label: 'LIFT OFF' },
+  pursuit: { profile: 'cross', duration: 0.28, hit: 0.19, tilt: -0.36, bank: -0.36, label: 'AIR CROSS' },
+  axe:     { profile: 'kick', duration: 0.44, hit: 0.20, tilt: -1.41, bank: -1.41, reverse: true, label: 'AXE KICK' },
   jab:     { profile: 'jab',   duration: 0.28, hit: 0.10, forward: 14, tilt: 0.35 },
   cross:   { profile: 'cross', duration: 0.32, hit: 0.13, forward: 16, tilt: -0.45, reverse: true },
   heavy:   { profile: 'heavy', duration: 0.46, hit: 0.18, forward: 18, tilt: 0.85 },
@@ -21,10 +25,14 @@ const routes = {
 };
 
 export function meleeInput(input) {
-  return { down: !!input.down, left: !!input.left, right: !!input.right };
+  return {
+    down: !!input.down, left: !!input.left, right: !!input.right,
+    forward: !!input.forward, backward: !!input.backward, boost: !!input.boost,
+  };
 }
 
 export function breakCombo(p) {
+  cancelAir(p);
   p.meleeBufferedInput = p.meleeBufferedTarget = null;
   p.meleeComboStep = p.meleeComboWindow = 0;
   p.meleeRoute = 'neutral';
@@ -34,10 +42,11 @@ export function tickMelee(p, dt) {
   p.meleeCooldown = Math.max(0, p.meleeCooldown - dt);
   p.meleeTimer = Math.max(0, p.meleeTimer - dt);
   if (p.meleeTimer <= 0 && !p.aerialSlamActive) p.meleeMode = 'none';
+  checkAir(p);
   if (p.weaponWheelOpen) return;
   p.meleeComboWindow = Math.max(0, p.meleeComboWindow - dt);
   if (!p.meleeComboWindow) p.meleeComboStep = 0;
-  if (p.meleeBufferedInput && p.meleeCooldown <= 0) {
+  if (p.meleeBufferedInput && p.meleeCooldown <= 0 && (!p.airCombo || p.airCombo.connected)) {
     const input = p.meleeBufferedInput, target = p.meleeBufferedTarget;
     p.meleeBufferedInput = p.meleeBufferedTarget = null;
     // The ground may have been reached while waiting for recovery.
@@ -80,6 +89,9 @@ export function startMelee(p, input, target) {
     return false;
   }
   p.meleeBufferedInput = p.meleeBufferedTarget = null;
+  const air = chooseAir(p, input, target);
+  if (air === false) return false;
+  if (air) target = p.airCombo.target;
   p.mediumLandingTimer = 0;
   p.mediumLandingMode = 'none';
   const dir = new Vector3();
@@ -96,13 +108,14 @@ export function startMelee(p, input, target) {
     dir.set(-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch));
   }
 
-  const mode = chooseMove(p, input);
+  const mode = air || chooseMove(p, input);
   const move = moves[mode];
   p.meleeMode = mode;
   p.meleeTimer = p.meleeDuration = move.duration;
   p.meleeHitAt = move.hit;
   p.meleeHitTriggered = mode === 'slam'; // The landing solver handles this contact.
   p.meleeCooldown = COMBAT.melee[move.profile].cooldown;
+  if (air) return true;
   if (mode === 'slam') {
     p.aerialSlamActive = true;
     p.jetFlight = p.boosting = p.takeoffPendingLift = false;
@@ -130,6 +143,11 @@ export function emitMeleeContact(p) {
       p.meleeDuration - p.meleeTimer + 1e-9 < p.meleeHitAt) return;
   p.meleeHitTriggered = true;
   const mode = p.meleeMode, move = moves[mode];
+  const air = p.airCombo;
+  if (air) {
+    // Release the steering velocity before gravity resumes.
+    p.velocity.set(0, mode === 'pursuit' ? 4 : 0, 0);
+  }
   const limbPos = p.getMeleeLimbWorldPos(mode).sub(p.position).add(p.currPhysicsPos);
   const forward = new Vector3(-Math.sin(p.facingYaw), 0, -Math.cos(p.facingYaw));
   const origin = p.currPhysicsPos.clone();
@@ -138,6 +156,6 @@ export function emitMeleeContact(p) {
   const heavy = move.profile === 'heavy' || move.profile === 'spin';
   p.vfx.spawnMeleeArc(origin, forward, color, heavy ? 1.35 : 0.95, move.tilt, move.reverse ? -1 : 1, move.bank ?? 0);
   if (mode === 'twin') p.vfx.spawnMeleeArc(origin, forward, color, 1.35, -move.tilt, -1, -move.tilt);
-  if (heavy || mode === 'kick') p.vfx.spawnAnamorphicFlare(limbPos, color, 6.2, 0.16);
-  p.combatEvents.push({ type: 'melee_' + move.profile, origin, limbPos, forward, label: move.label });
+  if (heavy || mode === 'kick' || air) p.vfx.spawnAnamorphicFlare(limbPos, color, 6.2, 0.16);
+  p.combatEvents.push({ type: 'melee_' + move.profile, origin, limbPos, forward, air, label: move.label });
 }

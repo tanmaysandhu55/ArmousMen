@@ -833,7 +833,55 @@ export class ProceduralAnimator {
     if (meleeMode !== 'none' && !isDying) {
       const strikeEnv = Math.sin(clamp01(meleeProgress) * Math.PI);
       const snapStrike = smoothstep(0.06, 0.32, meleeProgress) * (1 - smoothstep(0.68, 1.0, meleeProgress));
-      if (meleeMode === 'jab') {
+      if (meleeMode === 'launch' || meleeMode === 'pursuit' || meleeMode === 'axe') {
+        const launch = meleeMode === 'launch';
+        const axe = meleeMode === 'axe';
+        const load = smoothstep(0, 0.17, meleeProgress) * (1 - smoothstep(0.69, 1, meleeProgress));
+        const strike = smoothstep(0.16, axe ? 0.39 : 0.51, meleeProgress);
+        // Counter-rotate the shoulders against the hips as the striking limb unfolds.
+        tRigPitch *= 1 - load;
+        tRigRoll *= 1 - load;
+        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, (launch ? 1 : -1) * (0.52 - 0.84 * strike), load);
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, (launch ? 1 : -1) * (0.41 - 0.66 * strike), load);
+        tChestYaw *= 1 - load;
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch,
+          launch ? 0.52 - 0.84 * strike : axe ? -0.44 + 0.89 * strike : 0.42, load);
+        tHeadX = THREE.MathUtils.lerp(tHeadX, axe ? 0.32 : -0.3, load);
+        if (launch) {
+          const bend = 0.73 - 0.57 * strike;
+          tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.78 + 0.23 * strike, load);
+          tHipL = THREE.MathUtils.lerp(tHipL, -bend, load);
+          tHipR = THREE.MathUtils.lerp(tHipR, -bend, load);
+          tKneeL = THREE.MathUtils.lerp(tKneeL, 2 * bend, load);
+          tKneeR = THREE.MathUtils.lerp(tKneeR, 2 * bend, load);
+          tArmRX = THREE.MathUtils.lerp(tArmRX, 0.57 - 2.72 * strike, load);
+          tElbowR = THREE.MathUtils.lerp(tElbowR, -1.26 + 0.86 * strike, load);
+          tArmRZ = THREE.MathUtils.lerp(tArmRZ, 0.31 - 0.47 * strike, load);
+          tArmLX = THREE.MathUtils.lerp(tArmLX, -0.86 + strike, load);
+          tElbowL = THREE.MathUtils.lerp(tElbowL, -1.62, load);
+        } else if (!axe) {
+          // Tuck one knee under the jet-assisted cross, trail the other boot.
+          tHipL = THREE.MathUtils.lerp(tHipL, 0.88, load);
+          tHipR = THREE.MathUtils.lerp(tHipR, -1.21, load);
+          tKneeR = THREE.MathUtils.lerp(tKneeR, 1.89, load);
+          tKneeL = THREE.MathUtils.lerp(tKneeL, 0.4, load);
+          tArmLX = THREE.MathUtils.lerp(tArmLX, 0.19 - 2.33 * strike, load);
+          tArmLZ = THREE.MathUtils.lerp(tArmLZ, -0.8 + 0.96 * strike, load);
+          tElbowL = THREE.MathUtils.lerp(tElbowL, -1.52 * (1 - strike), load);
+          tArmRX = THREE.MathUtils.lerp(tArmRX, 0.89, load);
+          tElbowR = THREE.MathUtils.lerp(tElbowR, -0.82, load);
+        } else {
+          // Bring the extended heel down from above the visor.
+          tHipR = THREE.MathUtils.lerp(tHipR, -2.83 + 1.98 * strike, load);
+          tKneeR = THREE.MathUtils.lerp(tKneeR, 0.09, load);
+          tHipL = THREE.MathUtils.lerp(tHipL, -0.44, load);
+          tKneeL = THREE.MathUtils.lerp(tKneeL, 1.49, load);
+          tArmLX = THREE.MathUtils.lerp(tArmLX, -0.73, load);
+          tArmRX = THREE.MathUtils.lerp(tArmRX, 0.46, load);
+          tArmLZ = THREE.MathUtils.lerp(tArmLZ, -1.16, load);
+          tArmRZ = THREE.MathUtils.lerp(tArmRZ, 0.94, load);
+        }
+      } else if (meleeMode === 'jab') {
         tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, -0.58, snapStrike);
         tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, -0.85, snapStrike);
         tChestYaw = THREE.MathUtils.lerp(tChestYaw, -0.42, snapStrike);
@@ -1220,7 +1268,8 @@ export class ProceduralAnimator {
     }
     const isGroundCrisp = this.flightWeight < 0.25 && this.deadWeight < 0.2;
     const bodyOmega = isGroundCrisp ? 19.0 : 12.0;
-    const rapidStrike = meleeMode === 'cyclone' || meleeMode === 'sweep' ||
+    const rapidStrike = meleeMode === 'launch' || meleeMode === 'pursuit' || meleeMode === 'axe' ||
+      meleeMode === 'cyclone' || meleeMode === 'sweep' ||
       meleeMode === 'rising' || meleeMode === 'twin';
     const limbOmega = rapidStrike ? 40 : isGroundCrisp ? 22.0 : 13.5;
     const armOmega = guardPose ? 39 : limbOmega;

@@ -182,7 +182,7 @@ export class CombatEffects {
         STREAK,
         this.limb,
         p.vfxProfile?.bladeColor || tint,
-        p.meleeMode === 'kick' || p.meleeMode === 'cyclone' ? 0.22 : 0.145,
+        p.meleeMode === 'kick' || p.meleeMode === 'cyclone' || p.meleeMode === 'axe' ? 0.22 : 0.145,
         0.112,
         a,
       );

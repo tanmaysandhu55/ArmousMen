@@ -1,3 +1,4 @@
+import { advanceAirTarget } from './aerialCombo.js';
 import * as THREE from 'three';
 
 import { advancePowerEffects, modifyPowerDamage } from './powerCombat.js';
@@ -508,6 +509,18 @@ export class CombatManager {
 
       if (e === this.rival) {
         updateObsidian(this, e, player, dt);
+        continue;
+      }
+
+      if (advanceAirTarget(e, dt)) {
+        e.mesh.lookAt(player.position);
+        e.mesh.rotateX(e.vel.y > 0 ? -0.46 : 0.36);
+        e.hitRecoil = Math.max(0, e.hitRecoil - dt * 5);
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.hullMat.emissive.set('#76e5ff');
+        e.hullMat.emissiveIntensity = 0.42 + e.hitFlash * 8;
+        this._updateHealthBar(e, camera);
+        poseBot(e, dt, camera);
         continue;
       }
 

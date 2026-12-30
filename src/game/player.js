@@ -1,3 +1,4 @@
+import { cancelAir, steerAir } from './aerialCombo.js';
 import { breakCombo, startMelee, tickMelee, emitMeleeContact } from './melee.js';
 import { ASSEMBLY_TIME, createPlateAssembly } from './plateAssembly.js';
 import { SuitPowers } from './suitPowers.js';
@@ -216,6 +217,7 @@ export class IronManPlayer {
 
   applyArmor(armor, playAssembly = false, playVisor = false) {
     if (this.armor?.id !== armor.id) {
+      cancelAir(this);
       this.finishArmorAssembly();
       this.cancelOverload();
       this.powers.cancel(this);
@@ -418,6 +420,7 @@ export class IronManPlayer {
   }
 
   teleportTo(pos) {
+    cancelAir(this);
     this.position.copy(pos);
     this.prevPhysicsPos.copy(pos);
     this.currPhysicsPos.copy(pos);
@@ -429,6 +432,7 @@ export class IronManPlayer {
   onSpacePressed() {
     if (this.meteor.phase) return false;
     if (this.isDying) return;
+    cancelAir(this);
     const now = performance.now();
     if (now - this.lastSpaceTime < 290) {
       // Double-tap toggles flight AND clears any buffered jump
@@ -452,6 +456,7 @@ export class IronManPlayer {
   toggleJetFlight() {
     if (this.meteor.phase) return false;
     if (this.isDying) return;
+    cancelAir(this);
     this.jetFlight = !this.jetFlight;
     this.jumpBufferTimer = 0;
     if (this.jetFlight) {
@@ -473,6 +478,7 @@ export class IronManPlayer {
 
   takeDamage(amount, impulseDir = null) {
     if (this.isDying) return;
+    if (amount > 0) cancelAir(this);
     this.hp = Math.max(0, this.hp - amount);
     this.hurtFlash = 0.28;
     this.triggerCameraShake(0.55, impulseDir || new THREE.Vector3(0, 0, 1));
@@ -632,15 +638,15 @@ export class IronManPlayer {
   }
 
   getMeleeLimbWorldPos(mode, v = new THREE.Vector3()) {
-    if (mode === 'jab' || mode === 'sweep') {
+    if (mode === 'jab' || mode === 'sweep' || mode === 'pursuit') {
       this.parts.armL.palmGlow.getWorldPosition(v);
       return v;
     }
-    if (mode === 'cross' || mode === 'heavy' || mode === 'spin' || mode === 'twin' || mode === 'rising') {
+    if (mode === 'cross' || mode === 'heavy' || mode === 'spin' || mode === 'twin' || mode === 'rising' || mode === 'launch') {
       this.parts.armR.palmGlow.getWorldPosition(v);
       return v;
     }
-    if (mode === 'kick' || mode === 'cyclone') {
+    if (mode === 'kick' || mode === 'cyclone' || mode === 'axe') {
       (this.parts.legR.foot || this.parts.legR.bootFlame).getWorldPosition(v);
       return v;
     }
@@ -827,6 +833,7 @@ export class IronManPlayer {
     const wantsAirBoost =
       activeInput && !this.aerialSlamActive && !this.guard.active && !this.grounded && input.boost && this.energy > 6 && (moveZ > 0 || this.jetFlight);
     if (wantsAirBoost && !this.boosting) {
+      cancelAir(this);
       this.vfx.spawnRing(
         this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.4, 0)),
         this.armor.colors.glow,
@@ -863,6 +870,8 @@ export class IronManPlayer {
       } else {
         this.velocity.y -= cfg.gravity * dt;
       }
+    } else if (steerAir(this, dt)) {
+      braking = false;
     } else if (this.jetFlight && !this.takeoffPendingLift) {
       const wishDir = new THREE.Vector3();
       wishDir.addScaledVector(fullAimDir, moveZ);

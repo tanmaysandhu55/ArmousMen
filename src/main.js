@@ -1,3 +1,4 @@
+import { resolveAirStrike } from './game/aerialCombo.js';
 import { meleeInput } from './game/melee.js';
 import { createHangar, powerDetails } from './game/hangar.js';
 import { frameFlight } from './game/flightCamera.js';
@@ -82,6 +83,7 @@ const hudThemePill = document.getElementById('hud-theme-pill');
 const hudDamagedPill = document.getElementById('hud-damaged-pill');
 const styleFeedEl = document.getElementById('style-feed');
 const reticleChargeArc = document.getElementById('reticle-charge-arc');
+const airCue = document.getElementById('air-cue');
 const reticleModeTag = document.getElementById('reticle-mode-tag');
 const skydomeHud = document.getElementById('skydome-hud');
 const skydomeLocksEl = document.getElementById('skydome-locks');
@@ -1047,7 +1049,7 @@ function processPlayerCombatEvents() {
       const range = isSlam ? 2.0 : isKick ? 7.2 : isSpin ? 6.8 : 5.8;
       const radius = isSlam ? 13.0 : isSpin ? 8.2 : isHeavy ? 6.2 : 5.0;
       const knock = isSlam ? 56 : isSpin ? 52 : isHeavy ? 48 : isKick ? 42 : 26;
-      const strikeDir = isKick ? player.getAimDirection(camera) : aimFwd;
+      const strikeDir = isKick && !ev.air ? player.getAimDirection(camera) : aimFwd;
       const vfxPos = ev.limbPos || ev.origin.clone().addScaledVector(strikeDir, 1.3);
 
       if (!isSlam) {
@@ -1065,16 +1067,9 @@ function processPlayerCombatEvents() {
         destructibles?.shatterAt?.(ev.origin, isSlam ? 16 : 9, strikeDir, vfx, sound);
       }
 
-      const { hitCount } = combat.performMeleeStrike(
-        ev.origin,
-        strikeDir,
-        range,
-        radius,
-        dmg,
-        knock,
-        bladeCol,
-        camera
-      );
+      const hitCount = ev.air
+        ? resolveAirStrike(combat, player, ev, dmg, bladeCol)
+        : combat.performMeleeStrike(ev.origin, strikeDir, range, radius, dmg, knock, bladeCol, camera).hitCount;
       if (hitCount > 0) {
         hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
         player.triggerCameraShake(isHeavy || isKick ? 0.56 : 0.3, strikeDir);
@@ -1210,6 +1205,10 @@ function updateCooldown(fill, remaining, duration) {
 }
 
 function updateHUD() {
+  const chain = player.airCombo;
+  const cue = chain?.connected && chain.target.hp > 0 && chain.target.airMotion && !player.meleeBufferedInput
+    ? (chain.mode === 'launch' ? 'V · CHASE' : 'V · AXE KICK') : '';
+  if (airCue.textContent !== cue) airCue.textContent = cue;
   updateRivalHud(combat.rival?.hp > 0 ? combat.rival : null);
   hudHpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
   hudHpBar.style.width = `${(player.hp / player.maxHp) * 100}%`;
@@ -1493,7 +1492,7 @@ function animate() {
     }
 
     // Smooth velocity-based camera lag
-    if (!player.grounded || player.jetFlight || player.meteor.phase) {
+    if (!player.grounded || player.jetFlight || player.meteor.phase || player.airCombo) {
       frameFlight(camera, player, physics, camLagVec, dt, elapsed, ultCamWeight);
     } else {
       const desiredLag = player.velocity.clone().multiplyScalar(-0.016);

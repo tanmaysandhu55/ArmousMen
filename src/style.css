@@ -949,6 +949,15 @@ body,
   white-space: nowrap;
 }
 
+#air-cue:not(:empty) {
+  top: calc(50% - 62px);
+  padding: 3px 8px;
+  font-size: 14px;
+  color: #baf7ff;
+  border-bottom: 2px solid #5ce1ff;
+  background: rgba(8, 18, 36, 0.84);
+}
+
 .theme-pill-row {
   display: flex;
   flex-wrap: wrap;
