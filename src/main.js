@@ -1,7 +1,8 @@
 import { frameFlight } from './game/flightCamera.js';
 import { rivalStatus } from './game/obsidian.js';
 import { RivalScenes } from './game/rivalScenes.js';
-import { COMBAT, METEOR, WEAPON_MODES, SCENES } from './game/combatConfig.js';
+import { resolvePower } from './game/powerCombat.js';
+import { SUIT_POWERS, powerKey, COMBAT, METEOR, WEAPON_MODES, SCENES } from './game/combatConfig.js';
 import {createTransit} from './arcCity/transit.js';
 import { createControls, createHintTimer } from './game/controls.js';
 import { MultiverseController } from './game/multiverse.js';
@@ -55,8 +56,10 @@ const rivalHealth = document.getElementById('rival-health');
 const rivalWarning = document.getElementById('rival-warning');
 const rivalAction = document.getElementById('rival-status');
 const meteorBar = document.getElementById('meteor-bar');
-const overloadHud = document.getElementById('overload-hud');
-const overloadStatus = document.getElementById('overload-status');
+const powerHud = document.getElementById('power-hud');
+const powerStatus = document.getElementById('power-status');
+const powerIcon = document.getElementById('power-icon');
+const powerName = document.getElementById('power-name');
 const meteorStatus = document.getElementById('meteor-status');
 const hudGuard = document.getElementById('hud-guard');
 const hudEnergyText = document.getElementById('hud-energy-text');
@@ -332,6 +335,12 @@ function syncArmorUI() {
   pickGlow.value = workingArmor.colors.glow;
   inputArmorName.value = workingArmor.name;
   hudArmorName.textContent = workingArmor.name;
+  const power = SUIT_POWERS[powerKey(workingArmor)];
+  powerHud.classList.toggle('hidden', !power);
+  if (power) {
+    powerName.textContent = power.name.toUpperCase();
+    powerIcon.setAttribute('d', power.icon);
+  }
 
   const s = workingArmor.stats;
   armorStatsEl.innerHTML = `
@@ -362,7 +371,9 @@ function renderArmorCards() {
       <div class="armor-card-role"></div>
     `;
     card.querySelector('.armor-card-name').textContent = armor.name;
-    card.querySelector('.armor-card-role').textContent = armor.role ?? '';
+    const power = SUIT_POWERS[powerKey(armor)];
+    card.querySelector('.armor-card-role').textContent = power ? 'Z / ' + power.name : armor.role ?? '';
+    card.title = armor.role ?? '';
     card.addEventListener('click', () => {
       sound.ensureContext();
       sound.playEquip();
@@ -493,6 +504,7 @@ function openArmoryMenu(standOnPad = true) {
   if (gameState === 'playing' && standOnPad) {
     savedFlightPos = player.position.clone();
     player.cancelOverload();
+    player.powers.cancel(player);
     player.teleportTo(city.spawnPad);
     player.rig.rotation.set(0, 0, 0);
   }
@@ -726,7 +738,7 @@ window.addEventListener('keydown', (e) => {
       if (!e.repeat) player.guard.press(player);
       break;
     case 'KeyZ':
-      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !weaponWheelOpen) player.triggerOverload();
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !weaponWheelOpen) player.powers.start(player);
       break;
     case 'KeyX':
       if (!e.repeat) player.meteor.start(player);
@@ -967,6 +979,9 @@ function processPlayerCombatEvents() {
         hitStopTimer = Math.max(hitStopTimer, 0.068);
       });
       pushStylePopup('SINGULARITY VORTEX', ev.color);
+    } else if (ev.type === 'suitPower') {
+      const count = resolvePower(combat, player, ev);
+      if (!ev.beat) pushStylePopup(SUIT_POWERS[ev.key].name.toUpperCase() + (count > 1 ? ' x' + count : ''), ev.color);
     } else if (ev.type === 'overload') {
       const dir = getAssistedAimPoint().sub(ev.muzzle).normalize();
       const count = combat.fireOverload(ev.muzzle, dir, player.armor.colors.glow);
@@ -1193,15 +1208,15 @@ function updateHUD() {
   meteorStatus.classList.toggle('ready', meteor.ready && !meteor.blocked);
   meteorBar.style.width = pct + '%';
 
-  overloadHud.classList.toggle('hidden', !player.hasOverload);
-  if (player.hasOverload) {
-    const charging = player.overloadActive && !player.unibeamFired;
-    const ready = player.overloadCooldown <= 0;
-    const powerLabel = charging ? 'CHARGING' : ready ? 'READY' : Math.ceil(player.overloadCooldown) + 's';
-    if (overloadStatus.textContent !== powerLabel) overloadStatus.textContent = powerLabel;
-    overloadHud.classList.toggle('ready', ready);
-    overloadHud.classList.toggle('charging', charging);
-  }
+  const key = powerKey(player.armor);
+  const remaining = player.hasOverload ? player.overloadCooldown : player.powers.cooldowns.get(key) || 0;
+  const charging = player.hasOverload ? player.overloadActive && !player.unibeamFired : player.powers.cast?.beat === 0;
+  const needsGround = key === 'titan' && !player.grounded;
+  const powerLabel = charging ? 'CHARGING' : player.powers.cloak ? 'CLOAK ' + Math.ceil(player.powers.cloak) + 's'
+    : remaining ? Math.ceil(remaining) + 's' : needsGround ? 'LAND FIRST' : 'READY';
+  if (powerStatus.textContent !== powerLabel) powerStatus.textContent = powerLabel;
+  powerHud.classList.toggle('ready', !remaining && !needsGround);
+  powerHud.classList.toggle('charging', charging);
 
   const corePct = Math.round((waves.coreHp / waves.coreMaxHp) * 100);
   hudCoreText.textContent = `${corePct}%`;

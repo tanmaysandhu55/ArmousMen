@@ -211,6 +211,7 @@ export class ProceduralAnimator {
       unibeamProgress = 0,
       unibeamActive = false,
       overloading = false,
+      powerCast = null,
       missileProgress = 0,
       missileActive = false,
       meteorPhase = null,
@@ -1064,6 +1065,80 @@ export class ProceduralAnimator {
     }
 
     // -------------------------------------------------------------------------
+    // Shape the wind-up and recovery around the same clock as each hit.
+    if (powerCast && !isDying) {
+      const { key, cfg, age } = powerCast;
+      const last = cfg.charge + (cfg.dash || 0) + ((cfg.beats || 1) - 1) * (cfg.interval || 0);
+      const weight = smoothstep(0, cfg.charge * 0.65, age) * (1 - smoothstep(last + 0.06, last + 0.24, age));
+      const open = smoothstep(cfg.charge - 0.09, cfg.charge + 0.04, age);
+      const swing = cfg.beats ? Math.cos((age - cfg.charge) * Math.PI / cfg.interval) : 0;
+      let left, right, spread, pitch = 0, twist = 0;
+      switch (key) {
+        case 'Shogun':
+          left = -0.6; right = -1.4; spread = -0.55 + 2.1 * open;
+          pitch = 0.5; twist = -0.9 + 1.75 * open;
+          tHeadY -= twist * weight * 0.62;
+          tPelvisY -= 0.2 * weight;
+          tHipL = THREE.MathUtils.lerp(tHipL, -1.26, weight);
+          tKneeL = THREE.MathUtils.lerp(tKneeL, 1.28, weight);
+          tHipR = THREE.MathUtils.lerp(tHipR, 0.42, weight);
+          tKneeR = THREE.MathUtils.lerp(tKneeR, 0.45, weight);
+          break;
+        case 'Oni':
+          left = right = -0.86 + open; spread = 0.12 + open * 1.22;
+          pitch = -0.32 + 0.94 * open;
+          tPelvisY -= 0.14 * weight;
+          tHipL -= 0.98 * weight;
+          tKneeL += 1.07 * weight;
+          tKneeR += 0.73 * weight;
+          break;
+        case 'Tsuru':
+          left = -1.2 + swing; right = -1.2 - swing; spread = 0.97;
+          twist = swing * 0.76;
+          tHipL = THREE.MathUtils.lerp(tHipL, -1.34, weight);
+          tKneeL = THREE.MathUtils.lerp(tKneeL, 2.05, weight);
+          tPelvisYaw += weight * 0.46 * swing;
+          break;
+        case 'Raijin':
+          left = -1.9 + 0.95 * swing; right = -1.9 - 0.95 * swing;
+          spread = 0.64; twist = -0.36 * swing;
+          tPelvisY -= 0.12 * weight;
+          tHipR -= 0.91 * weight;
+          tKneeR += 1.04 * weight;
+          tKneeL += 0.65 * weight;
+          break;
+        case 'titan':
+          left = right = -2.66 + 2.42 * open; spread = 0.23;
+          pitch = -0.26 + 1.22 * open;
+          tPelvisY -= 0.31 * weight * open;
+          tHipL -= 1.26 * weight * open;
+          tHipR -= 0.14 * weight * open;
+          tKneeL += 0.86 * weight * open;
+          tKneeR += 0.86 * weight * open;
+          break;
+        case 'nighthawk':
+          left = right = -1.12; spread = -0.59; pitch = 0.36;
+          break;
+        case 'interceptor':
+          left = -1.5; right = 0.8; spread = 0.37; pitch = 0.52;
+          break;
+        case 'starburst':
+          left = right = -2.85 + 2.1 * open; spread = 1.42 * open; pitch = -0.31;
+          break;
+        case 'sentinel':
+          left = right = -0.5 - 1.1 * open; spread = 1.52 - 1.23 * open; pitch = 0.17;
+          break;
+      }
+      tArmLX = THREE.MathUtils.lerp(tArmLX, left, weight);
+      tArmRX = THREE.MathUtils.lerp(tArmRX, right, weight);
+      tArmLZ = THREE.MathUtils.lerp(tArmLZ, -spread, weight);
+      tArmRZ = THREE.MathUtils.lerp(tArmRZ, spread, weight);
+      tElbowL = THREE.MathUtils.lerp(tElbowL, -0.88 + 0.65 * open, weight);
+      tElbowR = THREE.MathUtils.lerp(tElbowR, -0.88 + 0.65 * open, weight);
+      tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, pitch, weight);
+      tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, twist, weight);
+    }
+
     // 9. UNIFIED SPRING-DAMPED SOLVER (smooth zero-snap integration)
     // -------------------------------------------------------------------------
     const s = this.springs;
@@ -1165,21 +1240,24 @@ export class ProceduralAnimator {
       }
     }
 
+    const drawBlade = powerCast?.key === 'Shogun' && powerCast.age >= powerCast.cfg.charge * 0.7;
+    if (parts.armR.katana) parts.armR.katana.visible = Boolean(drawBlade && !isDying);
+    const twinBlades = powerCast?.key === 'Tsuru';
     // Energy Blades appear along active strike forearms during melee combos
-    const showBladeL = !isDying && (meleeMode === 'jab' || meleeMode === 'heavy' || meleeMode === 'spin');
-    const showBladeR = !isDying && (meleeMode === 'cross' || meleeMode === 'heavy' || meleeMode === 'spin');
+    const showBladeL = !isDying && (twinBlades || meleeMode === 'jab' || meleeMode === 'heavy' || meleeMode === 'spin');
+    const showBladeR = !isDying && (twinBlades || meleeMode === 'cross' || meleeMode === 'heavy' || meleeMode === 'spin');
     if (parts.armL.blade) {
       parts.armL.blade.visible = showBladeL;
       if (showBladeL) {
         const sc = 0.55 + 0.65 * Math.sin(clamp01(meleeProgress) * Math.PI);
-        parts.armL.blade.scale.set(1, sc, 1);
+        parts.armL.blade.scale.set(1, twinBlades ? 1.2 : sc, 1);
       }
     }
     if (parts.armR.blade) {
       parts.armR.blade.visible = showBladeR;
       if (showBladeR) {
         const sc = 0.55 + 0.65 * Math.sin(clamp01(meleeProgress) * Math.PI);
-        parts.armR.blade.scale.set(1, sc, 1);
+        parts.armR.blade.scale.set(1, twinBlades ? 1.2 : sc, 1);
       }
     }
 

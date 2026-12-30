@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { advancePowerEffects, modifyPowerDamage } from './powerCombat.js';
 import { BotWrecks } from './botWrecks.js';
 import { BotModels, poseBot } from './botRig.js';
 import { PalmLaser } from './palmLaser.js';
@@ -363,6 +364,7 @@ export class CombatManager {
 
   damageEnemy(enemy, amount, hitPoint, colorHex, knockVel = null, earnsCharge = true, attack = 'blast') {
     if (this.cinematics?.active || enemy.hp <= 0 || amount <= 0) return;
+    amount = modifyPowerDamage(this, enemy, amount, attack);
     if (earnsCharge) this.meteor?.gain(METEOR.perHit);
     if (enemy.brain?.state === 'block') {
       amount *= 1 - RIVAL.blockedFraction;
@@ -383,6 +385,9 @@ export class CombatManager {
 
   update(dt, player, spireCenter, camera, callbacks) {
     if (this.cinematics?.active) return;
+    for (const e of this.enemies) {
+      if (e.hp > 0 && (e.solarTicks || e.frozen || e.roarTime)) advancePowerEffects(this, e, dt);
+    }
     if (this.shockwave) this._advanceShockwave(dt);
     // Update player projectiles
     for (let i = this.playerProjectiles.length - 1; i >= 0; i--) {
@@ -530,7 +535,7 @@ export class CombatManager {
 
       // AI orbit & attack either Spire or Player at Sunset City rooftop/skyline elevation
       e.orbitAngle += dt * (e.type === 'interceptor' ? 0.85 : 0.42);
-      const focusPos = e.targetMode === 'spire' ? spireCenter : player.position;
+      const focusPos = e.targetMode === 'spire' || player.powers?.cloak ? spireCenter : player.position;
       const orbitDist = e.type === 'dreadnought' ? 56 : e.type === 'gunship' ? 42 : 32;
       const minAltitude = Math.max(4, spireCenter.y - 4);
       const desiredPos = new THREE.Vector3(
@@ -567,7 +572,7 @@ export class CombatManager {
           e.warnMesh.visible = false;
           e.fireTimer = e.cfg.fireInterval * (0.85 + Math.random() * 0.3);
           const targetPos =
-            e.mesh.position.distanceTo(player.position) < 95 ? player.position : spireCenter;
+            !player.powers?.cloak && e.mesh.position.distanceTo(player.position) < 95 ? player.position : spireCenter;
           this._fireEnemyBolt(e, targetPos);
           e.bot.kick = 1;
         }
@@ -591,7 +596,7 @@ export class CombatManager {
         this._removeProj(this.enemyProjectiles, i);
         continue;
       }
-      const playerTime = hitTime(p.mesh.position, p.vel, dt, playerCenter, 2.2);
+      const playerTime = player.powers?.cloak ? Infinity : hitTime(p.mesh.position, p.vel, dt, playerCenter, 2.2);
       const coreTime = p.source?.practice ? Infinity : hitTime(p.mesh.position, p.vel, dt, spireCenter, 12.5);
       p.mesh.position.addScaledVector(p.vel, Math.min(dt, playerTime, coreTime));
       if (playerTime <= dt && playerTime <= coreTime) {
@@ -652,6 +657,7 @@ export class CombatManager {
   resolveEnemyHit(player, source, damage, point, direction, contactTime = 0, attack = null) {
     if (this.cinematics?.active) return 'paused';
     const glow = player.armor?.colors?.glow || '#5ce1ff';
+    if (player.powers?.cloak > 0) return 'cloaked';
     if (player.dodgeInvulnTimer > 0) {
       this.vfx.spawnSpark(point, glow, 5);
       return 'dodge';
@@ -768,6 +774,7 @@ export class CombatManager {
   }
 
   clear() {
+    this.cloakOwner = null;
     this.cinematics?.cancel();
     this.palmLaser.clear();
     this.shockwave = null;

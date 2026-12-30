@@ -91,14 +91,14 @@ export const samuraiColors={
   Raijin:palette('#303969','#a8afb9','#18162c','#9025ff')
 };
 
-// Cosmetic Vanguard variants retain the original frame, stats and sockets.
+// Samurai share Vanguard stats and sockets. Each design has its own power.
 // Store the design on the frame so Save Suit can assign a new ID safely.
 const vanguard = ARMOR_PRESETS.find(preset => preset.id === 'mk4-vanguard');
 export const SAMURAI_PRESETS = Object.entries(samuraiColors).map(([design, colors]) => ({
   ...vanguard,
   id: 'samurai-' + design.toLowerCase(),
   name: design.toUpperCase(),
-  role: 'Samurai / Vanguard',
+  role: `Samurai / ${design}`,
   frame: { ...vanguard.frame, design },
   colors,
 }));

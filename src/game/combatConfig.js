@@ -37,6 +37,35 @@ export const OVERLOAD = {
   damage: 240,
 };
 
+// Each power has a separate cooldown. Variants and their custom paint
+// jobs resolve the same key so switching paint cannot bypass a cooldown.
+export const SUIT_POWERS = {
+  vanguard: { ...OVERLOAD, name: 'Overload Beam', icon: 'M12 1 22 7v10l-10 6-10-6V7zM5 12h14M7 8l10 8M7 16l10-8' },
+  interceptor: { name: 'Chain Lightning', icon: 'M14 2 4 14h7l-1 8 10-13h-7z',
+    charge: 0.22, cooldown: 12, damage: 125, range: 70, jump: 36, targets: 5, dash: 0.18, speed: 85, pitch: 850 },
+  titan: { name: 'Quake Slam', icon: 'M3 4h18v7H3zM10 11v6h4v-6M2 18l5 3 2-2m6 0 2 2 5-3',
+    charge: 0.45, cooldown: 13, damage: 185, range: 38, lift: 54, pitch: 82 },
+  nighthawk: { name: 'Phase Cloak', icon: 'M4 18 6 8l6-6 6 6 2 10-8 4zM8 13l4 2 4-2',
+    charge: 0.25, cooldown: 16, duration: 5, multiplier: 3, pitch: 340 },
+  starburst: { name: 'Solar Nova', icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+    charge: 0.4, cooldown: 15, damage: 75, range: 42, burn: 24, ticks: 4, interval: 0.5, pitch: 480 },
+  sentinel: { name: 'Cryo Burst', icon: 'M12 1v22M3 6l18 12M3 18 21 6M8 3l4 4 4-4M8 21l4-4 4 4',
+    charge: 0.36, cooldown: 17, damage: 25, range: 36, freeze: 3, bossFreeze: 1, bossShatter: 100, pitch: 1250 },
+  Shogun: { name: 'Iaijutsu', icon: 'M3 21l7-7m-5-2 7 7M8 14 21 2q-1 7-11 14',
+    charge: 0.28, cooldown: 9, damage: 245, dash: 0.2, speed: 110, radius: 6, reach: 7, pitch: 1050 },
+  Oni: { name: 'Demon Roar', icon: 'M3 2l6 6h6l6-6-2 13-7 7-7-7zM6 11l4 2m8-2-4 2M9 17h6',
+    charge: 0.42, cooldown: 14, damage: 110, range: 44, stun: 2.1, push: 32, cone: 0.42, pitch: 110 },
+  Tsuru: { name: 'Crane Dance', icon: 'M12 20 2 5l8 4 2 5 2-5 8-4zM2 11l5 5m15-5-5 5',
+    charge: 0.2, cooldown: 10, damage: 84, range: 32, beats: 3, interval: 0.19, pitch: 720 },
+  Raijin: { name: 'Thunder Drums', icon: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M13 5l-5 8h4l-1 6 6-9h-5z',
+    charge: 0.38, cooldown: 16, damage: 76, range: 56, targets: 3, beats: 3, interval: 0.34, pitch: 155 },
+};
+
+export function powerKey(armor) {
+  const key = armor?.frame?.design || armor?.frame?.silhouette;
+  return Object.hasOwn(SUIT_POWERS, key) ? key : null;
+}
+
 export const COMBAT = {
   unibeamCooldown: 6.5,
   missileCooldown: 4.5,

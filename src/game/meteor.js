@@ -29,7 +29,7 @@ export class MeteorSlam {
 
   start(player) {
     if (
-      !this.ready ||
+      !this.ready || player.powers?.cast ||
       !player.armor ||
       player.hp <= 0 ||
       player.isDying ||

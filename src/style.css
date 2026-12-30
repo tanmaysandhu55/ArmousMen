@@ -221,10 +221,10 @@ body,
   width: 0;
   background: linear-gradient(90deg, #fb643b, #ffda72);
 }
-#overload-hud { align-items: center; margin: 0; }
-#overload-hud svg { vertical-align: middle; color: #ffcf6c; }
-#overload-hud.ready { color: #8cecff; }
-#overload-hud.charging { color: #ffdf82; text-shadow: 0 0 8px #ff8e37; }
+#power-hud { align-items: center; margin: 0; }
+#power-hud svg { vertical-align: middle; color: #ffcf6c; }
+#power-hud.ready { color: #8cecff; }
+#power-hud.charging { color: #ffdf82; text-shadow: 0 0 8px #ff8e37; }
 
 #meteor-status.ready {
   color: #ffdf82;

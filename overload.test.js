@@ -67,8 +67,10 @@ test('Vanguard family only, no charge while guarding, no swap exploit or ghost s
   }
   for (const armor of SAMURAI_PRESETS) {
     p.applyArmor({ ...armor, id: 'custom-' + armor.id });
-    assert.equal(p.hasOverload, true);
+    assert.equal(p.hasOverload, false);
+    assert.equal(p.triggerOverload(), false);
   }
+  p.applyArmor(ARMOR_PRESETS[0]);
   p.guard.press(p);
   assert.ok(!p.triggerOverload());
   p.guard.release();

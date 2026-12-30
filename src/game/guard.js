@@ -44,7 +44,7 @@ export class Guard {
       !this.exhausted &&
       !player.isDying &&
       player.hp > 0 &&
-      !player.meteor?.phase &&
+      !player.meteor?.phase && !player.powers?.cast &&
       !player.aerialSlamActive &&
       player.meleeTimer <= 0 &&
       player.dodgeTimer <= 0 &&

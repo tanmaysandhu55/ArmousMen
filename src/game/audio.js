@@ -101,6 +101,16 @@ class SoundEngine {
     osc.stop(now + 0.13);
   }
 
+  playSuitPower(cfg, charging, beat = 0) {
+    const pitch = cfg.pitch * (1 + beat * 0.12);
+    if (charging) {
+      this._powerSweep('triangle', pitch * 0.4, pitch * 1.5, cfg.charge, 0.15);
+    } else {
+      this._powerSweep(pitch > 500 ? 'triangle' : 'sawtooth', pitch * 1.7, pitch * 0.36, 0.21, 0.19);
+      this._powerSweep('sine', pitch * 0.78, pitch * 0.24, 0.33, 0.28);
+    }
+  }
+
   playOverloadCharge(duration) {
     this._powerSweep('sine', 95, 830, duration, 0.14);
     this._powerSweep('triangle', 105, 835, duration, 0.07);

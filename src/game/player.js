@@ -1,3 +1,4 @@
+import { SuitPowers } from './suitPowers.js';
 import { MeteorSlam } from './meteor.js';
 import { Guard } from './guard.js';
 import { COMBAT, OVERLOAD, GUARD, LANDING_TIERS, MULTIVERSE } from './combatConfig.js';
@@ -109,6 +110,7 @@ export class IronManPlayer {
     this.takeoffFrames = 0;
 
     this.armor = null;
+    this.powers = new SuitPowers();
     this.hp = 120;
     this.maxHp = 120;
     this.energy = 100;
@@ -215,7 +217,10 @@ export class IronManPlayer {
   }
 
   applyArmor(armor, playAssembly = false, playVisor = false) {
-    if (this.armor?.id !== armor.id) this.cancelOverload();
+    if (this.armor?.id !== armor.id) {
+      this.cancelOverload();
+      this.powers.cancel(this);
+    }
     this.armor = armor;
     this.vfxProfile = getSuitVfxProfile(armor);
     applySuitAppearance(this.rig, this.materials, this.parts, armor.colors, armor.frame);
@@ -279,6 +284,8 @@ export class IronManPlayer {
   }
 
   reset(spawnPos) {
+    this.powers.cancel(this);
+    this.powers.cooldowns.clear();
     this.spawnPos.copy(spawnPos);
     this.rig.visible = true;
     this.position.copy(spawnPos);
@@ -377,6 +384,7 @@ export class IronManPlayer {
   startDeathSequence() {
     if (this.isDying) return;
     this.cancelOverload();
+    this.powers.cancel(this);
     this.isDying = true;
     this.guard.reset();
     this.meteor.reset();
@@ -543,7 +551,7 @@ export class IronManPlayer {
   }
 
   get hasOverload() {
-    return this.armor?.frame?.silhouette === 'vanguard';
+    return this.armor?.frame?.silhouette === 'vanguard' && !this.armor.frame.design;
   }
 
   cancelOverload() {
@@ -580,7 +588,7 @@ export class IronManPlayer {
   }
 
   triggerUnibeam() {
-    if (this.meteor.phase) return false;
+    if (this.meteor.phase || this.powers.cast) return false;
     if (this.guard.active) return false;
     if (this.isDying || this.unibeamCooldown > 0 || this.unibeamAnimTimer > 0) return false;
     this.unibeamCooldown = this.unibeamMaxCd;
@@ -598,7 +606,7 @@ export class IronManPlayer {
   }
 
   triggerMissiles(targets = null) {
-    if (this.meteor.phase) return false;
+    if (this.meteor.phase || this.powers.cast) return false;
     if (this.guard.active) return false;
     if (this.isDying || this.missileCooldown > 0 || this.missileAnimTimer > 0) return false;
     this.missileCooldown = this.missileMaxCd;
@@ -609,7 +617,7 @@ export class IronManPlayer {
   }
 
   triggerSingularity(camera) {
-    if (this.meteor.phase) return false;
+    if (this.meteor.phase || this.powers.cast) return false;
     if (this.guard.active) return false;
     if (this.isDying || this.singularityCooldown > 0) return false;
     this.singularityCooldown = this.singularityMaxCd;
@@ -645,7 +653,7 @@ export class IronManPlayer {
   }
 
   triggerMelee(input, targetEnemy = null) {
-    if (this.meteor.phase) return false;
+    if (this.meteor.phase || this.powers.cast) return false;
     if (this.guard.active) return false;
     if (this.isDying || !this.armor) return false;
     if (this.aerialSlamActive || this.dodgeTimer > 0.08) return false;
@@ -749,7 +757,7 @@ export class IronManPlayer {
   }
 
   triggerDodge(input) {
-    if (this.meteor.phase) return false;
+    if (this.meteor.phase || this.powers.cast) return false;
     if (this.isDying || !this.armor) return false;
     if (this.dodgeCooldown > 0 || this.dodgeTimer > 0) return false;
 
@@ -800,6 +808,7 @@ export class IronManPlayer {
 
     const cfg = CHARACTER_PHYSICS_CONFIG;
     this.prevPhysicsPos.copy(this.currPhysicsPos);
+    this.powers.tick(this, dt);
 
     this.repulsorCooldown = Math.max(0, this.repulsorCooldown - dt);
     this.repulsorRecoilL = Math.max(0, this.repulsorRecoilL - dt * 6.5);
@@ -1102,6 +1111,7 @@ export class IronManPlayer {
       z: this.velocity.z * dt,
     };
 
+    this.powers.move(desiredMove);
     const allowSnapAndStep =
       !this.jetFlight && this.takeoffFrames === 0 && !this.takeoffPendingLift && this.velocity.y <= 0.1;
     const result = this.physics
@@ -1126,7 +1136,7 @@ export class IronManPlayer {
     const horizDistMoved = Math.hypot(result.x, result.z);
 
     const horizDrop = Math.hypot(this.velocity.x - actualVx, this.velocity.z - actualVz);
-    if (!this.meteor.phase && horizDrop > 24 && !this.grounded && !this.isDying) {
+    if (!this.powers.cast?.dashStep && !this.meteor.phase && horizDrop > 24 && !this.grounded && !this.isDying) {
       this.cameraShake = Math.max(this.cameraShake, 0.35);
       this.stumbleTimer = 0.28;
       this.vfx.spawnSpark(
@@ -1136,8 +1146,10 @@ export class IronManPlayer {
       );
     }
 
-    this.velocity.x = actualVx;
-    this.velocity.z = actualVz;
+    if (!this.powers.cast?.dashStep) {
+      this.velocity.x = actualVx;
+      this.velocity.z = actualVz;
+    }
     if (this.jetFlight || !result.grounded) {
       this.velocity.y = actualVy;
     }
@@ -1390,6 +1402,7 @@ export class IronManPlayer {
         repulsorWhipR: this.repulsorWhipR,
         unibeamProgress: this.chestProgress,
         overloading: this.overloadActive,
+        powerCast: this.powers.cast,
         unibeamActive: this.unibeamAnimTimer > 0,
         missileProgress: this.missileAnimTimer > 0 ? 1 - this.missileAnimTimer / 0.46 : 0,
         missileActive: this.missileAnimTimer > 0,
@@ -1441,6 +1454,8 @@ export class IronManPlayer {
       this.materials
     );
 
+    this.powers.afterPose(this);
+
     // Sample after animation. In a multi-step frame the rendered root can
     // still be several metres behind the physics capsule during fast flight.
     if (this.overloadActive && !this.unibeamFired && !this.isDying && this.unibeamAnimTimer <= OVERLOAD.release + 1e-9) {
@@ -1463,7 +1478,7 @@ export class IronManPlayer {
       this.grounded ? 0 : speed
     );
 
-    if (!this.grounded && (speed > 2.0 || this.jetFlight || this.dodgeTimer > 0)) {
+    if (!this.powers.cloak && !this.grounded && (speed > 2.0 || this.jetFlight || this.dodgeTimer > 0)) {
       this.trailTimer += dt;
       const interval = this.boosting || this.dodgeTimer > 0 ? 0.016 : speed > 12 ? 0.032 : 0.06;
       if (this.trailTimer >= interval) {

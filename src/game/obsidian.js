@@ -132,8 +132,10 @@ function fire(combat, e, contactTime) {
 export function updateObsidian(combat, e, player, dt) {
   const b = e.brain;
   const pos = e.mesh.position;
-  b.target.copy(player.position);
-  b.target.y += 1.3;
+  if (!player.powers?.cloak) {
+    b.target.copy(player.position);
+    b.target.y += 1.3;
+  }
   b.age += dt;
   e.hitFlash = Math.max(0, e.hitFlash - dt);
   if (!b.enraged && e.hp < e.maxHp * 0.5) {
@@ -170,7 +172,7 @@ export function updateObsidian(combat, e, player, dt) {
       .clampLength(0, e.cfg.speed * speed);
     pos.addScaledVector(e.vel, dt);
     e.mesh.lookAt(b.target);
-    if (!b.time && distance <= 46 && distance > 9 && !player.isDying && player.hp > 0) {
+    if (!b.time && !player.powers?.cloak && distance <= 46 && distance > 9 && !player.isDying && player.hp > 0) {
       b.attack = b.next;
       b.next = b.attack === 'blast' ? 'dash' : b.attack === 'dash' && b.enraged ? 'beam' : 'blast';
       b.locked.copy(b.target);
