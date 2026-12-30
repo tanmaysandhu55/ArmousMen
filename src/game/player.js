@@ -6,6 +6,7 @@ import {
   buildSculptedSuitRig,
   applySuitAppearance,
   updateArmorAssembly,
+  setInspectionStance,
   getSuitVfxProfile,
 } from './suitModel.js';
 import { CHARACTER_PHYSICS_CONFIG } from './physics.js';
@@ -215,7 +216,7 @@ export class IronManPlayer {
     this.armor = armor;
     this.vfxProfile = getSuitVfxProfile(armor);
     applySuitAppearance(this.rig, this.materials, this.parts, armor.colors, armor.frame);
-    this.vanguard?.select(armor.frame?.silhouette === 'vanguard');
+    this.vanguard?.select(armor.frame?.silhouette === 'vanguard', armor.frame?.design);
     this.coreLight.color.set('#fff6eb');
     this.backLight.color.set(this.vfxProfile.blastColor || armor.colors.glow);
 
@@ -249,6 +250,12 @@ export class IronManPlayer {
     if (this.boostChainTimer <= 0) return false;
     this.boostChainTimer = 0;
     return true;
+  }
+
+  stepArmoryIdle(dt) {
+    this.animator.updateIdle(dt, this.parts, this.rig, this.materials);
+    if (this.armor?.frame?.design) setInspectionStance(this.parts);
+    this.stepArmorAssembly(dt);
   }
 
   stepArmorAssembly(dt) {

@@ -9,7 +9,7 @@ import { DestructibleManager } from './game/destructibles.js';
 import * as THREE from 'three';
 import './style.css';
 import {
-  ARMOR_PRESETS,
+  ARMOR_PRESETS, SAMURAI_PRESETS,
   cloneArmor,
   loadCustomArmors,
   saveCustomArmors,
@@ -307,7 +307,7 @@ let selectedId = loadSelectedArmorId();
 let workingArmor = null;
 
 function getAllArmors() {
-  return [...ARMOR_PRESETS, ...customArmors];
+  return [...ARMOR_PRESETS, ...SAMURAI_PRESETS, ...customArmors];
 }
 
 function selectArmorById(id, playAssembly = true) {
@@ -318,6 +318,7 @@ function selectArmorById(id, playAssembly = true) {
   workingArmor = cloneArmor(found);
   syncArmorUI();
   player.applyArmor(workingArmor, playAssembly);
+  hallOfArmor.displayArmor(workingArmor);
   hallOfArmor.triggerSwapPulse(workingArmor.colors.glow);
 }
 
@@ -396,6 +397,7 @@ function onLiveColorChange() {
   workingArmor.colors.accent = pickAccent.value;
   workingArmor.colors.glow = pickGlow.value;
   player.applyArmor(workingArmor);
+  hallOfArmor.displayArmor(workingArmor);
 }
 
 pickPrimary.addEventListener('input', onLiveColorChange);
@@ -1505,8 +1507,7 @@ function animate() {
       }
     }
     if (gameState === 'menu') {
-      player.animator.updateIdle(dt, player.parts, player.rig, player.materials);
-      player.stepArmorAssembly(dt);
+      player.stepArmoryIdle(dt);
     }
     boostDashWeight = THREE.MathUtils.lerp(boostDashWeight, 0, 1 - Math.exp(-10 * dt));
     if (city.stage?.u?.extra && city.stage?.u?.dash) {
@@ -1558,7 +1559,9 @@ async function boot() {
     createSwingverseWorld(canvas, (frac) => {
       waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
     }),
-    loadVanguard(),
+    loadVanguard(null, Object.fromEntries(SAMURAI_PRESETS.map(({ frame }) => [
+      frame.design, import.meta.env.BASE_URL + 'models/samurai/' + frame.design + '.glb',
+    ]))),
   ]);
   bannerTimer = 0.8;
 

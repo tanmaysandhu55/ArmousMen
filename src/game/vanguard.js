@@ -1,3 +1,4 @@
+import { finishSamurai } from './samuraiFinish.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -56,34 +57,55 @@ function legacyPlates(parts) {
   return plates;
 }
 
-// One decoded asset supplies both the worn suit and its display bay. They
-// share immutable bind data and vertex buffers, but animate independently.
-export async function loadVanguard(bytes) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = bytes ? await loader.parseAsync(bytes, '') :
-    await loader.loadAsync(import.meta.env.BASE_URL + 'models/vanguard.glb?v=vector');
-  const surfaces = [];
-  gltf.scene.traverse((mesh) => {
-    if (mesh.isSkinnedMesh) surfaces.push(mesh);
+const channels = ['primary', 'secondary', 'accent', 'glow', 'visor'];
+
+async function decodeSkin(loader, input, name) {
+  const gltf = typeof input === 'string'
+    ? await loader.loadAsync(input)
+    : await loader.parseAsync(input, '');
+  const meshes = new Map();
+  gltf.scene.traverse(mesh => {
+    if (mesh.isSkinnedMesh) meshes.set(mesh.material.name, mesh);
   });
-  const names = new Set(surfaces.map((mesh) => mesh.material.name));
-  const required = ['primary', 'secondary', 'accent', 'glow', 'visor'];
-  if (surfaces.length !== required.length || required.some((key) => !names.has(key))) {
-    throw new Error('Incomplete Vector GLB skin');
+  if (meshes.size !== channels.length || channels.some(key => !meshes.has(key))) {
+    throw new Error('Incomplete GLB skin for ' + name);
   }
-  const bindPose = surfaces[0].skeleton;
-  const scratches = wornMetal();
-  // The tinted optical coating stays smooth and independent of custom paint.
-  const visor = surfaces.find((m) => m.material.name === 'visor').material;
+  const surfaces = channels.map(key => meshes.get(key));
+  const visor = meshes.get('visor').material;
   visor.envMapIntensity = 1.4;
+  return { name, surfaces, visor, bindPose: surfaces[0].skeleton };
+}
+
+// Share the decoded meshes across the bay and player. Each rig has only one
+// live skeleton and five skinned meshes, regardless of the number of designs.
+export async function loadVanguard(bytes, variants = {}) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [base, ...others] = await Promise.all([
+    decodeSkin(loader, bytes || import.meta.env.BASE_URL + 'models/vanguard.glb?v=vector', 'Vanguard'),
+    ...Object.entries(variants).map(([name, input]) => decodeSkin(loader, input, name)),
+  ]);
+  const { bindPose } = base;
+  const designs = new Map([[base.name, base]]);
+  for (const skin of others) {
+    const { bones, boneInverses } = skin.bindPose;
+    if (bones.length !== bindPose.bones.length || bones.some((bone, i) =>
+      bone.name !== bindPose.bones[i].name || !boneInverses[i].equals(bindPose.boneInverses[i])
+    ) || skin.surfaces.some((surface, i) => !surface.bindMatrix.equals(base.surfaces[i].bindMatrix))) {
+      throw new Error('Mismatched Vanguard rig for ' + skin.name);
+    }
+    designs.set(skin.name, skin);
+  }
+  const scratches = wornMetal();
   let lowDetail;
   return {
     setQuality(tier) {
       const low = tier === 'low';
       if (low === lowDetail) return;
       lowDetail = low;
-      for (const m of surfaces) {
-        m.geometry.setDrawRange(0, low ? m.userData.baseCount : m.geometry.index.count);
+      for (const { surfaces } of designs.values()) {
+        for (const m of surfaces) {
+          m.geometry.setDrawRange(0, low ? m.userData.baseCount : m.geometry.index.count);
+        }
       }
     },
     attach({ rig, parts, materials }) {
@@ -94,32 +116,59 @@ export async function loadVanguard(bytes) {
       });
       const skeleton = new T.Skeleton(joints, bindPose.boneInverses);
       const original = legacyPlates(parts);
-      const finish = materials.primary.roughnessMap;
+      // Restore only surface properties. Paint, glow and damage flashes
+      // continue to be driven by the player's shared animated materials.
+      const finishes = ['primary', 'secondary', 'accent'].map(key => {
+        const material = materials[key];
+        const { roughnessMap, roughness, metalness, bumpMap, bumpScale,
+          envMapIntensity, onBeforeCompile, vertexColors } = material;
+        return [material, { roughnessMap, roughness, metalness, bumpMap, bumpScale,
+          envMapIntensity, onBeforeCompile, vertexColors }];
+      });
       const model = new T.Group();
-      model.name = 'Vanguard';
-      for (const source of surfaces) {
-        const material = source.material.name === 'visor' ? visor : materials[source.material.name];
+      model.name = base.name;
+      for (const source of base.surfaces) {
+        const material = source.material.name === 'visor' ? base.visor : materials[source.material.name];
         const skin = new T.SkinnedMesh(source.geometry, material);
         skin.name = source.name;
         skin.bind(skeleton, source.bindMatrix);
         skin.castShadow = material !== materials.glow;
         skin.userData.dynamic = true;
-        // Conservative bounds cover flight and assembly without CPU skinning.
         skin.boundingSphere = new T.Sphere(new T.Vector3(0, 1.1, 0), 2.5);
         model.add(skin);
       }
       model.visible = false;
       rig.add(model);
+      let current = base;
       return {
         model,
-        select(enabled) {
-          if (model.visible === enabled) return;
+        select(enabled, design) {
+          const next = enabled ? designs.get(design) ?? base : base;
+          if (model.visible === enabled && current === next) return;
           model.visible = enabled;
           for (const [node, visible] of original) node.visible = !enabled && visible;
-          for (const key of ['primary', 'secondary', 'accent']) {
-            materials[key].roughnessMap = enabled ? scratches : finish;
+          if (current !== next) {
+            model.name = next.name;
+            next.surfaces.forEach((source, i) => {
+              const mesh = model.children[i];
+              mesh.geometry = source.geometry;
+              mesh.name = source.name;
+              mesh.boundingBox = null;
+              if (channels[i] === 'visor') mesh.material = next.visor;
+            });
           }
-          rig.userData.shadowVariant = enabled ? 'vanguard' : 'standard';
+          if (next !== base) {
+            finishSamurai(model, materials, next.name);
+          } else {
+            for (const [material, finish] of finishes) {
+              Object.assign(material, finish);
+              if (enabled) material.roughnessMap = scratches;
+              if (current !== base) material.needsUpdate = true;
+            }
+            for (const mesh of model.children) mesh.receiveShadow = false;
+          }
+          current = next;
+          rig.userData.shadowVariant = enabled ? next.name.toLowerCase() : 'standard';
         },
       };
     },

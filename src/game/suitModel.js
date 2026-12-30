@@ -1289,6 +1289,17 @@ export function getSuitVfxProfile(armor) {
   };
 }
 
+// The wide skirt guards need clearance in the armory. Static displays
+// return to their bind pose when the original Vanguard is selected.
+export function setInspectionStance({ armL, armR, legL, legR }, wide = true) {
+  armL.shoulder.rotation.z = wide ? -0.151 : 0;
+  armR.shoulder.rotation.z = wide ? 0.158 : 0;
+  legL.leg.rotation.z = wide ? -0.086 : 0;
+  legR.leg.rotation.z = wide ? 0.071 : 0;
+  armL.elbow.rotation.x = wide ? -0.16 : 0;
+  armR.elbow.rotation.x = wide ? -0.125 : 0;
+}
+
 export function applySuitAppearance(rig, materials, parts, colors, frame = {}) {
   materials.primary.color.set(colors.primary);
   materials.secondary.color.set(colors.secondary);

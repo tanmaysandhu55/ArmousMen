@@ -2,13 +2,7 @@ import { fittings } from './tailor.mjs';
 import { addHardware } from './hardware.mjs';
 import { Vector3 } from 'three';
 
-function palette(primary,secondary,accent,glow) { return {primary,secondary,accent,glow}; }
-export const palettes={
-  Shogun:palette('#72171a','#da9f56','#241c26','#ffad20'),
-  Oni:palette('#3c3740','#bc8763','#191625','#ff1805'),
-  Tsuru:palette('#c6c8c9','#dfaa53','#262b42','#02bded'),
-  Raijin:palette('#303969','#a8afb9','#18162c','#9025ff')
-};
+export {samuraiColors as palettes} from '../../src/game/armors.js';
 
 // Coordinates are in the same millimetre bind space as Vanguard, +Z forward.
 export function sculpt(id,tools) {

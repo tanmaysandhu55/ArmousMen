@@ -83,6 +83,26 @@ export const ARMOR_PRESETS = [
   },
 ];
 
+function palette(primary,secondary,accent,glow) { return {primary,secondary,accent,glow}; }
+export const samuraiColors={
+  Shogun:palette('#72171a','#da9f56','#241c26','#ffad20'),
+  Oni:palette('#3c3740','#bc8763','#191625','#ff1805'),
+  Tsuru:palette('#c6c8c9','#dfaa53','#262b42','#02bded'),
+  Raijin:palette('#303969','#a8afb9','#18162c','#9025ff')
+};
+
+// Cosmetic Vanguard variants retain the original frame, stats and sockets.
+// Store the design on the frame so Save Suit can assign a new ID safely.
+const vanguard = ARMOR_PRESETS.find(preset => preset.id === 'mk4-vanguard');
+export const SAMURAI_PRESETS = Object.entries(samuraiColors).map(([design, colors]) => ({
+  ...vanguard,
+  id: 'samurai-' + design.toLowerCase(),
+  name: design.toUpperCase(),
+  role: 'Samurai / Vanguard',
+  frame: { ...vanguard.frame, design },
+  colors,
+}));
+
 export function cloneArmor(armor) {
   return JSON.parse(JSON.stringify(armor));
 }

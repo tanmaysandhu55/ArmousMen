@@ -1,3 +1,4 @@
+import {setInspectionStance} from '../../src/game/suitModel.js';
 import * as T from 'three';
 import {dress} from './finish.mjs';
 import {loadVanguard} from '../../src/game/vanguard.js';
@@ -30,14 +31,7 @@ export async function createPreview(id,colors,bytes) {
       player.consumeCombatEvents();
     }
     if(mode==='idle'||mode==='visor'){
-      // The inspection stance clears the skirt and exposes the bracers.
-      const {armL,armR,legL,legR}=player.parts;
-      armL.shoulder.rotation.z=-.151;
-      armR.shoulder.rotation.z=.158;
-      legL.leg.rotation.z=-.086;
-      legR.leg.rotation.z=.071;
-      armL.elbow.rotation.x=-.16;
-      armR.elbow.rotation.x=-.125;
+      setInspectionStance(player.parts);
     }
     player.rig.rotation.y=0;
   }

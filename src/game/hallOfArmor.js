@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ARMOR_PRESETS } from './armors.js';
-import { buildSculptedSuitRig } from './suitModel.js';
+import { applySuitAppearance, buildSculptedSuitRig, setInspectionStance } from './suitModel.js';
 
 export function buildHallOfArmor(scene, basePos, vanguard = null) {
   const group = new THREE.Group();
@@ -117,6 +117,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
 
   // Semicircle Hall of Armor Display Alcoves behind the pad
   const bayMeshes = [];
+  let displayArmor = () => {};
   const bayPresets = ARMOR_PRESETS.filter((p) => !p.glbUrl);
   const bayCount = bayPresets.length;
   const arcRadius = 11.2;
@@ -182,7 +183,21 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     // Sculpted 3D Suit standing inside the alcove
     const built = buildSculptedSuitRig(preset.colors, preset.frame, false);
     const { rig } = built;
-    if (preset.frame.silhouette === 'vanguard') vanguard?.attach(built).select(true);
+    const display = { id: preset.id, bay, rig, bayRingMat, headerGlow, baseGlow: preset.colors.glow };
+    // Reuse the existing pedestal and collider for all Vanguard finishes.
+    if (preset.frame.silhouette === 'vanguard' && vanguard) {
+      const skin = vanguard.attach(built);
+      skin.select(true);
+      displayArmor = armor => {
+        const active = armor.frame?.silhouette === 'vanguard' ? armor : preset;
+        applySuitAppearance(rig, built.materials, built.parts, active.colors, active.frame);
+        skin.select(true, active.frame.design);
+        setInspectionStance(built.parts, Boolean(active.frame.design));
+        display.id = active.id;
+        display.baseGlow = active.colors.glow;
+        headerGlow.material.color.set(active.colors.glow);
+      };
+    }
     rig.position.set(0, 0.52, 0);
     bay.add(rig);
 
@@ -195,14 +210,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
       radius: 1.65,
       halfHeight: 2.2,
     });
-    bayMeshes.push({
-      id: preset.id,
-      bay,
-      rig,
-      bayRingMat,
-      headerGlow,
-      baseGlow: preset.colors.glow,
-    });
+    bayMeshes.push(display);
   }
 
   // Overhead studio key light + rear rim light so gantry suits pop cleanly with true metallic color
@@ -264,6 +272,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     group,
     colliders,
     padWorldPos: basePos.clone(),
+    displayArmor,
     triggerSwapPulse,
     update,
   };
