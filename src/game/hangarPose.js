@@ -1,3 +1,4 @@
+import { createWeaponShow, drumBeats } from './hangarWeapons.js';
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { createDraw, placeFist, CUT_START, CUT_END } from './katanaDraw.js';
 import { ONI_HIT, SEQUENCES, sequenceKey } from './assemblySequences.js';
@@ -18,6 +19,7 @@ export function createHangarPose(player) {
   const rotations = nodes.map(() => new Quaternion());
   const rest = hip.position.clone();
   const fist = new Vector3();
+  const show = createWeaponShow(player);
   let sword;
   let applied = false;
   let key;
@@ -27,11 +29,13 @@ export function createHangarPose(player) {
     for (let i = 0; i < nodes.length; i++) nodes[i].quaternion.copy(rotations[i]);
     hip.position.copy(rest);
     if (key === 'Shogun') sword.reset();
+    player.weapons.hide();
     applied = false;
   }
 
   function start() {
     restore();
+    show.reset();
     key = sequenceKey(player.armor);
     if (key === 'Shogun') sword ??= createDraw(player);
     player.startArmorAssembly(SEQUENCES[key].seconds);
@@ -182,7 +186,7 @@ export function createHangarPose(player) {
         break;
       }
       case 'Raijin': {
-        const beat = Math.cos((t - 0.5) * Math.PI / 0.14) * rise;
+        const beat = Math.cos((t - drumBeats[0]) * Math.PI / (drumBeats[1] - drumBeats[0])) * rise;
         brace(0.29 * rise, 0.2 * rise);
         arm(left, -1.56 * rise + beat, 0.56 * rise, 0.52 * rise);
         arm(right, -1.56 * rise - beat, 0.56 * rise, 0.52 * rise);
@@ -191,6 +195,7 @@ export function createHangarPose(player) {
         break;
       }
     }
+    show.apply(key, t);
   }
 
   return { start, restore, apply, get key() { return key; } };

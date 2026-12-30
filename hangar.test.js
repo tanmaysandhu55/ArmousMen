@@ -328,3 +328,94 @@ test('Oni plants both boots and strikes the deck with both fists on the shockwav
   }
   pose.restore();
 });
+
+test('Hall weapons track the hands, replay once per cue and release cleanly on a suit change', () => {
+  const p = player(), pose = createHangarPose(p);
+  const sounds = [];
+  p.sound.playWeapon = name => sounds.push(name);
+  p.sound.playSword = sheath => sounds.push(sheath ? 'sheath' : 'draw');
+  for (const suit of SAMURAI_PRESETS) {
+    const key = sequenceKey(suit);
+    p.applyArmor({ ...suit, id: 'custom-' + suit.id });
+    const expected = key === 'Shogun' ? ['draw', 'sheath'] : Array(key === 'Oni' ? 1 : 3).fill(key);
+    for (const frames of [80, 160]) {
+      pose.start();
+      sounds.length = 0;
+      let held = 0;
+      const x = [];
+      for (let i = 1; i < frames; i++) {
+        pose.restore();
+        p.stepArmoryIdle(p.assemblyDuration / frames);
+        pose.apply(i / frames);
+        if (!p.weapons.group?.visible) continue;
+        held++;
+        const { group, tip } = p.weapons.cache.get(key);
+        assert.equal(group, p.weapons.group);
+        assert.equal(group.children.length, key === 'Oni' ? 1 : 2);
+        group.children.forEach((weapon, j) => {
+          const hand = (j ? p.parts.armL : p.parts.armR).hand;
+          const grip = hand.localToWorld(new T.Vector3(0, -0.055, 0));
+          assert.ok(grip.distanceTo(weapon.getWorldPosition(new T.Vector3())) < 1e-5);
+          const end = weapon.localToWorld(tip.clone());
+          assert.ok(end.distanceTo(p.weapons.tips[j]) < 1e-5);
+          if (j === 0 && weapon.scale.x > 0.96) x.push(end.x);
+        });
+      }
+      assert.deepEqual(sounds, expected);
+      if (key !== 'Shogun') {
+        assert.ok(held > frames / 3);
+        assert.ok(Math.max(...x) - Math.min(...x) > 0.33, key + ' has a moving weapon tip');
+      }
+      pose.restore();
+    }
+    const cached = p.weapons.group;
+    pose.start();
+    p.stepArmoryIdle(p.assemblyDuration * 0.58);
+    pose.apply(0.58);
+    if (key !== 'Shogun') {
+      assert.equal(p.weapons.group, cached);
+      assert.ok(cached.visible);
+    }
+    p.applyArmor(suits[0]);
+    pose.restore();
+    assert.ok(!p.weapons.group?.visible && !p.parts.armR.katana?.visible);
+    assert.deepEqual(p.consumeCombatEvents(), []);
+    assert.equal(p.powers.cooldowns.size, 0);
+  }
+  assert.equal(p.weapons.cache.size, 3);
+});
+
+test('dragging the turntable keeps the weapons within the narrow preview', () => {
+  const p = player(), pose = createHangarPose(p), cam = new T.PerspectiveCamera();
+  const panel = { left: 228, top: 80, width: 246, height: 660 };
+  const pt = new T.Vector3();
+  p.rig.position.y = 0.39;
+  for (const suit of SAMURAI_PRESETS.slice(1)) {
+    p.applyArmor(suit);
+    pose.start();
+    for (let i = 1; i < 60; i++) {
+      pose.restore();
+      p.stepArmoryIdle(p.assemblyDuration / 60);
+      pose.apply(i / 60);
+      if (!p.weapons.group?.visible) continue;
+      frameHangar(cam, p.position, 800, 800, panel, 1-i/60, p.rig.scale.x, pose.key);
+      cam.updateMatrixWorld();
+      for (let k = 0; k < 16; k++) {
+        p.rig.rotation.y = k * Math.PI / 8;
+        p.root.updateMatrixWorld(true);
+        p.weapons.group.traverseVisible(o => {
+          if (!o.isMesh) return;
+          const pos = o.geometry.attributes.position;
+          for (let j = 0; j < pos.count; j += 3) {
+            pt.fromBufferAttribute(pos, j).applyMatrix4(o.matrixWorld).project(cam);
+            const px = (pt.x + 1)*400 - panel.left;
+            if (px < 0 || px > panel.width || !Number.isFinite(px)) {
+              assert.fail(JSON.stringify({ key: pose.key, i, k, px }));
+            }
+          }
+        });
+      }
+    }
+    pose.restore();
+  }
+});

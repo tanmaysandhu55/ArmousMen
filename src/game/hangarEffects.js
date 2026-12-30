@@ -1,3 +1,4 @@
+import { drawWeapons, drumBeats } from './hangarWeapons.js';
 import { Color, MathUtils, Vector3 } from 'three';
 import { STREAK, PLUME, FIRE, FLARE, WAVE, SMOKE } from './combatBatch.js';
 import { bladePoint, CUT_START, CUT_END } from './katanaDraw.js';
@@ -6,6 +7,7 @@ import { pulse } from './hangarPose.js';
 
 const { sin, cos, PI } = Math;
 const tau = 2 * PI;
+const drums = [[0.493, 0.431], [0.412, 0.646], [0.23, 0.784]];
 const a = new Vector3(), b = new Vector3(), center = new Vector3(), tint = new Color();
 const amber = new Color('#ffb345').multiplyScalar(1.8), soot = new Color('#604535');
 const smoke = new Color('#322341');
@@ -208,26 +210,33 @@ export function drawSuitUp(player, key, t) {
       }
       break;
     }
-    case 'Raijin':
+    case 'Raijin': {
+      // Strike the lower and middle drums in turn, then light the top pair.
       parts.chest.updateWorldMatrix(true, false);
       for (let i = 0; i < 3; i++) {
-        const beat = 0.5 + i * 0.14;
+        const beat = drumBeats[i];
         const energy = pulse(t, beat - 0.05, beat, beat + 0.02, beat + 0.14);
         if (!energy) continue;
-        const x = (i % 2 ? 1 : -1) * (0.49 - 0.11 * i);
-        center.set(x, 0.43 + i * 0.18, -0.4).applyMatrix4(parts.chest.matrixWorld);
-        batch.add(FLARE, center, center, 0.98, tint, 1 - energy, 0);
-        a.copy(center);
-        const n = fx.budget(12);
-        for (let j = 1; j <= n; j++) {
-          b.copy(center);
-          b.x += 0.13 * sin(2.56 * j + Math.floor(t * 36)) + x * j / n;
-          b.y += 1.15 * j / n;
-          batch.add(STREAK, a, b, 0.036, tint, 1 - energy, 0);
-          a.copy(b);
+        const [x, y] = drums[i];
+        for (let hand = 0; hand < 2; hand++) {
+          if (i !== 2 && hand !== 1 - i) continue;
+          const side = hand ? -1 : 1;
+          center.set(side * x, y, -0.4).applyMatrix4(parts.chest.matrixWorld);
+          batch.add(FLARE, center, center, 0.84, tint, 1 - energy, 0);
+          a.copy(center);
+          const n = fx.budget(10);
+          for (let j = 1; j <= n; j++) {
+            b.copy(center);
+            b.x += 0.105 * sin(2.56 * j + Math.floor(t * 36)) + side * 0.41 * j / n;
+            b.y += 0.94 * j / n;
+            batch.add(STREAK, a, b, 0.032, tint, 1 - energy, 0);
+            a.copy(b);
+          }
         }
       }
       break;
+    }
   }
+  drawWeapons(player, key, t, tint);
   batch.flush();
 }

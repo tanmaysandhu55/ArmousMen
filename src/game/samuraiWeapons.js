@@ -46,6 +46,33 @@ export class SamuraiWeapons {
       designs.has(design) ? design : null;
   }
 
+  show(p, design) {
+    if (!this.cache.has(design)) this.cache.set(design, mount(p.rig, design));
+    const set = this.cache.get(design);
+    const { group } = set;
+    if (this.group !== group) this.hide();
+    this.group = group;
+    group.visible = true;
+    return set;
+  }
+
+  // Shared palm anchors for the combat rig and the turntable performance.
+  bind(p, i, target, direction, weight, scale, tip) {
+    const weapon = this.group.children[i];
+    const arm = i ? p.parts.armL : p.parts.armR;
+    const twoHanded = this.group.children.length === 1;
+    if (twoHanded) {
+      offHand.copy(target).addScaledVector(direction, -0.30);
+      placeFist(p.rig, p.parts.armL, offHand, -1, weight);
+    }
+    placeFist(p.rig, arm, target, i ? -1 : 1, weight);
+    palm(p, arm, weapon.position);
+    if (twoHanded && weight > 0.99) direction.subVectors(weapon.position, palm(p, p.parts.armL, offHand));
+    weapon.quaternion.setFromUnitVectors(up, direction.normalize());
+    weapon.scale.setScalar(scale);
+    return weapon.localToWorld(this.tips[i].copy(tip));
+  }
+
   pose(p) {
     const design = p.armor?.frame?.design;
     const oni = design === 'Oni', crane = design === 'Tsuru';
@@ -58,11 +85,7 @@ export class SamuraiWeapons {
       this.hide();
       return;
     }
-    if (!this.cache.has(design)) this.cache.set(design, mount(p.rig, design));
-    const { group, tip } = this.cache.get(design);
-    if (this.group !== group) this.hide();
-    this.group = group;
-    group.visible = true;
+    const { group, tip } = this.show(p, design);
     this.strike = attack;
     const { armL, armR } = p.parts;
     armL.blade.visible = armR.blade.visible = false;
@@ -85,8 +108,7 @@ export class SamuraiWeapons {
     const color = p.armor.colors.glow;
 
     for (let i = 0; i < group.children.length; i++) {
-      const weapon = group.children[i], side = i ? -1 : 1;
-      const arm = i ? armL : armR;
+      const side = i ? -1 : 1;
       const active = both || i === this.lead;
       if (oni) {
         // The right hand leads. Aim the haft through the solved support hand.
@@ -125,16 +147,7 @@ export class SamuraiWeapons {
         grip.applyAxisAngle(up, spin);
         axis.applyAxisAngle(up, spin);
       }
-      if (oni) {
-        offHand.copy(grip).addScaledVector(axis, -0.30);
-        placeFist(p.rig, armL, offHand, -1, weight);
-      }
-      placeFist(p.rig, arm, grip, side, weight);
-      palm(p, arm, weapon.position);
-      if (oni && weight > 0.99) axis.subVectors(weapon.position, palm(p, armL, offHand));
-      weapon.quaternion.setFromUnitVectors(up, axis.normalize());
-      weapon.scale.setScalar(weight);
-      const end = weapon.localToWorld(this.tips[i].copy(tip));
+      const end = this.bind(p, i, grip, axis, weight, weight, tip);
       // Trails follow simulation positions even between two rendered frames.
       end.sub(p.position).add(p.currPhysicsPos);
       if (trace && this.tracing && (oni || active) && end.distanceToSquared(this.last[i]) < 9) {
