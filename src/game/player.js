@@ -1,3 +1,4 @@
+import { breakCombo, startMelee, tickMelee, emitMeleeContact } from './melee.js';
 import { ASSEMBLY_TIME, createPlateAssembly } from './plateAssembly.js';
 import { SuitPowers } from './suitPowers.js';
 import { MeteorSlam } from './meteor.js';
@@ -167,12 +168,8 @@ export class IronManPlayer {
     this.meleeDuration = 0.3;
     this.meleeHitAt = 0.12;
     this.meleeHitTriggered = false;
-    this.meleeMode = 'none'; // 'jab' | 'cross' | 'heavy' | 'spin' | 'kick' | 'slam'
-    this.meleeComboStep = 0;
-    this.meleeComboWindow = 0;
-    this.meleeBufferTimer = 0;
-    this.meleeBufferedInput = null;
-    this.meleeBufferedTarget = null;
+    this.meleeMode = 'none';
+    breakCombo(this);
     this.aerialSlamActive = false;
     this.dodgeCooldown = 0;
     this.dodgeTimer = 0;
@@ -348,11 +345,7 @@ export class IronManPlayer {
     this.meleeTimer = 0;
     this.meleeHitTriggered = false;
     this.meleeMode = 'none';
-    this.meleeComboStep = 0;
-    this.meleeComboWindow = 0;
-    this.meleeBufferTimer = 0;
-    this.meleeBufferedInput = null;
-    this.meleeBufferedTarget = null;
+    breakCombo(this);
     this.aerialSlamActive = false;
     this.dodgeCooldown = 0;
     this.dodgeTimer = 0;
@@ -387,6 +380,7 @@ export class IronManPlayer {
     if (this.isDying) return;
     this.cancelOverload();
     this.powers.cancel(this);
+    breakCombo(this);
     this.isDying = true;
     this.guard.reset();
     this.meteor.reset();
@@ -407,6 +401,7 @@ export class IronManPlayer {
   }
 
   _beginJetTakeoff() {
+    breakCombo(this);
     this.coyoteTimer = 0;
     this.mediumLandingTimer = 0;
     this.mediumLandingMode = 'none';
@@ -637,15 +632,15 @@ export class IronManPlayer {
   }
 
   getMeleeLimbWorldPos(mode, v = new THREE.Vector3()) {
-    if (mode === 'jab') {
+    if (mode === 'jab' || mode === 'sweep') {
       this.parts.armL.palmGlow.getWorldPosition(v);
       return v;
     }
-    if (mode === 'cross' || mode === 'heavy' || mode === 'spin') {
+    if (mode === 'cross' || mode === 'heavy' || mode === 'spin' || mode === 'twin' || mode === 'rising') {
       this.parts.armR.palmGlow.getWorldPosition(v);
       return v;
     }
-    if (mode === 'kick') {
+    if (mode === 'kick' || mode === 'cyclone') {
       (this.parts.legR.foot || this.parts.legR.bootFlame).getWorldPosition(v);
       return v;
     }
@@ -655,107 +650,7 @@ export class IronManPlayer {
   }
 
   triggerMelee(input, targetEnemy = null) {
-    if (this.meteor.phase || this.powers.cast) return false;
-    if (this.guard.active) return false;
-    if (this.isDying || !this.armor) return false;
-    if (this.aerialSlamActive || this.dodgeTimer > 0.08) return false;
-    if (this.meleeCooldown > 0) {
-      // Buffer melee press cleanly for fluid 4-hit combos without losing clicks
-      this.meleeBufferTimer = 0.28;
-      this.meleeBufferedInput = { down: Boolean(input.down) };
-      this.meleeBufferedTarget = targetEnemy;
-      return false;
-    }
-
-    this.meleeBufferTimer = 0;
-    this.mediumLandingTimer = 0;
-    this.mediumLandingMode = 'none';
-    const playerCenter = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.35, 0));
-    const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    let targetDir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
-
-    if (targetEnemy && targetEnemy.hp > 0) {
-      targetDir = targetEnemy.mesh.position.clone().sub(playerCenter);
-      const dist = targetDir.length();
-      if (dist > 0.1) targetDir.divideScalar(dist);
-      this.facingYaw = Math.atan2(-targetDir.x, -targetDir.z);
-    } else {
-      this.facingYaw = this.yaw;
-    }
-
-    const fwdX = -Math.sin(this.facingYaw);
-    const fwdZ = -Math.cos(this.facingYaw);
-
-    if (!this.grounded && (input.down || horizSpeed < 10)) {
-      // Aerial Ground Slam from the air
-      this.meleeMode = 'slam';
-      this.meleeDuration = 0.7;
-      this.meleeTimer = 0.7;
-      this.meleeHitAt = 0;
-      this.meleeHitTriggered = true; // triggers on ground impact
-      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
-      this.aerialSlamActive = true;
-      this.jetFlight = false;
-      this.boosting = false;
-      this.takeoffPendingLift = false;
-      this.velocity.y = Math.min(this.velocity.y, -56);
-      this.velocity.x *= 0.35;
-      this.velocity.z *= 0.35;
-      return true;
-    }
-
-    if (!this.grounded) {
-      // Flying Kick with soft lock-on homing burst toward enemy
-      this.meleeMode = 'kick';
-      this.meleeDuration = 0.42;
-      this.meleeTimer = 0.42;
-      this.meleeHitAt = 0.14;
-      this.meleeHitTriggered = false;
-      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
-      const lungeSpeed = targetEnemy ? 34 : 26;
-      this.velocity.copy(targetDir).multiplyScalar(lungeSpeed);
-      return true;
-    }
-
-    // Grounded 4-Hit Energy-Blade Combo ('jab' -> 'cross' -> 'heavy' -> 'spin')
-    this.meleeComboStep = this.meleeComboWindow > 0 ? (this.meleeComboStep % 4) + 1 : 1;
-    this.meleeComboWindow = COMBAT.comboWindow;
-    this.meleeHitTriggered = false;
-
-    if (this.meleeComboStep === 1) {
-      this.meleeMode = 'jab';
-      this.meleeDuration = 0.28;
-      this.meleeHitAt = 0.1;
-      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
-      this.velocity.x = fwdX * 14;
-      this.velocity.z = fwdZ * 14;
-    } else if (this.meleeComboStep === 2) {
-      this.meleeMode = 'cross';
-      this.meleeDuration = 0.32;
-      this.meleeHitAt = 0.13;
-      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
-      this.velocity.x = fwdX * 16;
-      this.velocity.z = fwdZ * 16;
-    } else if (this.meleeComboStep === 3) {
-      this.meleeMode = 'heavy';
-      this.meleeDuration = 0.46;
-      this.meleeHitAt = 0.18;
-      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
-      this.velocity.x = fwdX * 18;
-      this.velocity.z = fwdZ * 18;
-      this.velocity.y = Math.max(this.velocity.y, 6.2);
-      this.takeoffFrames = 2;
-      this.grounded = false;
-    } else {
-      this.meleeMode = 'spin';
-      this.meleeDuration = 0.5;
-      this.meleeHitAt = 0.2;
-      this.meleeCooldown = COMBAT.melee[this.meleeMode].cooldown;
-      this.velocity.x = fwdX * 22;
-      this.velocity.z = fwdZ * 22;
-    }
-    this.meleeTimer = this.meleeDuration;
-    return true;
+    return startMelee(this, input, targetEnemy);
   }
 
   triggerDodge(input) {
@@ -764,6 +659,7 @@ export class IronManPlayer {
     if (this.dodgeCooldown > 0 || this.dodgeTimer > 0) return false;
 
     const sideInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    breakCombo(this);
     this.dodgeDir = sideInput !== 0 ? sideInput : 1;
     this.mediumLandingTimer = 0;
     this.mediumLandingMode = 'none';
@@ -852,18 +748,7 @@ export class IronManPlayer {
       if (this.mediumLandingTimer <= 0) this.mediumLandingMode = 'none';
     }
     this.missileAnimTimer = Math.max(0, this.missileAnimTimer - dt);
-    this.meleeCooldown = Math.max(0, this.meleeCooldown - dt);
-    this.meleeTimer = Math.max(0, this.meleeTimer - dt);
-    if (!this.weaponWheelOpen) this.meleeComboWindow = Math.max(0, this.meleeComboWindow - dt);
-    if (!this.weaponWheelOpen && this.meleeBufferTimer > 0) {
-      this.meleeBufferTimer = Math.max(0, this.meleeBufferTimer - dt);
-      if (this.meleeCooldown <= 0 && !this.isDying && !this.aerialSlamActive) {
-        const bufIn = this.meleeBufferedInput || { down: false };
-        const bufTgt = this.meleeBufferedTarget;
-        this.meleeBufferTimer = 0;
-        this.triggerMelee(bufIn, bufTgt);
-      }
-    }
+    tickMelee(this, dt);
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
     this.dodgeInvulnTimer = Math.max(0, this.dodgeInvulnTimer - dt);
@@ -897,29 +782,6 @@ export class IronManPlayer {
       });
       if (this.barrageTargets) this.skyDomePitchKick = 0.14;
       this.barrageTargets = null;
-    }
-    if (this.meleeTimer > 0 && !this.meleeHitTriggered && !this.isDying) {
-      const elapsedMelee = this.meleeDuration - this.meleeTimer;
-      if (elapsedMelee >= this.meleeHitAt) {
-        this.meleeHitTriggered = true;
-        const limbPos = this.getMeleeLimbWorldPos(this.meleeMode);
-        const strikeFwd = new THREE.Vector3(-Math.sin(this.facingYaw), 0, -Math.cos(this.facingYaw));
-        const arcCenter = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.35, 0));
-        const rollAng = this.meleeMode === 'jab' ? 0.35 : this.meleeMode === 'cross' ? -0.45 : this.meleeMode === 'spin' ? 0.08 : 0.85;
-        const bladeCol = this.vfxProfile?.bladeColor || this.armor.colors.glow;
-        this.vfx.spawnMeleeArc(arcCenter, strikeFwd, bladeCol, this.meleeMode === 'spin' || this.meleeMode === 'heavy' ? 1.35 : 0.95, rollAng, this.meleeMode === 'cross' ? -1 : 1);
-        if (this.meleeMode === 'heavy' || this.meleeMode === 'spin' || this.meleeMode === 'kick') {
-          this.vfx.spawnAnamorphicFlare(limbPos, bladeCol, 6.2, 0.16);
-        }
-        this.combatEvents.push({
-          type: `melee_${this.meleeMode}`,
-          origin: arcCenter,
-          limbPos,
-        });
-      }
-    }
-    if (this.meleeTimer <= 0 && !this.aerialSlamActive) {
-      this.meleeMode = 'none';
     }
 
     if (this.takeoffPendingLift && this.takeoffAnimTimer <= 0.25 && !this.isDying) {
@@ -1457,6 +1319,7 @@ export class IronManPlayer {
     );
 
     this.powers.afterPose(this);
+    emitMeleeContact(this);
 
     // Sample after animation. In a multi-step frame the rendered root can
     // still be several metres behind the physics capsule during fast flight.

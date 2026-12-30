@@ -322,6 +322,7 @@ export class CombatManager {
     let hitCount = 0;
     let killedCount = 0;
     for (const e of this.enemies) {
+      if (e.hp <= 0) continue;
       const dist = e.mesh.position.distanceTo(center);
       if (dist <= e.cfg.radius + radius) {
         const hitPt = e.mesh.position.clone().lerp(center, 0.35);

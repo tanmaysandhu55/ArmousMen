@@ -827,7 +827,8 @@ export class ProceduralAnimator {
       tArmRZ -= 0.22 * podOpenAmount;
     }
 
-    // Melee on V: Fast 4-Hit Energy Blade Combo ('jab' -> 'cross' -> 'heavy' -> 'spin'), Flying Kick ('kick'), Ground Slam ('slam')
+    // Apply full turns outside the spring so recovery never unwinds a 360.
+    let turnOffset = 0;
     let tPelvisRoll = 0;
     if (meleeMode !== 'none' && !isDying) {
       const strikeEnv = Math.sin(clamp01(meleeProgress) * Math.PI);
@@ -867,18 +868,79 @@ export class ProceduralAnimator {
         tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.38, uppercut);
         tElbowL = THREE.MathUtils.lerp(tElbowL, -0.08, uppercut);
         tElbowR = THREE.MathUtils.lerp(tElbowR, -0.08, uppercut);
+      } else if (meleeMode === 'sweep' || meleeMode === 'rising') {
+        // Load the outside shoulder, cut across the body, then carry the
+        // weight into the stance that starts the selected fourth beat.
+        const low = meleeMode === 'sweep';
+        const load = smoothstep(0, 0.11, meleeProgress);
+        const cut = smoothstep(0.11, 0.34, meleeProgress);
+        const weight = load * (1 - smoothstep(0.68, 1, meleeProgress));
+        const twist = (low ? 1 : -1) * (cut * 1.55 - 0.72);
+        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, twist * 0.5, weight);
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, twist * 0.52, weight);
+        tHeadY -= weight * twist * 0.65;
+        tPelvisY = THREE.MathUtils.lerp(tPelvisY, low ? 0.81 : 0.82 + cut * 0.19, weight);
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, low ? 0.44 : 0.47 - cut * 0.65, weight);
+        tSpineRoll += (low ? -0.19 : 0.16) * weight;
+        const bend = low ? 0.65 : 0.62 - cut * 0.45;
+        tHipL = THREE.MathUtils.lerp(tHipL, -bend, weight);
+        tHipR = THREE.MathUtils.lerp(tHipR, -bend, weight);
+        tKneeL = THREE.MathUtils.lerp(tKneeL, 2 * bend, weight);
+        tKneeR = THREE.MathUtils.lerp(tKneeR, 2 * bend, weight);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, low ? -1.45 : -0.59, weight);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, low ? -1.22 + cut * 1.76 : -0.29, weight);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, low ? -0.14 : -1.7, weight);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, low ? -0.56 : 0.35 - cut * 2.86, weight);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, low ? 0.28 : 0.66 - cut * 1.18, weight);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, low ? -1.66 : -0.19, weight);
+      } else if (meleeMode === 'cyclone') {
+        // Chamber, snap the right heel forward, and follow through on the left boot.
+        const chamber = smoothstep(0, 0.13, meleeProgress) * (1 - smoothstep(0.62, 0.94, meleeProgress));
+        const extend = smoothstep(0.13, 0.31, meleeProgress) * (1 - smoothstep(0.52, 0.72, meleeProgress));
+        turnOffset = -2 * Math.PI * smoothstep(0.39, 0.97, meleeProgress);
+        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, 0.7 - extend * 0.95, chamber);
+        tPelvisRoll -= 0.18 * extend;
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, -0.37, chamber);
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, 0.36, chamber);
+        tHipR = THREE.MathUtils.lerp(tHipR, -1.55 - 0.37 * extend, chamber);
+        tKneeR = THREE.MathUtils.lerp(tKneeR, 1.67 - 1.6 * extend, chamber);
+        tHipL = THREE.MathUtils.lerp(tHipL, -0.21, chamber);
+        tKneeL = THREE.MathUtils.lerp(tKneeL, 0.4, chamber);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, -1.04, chamber);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, -0.91, chamber);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, -0.71, chamber);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, 0.74, chamber);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, 0.86, chamber);
+      } else if (meleeMode === 'twin') {
+        // Open high, scissor the blades past each other at different heights.
+        const open = smoothstep(0, 0.12, meleeProgress) * (1 - smoothstep(0.68, 1, meleeProgress));
+        const close = smoothstep(0.12, 0.32, meleeProgress);
+        const spread = 1.12 - 2.13 * close;
+        tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, -0.14 + 0.52 * close, open);
+        tPelvisYaw = THREE.MathUtils.lerp(tPelvisYaw, 0.26, open);
+        tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, -0.26, open);
+        tArmLX = THREE.MathUtils.lerp(tArmLX, -2.48 + 1.03 * close, open);
+        tArmRX = THREE.MathUtils.lerp(tArmRX, -2.48 + 0.61 * close, open);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, -spread, open);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, spread, open);
+        tElbowL = THREE.MathUtils.lerp(tElbowL, -0.22, open);
+        tElbowR = THREE.MathUtils.lerp(tElbowR, -0.18, open);
+        tHipL = THREE.MathUtils.lerp(tHipL, -0.81, open);
+        tKneeL = THREE.MathUtils.lerp(tKneeL, 1.16, open);
+        tHipR = THREE.MathUtils.lerp(tHipR, 0.42, open);
+        tKneeR = THREE.MathUtils.lerp(tKneeR, 0.24, open);
       } else if (meleeMode === 'spin') {
         // 360-degree dual energy-blade hurricane sweep
         const spinArc = smoothstep(0.04, 0.92, meleeProgress) * Math.PI * 2;
         tPelvisY = THREE.MathUtils.lerp(tPelvisY, 0.92, strikeEnv);
-        tPelvisYaw += spinArc;
+        turnOffset = spinArc;
         tSpineYaw = THREE.MathUtils.lerp(tSpineYaw, 0.55, strikeEnv);
         tChestYaw = THREE.MathUtils.lerp(tChestYaw, 0.42, strikeEnv);
         tSpinePitch = THREE.MathUtils.lerp(tSpinePitch, 0.28, strikeEnv);
         tArmLX = THREE.MathUtils.lerp(tArmLX, -0.2, strikeEnv);
         tArmRX = THREE.MathUtils.lerp(tArmRX, -0.2, strikeEnv);
-        tArmLZ = THREE.MathUtils.lerp(tArmLZ, 1.48, strikeEnv);
-        tArmRZ = THREE.MathUtils.lerp(tArmRZ, -1.48, strikeEnv);
+        tArmLZ = THREE.MathUtils.lerp(tArmLZ, -1.48, strikeEnv);
+        tArmRZ = THREE.MathUtils.lerp(tArmRZ, 1.48, strikeEnv);
         tElbowL = THREE.MathUtils.lerp(tElbowL, -0.1, strikeEnv);
         tElbowR = THREE.MathUtils.lerp(tElbowR, -0.1, strikeEnv);
         tHipL = THREE.MathUtils.lerp(tHipL, -0.45, strikeEnv);
@@ -1158,7 +1220,9 @@ export class ProceduralAnimator {
     }
     const isGroundCrisp = this.flightWeight < 0.25 && this.deadWeight < 0.2;
     const bodyOmega = isGroundCrisp ? 19.0 : 12.0;
-    const limbOmega = isGroundCrisp ? 22.0 : 13.5;
+    const rapidStrike = meleeMode === 'cyclone' || meleeMode === 'sweep' ||
+      meleeMode === 'rising' || meleeMode === 'twin';
+    const limbOmega = rapidStrike ? 40 : isGroundCrisp ? 22.0 : 13.5;
     const armOmega = guardPose ? 39 : limbOmega;
     const zeta = isGroundCrisp ? 0.84 : 0.66;
 
@@ -1171,7 +1235,7 @@ export class ProceduralAnimator {
     // Somersault around the tucked hips. The root is at the feet.
     parts.pelvisPivot.rotation.x = mediumRollPitchAdd;
     parts.pelvisPivot.position.y += 0.37 * (1 - Math.cos(mediumRollPitchAdd)) * 0.5;
-    parts.pelvisPivot.rotation.y = stepSpring(s.pelvisYaw, tPelvisYaw, limbOmega, zeta, dt);
+    parts.pelvisPivot.rotation.y = stepSpring(s.pelvisYaw, tPelvisYaw, limbOmega, zeta, dt) + turnOffset;
     parts.pelvisPivot.rotation.z = stepSpring(s.pelvisRoll, tPelvisRoll, limbOmega, zeta, dt) + dodgeSpinZ;
 
     parts.spinePivot.rotation.x = stepSpring(s.spinePitch, tSpinePitch, bodyOmega, zeta, dt);
@@ -1244,8 +1308,9 @@ export class ProceduralAnimator {
     if (parts.armR.katana) parts.armR.katana.visible = Boolean(drawBlade && !isDying);
     const twinBlades = powerCast?.key === 'Tsuru';
     // Energy Blades appear along active strike forearms during melee combos
-    const showBladeL = !isDying && (twinBlades || meleeMode === 'jab' || meleeMode === 'heavy' || meleeMode === 'spin');
-    const showBladeR = !isDying && (twinBlades || meleeMode === 'cross' || meleeMode === 'heavy' || meleeMode === 'spin');
+    const both = twinBlades || meleeMode === 'heavy' || meleeMode === 'spin' || meleeMode === 'twin';
+    const showBladeL = !isDying && (both || meleeMode === 'jab' || meleeMode === 'sweep');
+    const showBladeR = !isDying && (both || meleeMode === 'cross' || meleeMode === 'rising');
     if (parts.armL.blade) {
       parts.armL.blade.visible = showBladeL;
       if (showBladeL) {

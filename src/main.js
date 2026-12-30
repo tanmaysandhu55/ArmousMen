@@ -1,3 +1,4 @@
+import { meleeInput } from './game/melee.js';
 import { createHangar, powerDetails } from './game/hangar.js';
 import { frameFlight } from './game/flightCamera.js';
 import { rivalStatus } from './game/obsidian.js';
@@ -732,7 +733,7 @@ window.addEventListener('keydown', (e) => {
   if (gameState !== 'playing') return;
 
   if (weaponWheelOpen && e.code === 'KeyV') {
-    if (!e.repeat) queuedMelee = { down: input.down };
+    if (!e.repeat) queuedMelee = meleeInput(input);
     return;
   }
   if (weaponWheelOpen && e.code === 'KeyE') return;
@@ -928,6 +929,7 @@ function getNearestMeleeTarget() {
   let best = null;
   let bestScore = -Infinity;
   for (const e of combat.enemies) {
+    if (e.hp <= 0) continue;
     const toE = e.mesh.position.clone().sub(pPos);
     const dist = toE.length();
     if (dist > 22 + e.cfg.radius) continue;
@@ -1032,7 +1034,7 @@ function processPlayerCombatEvents() {
       );
       if (ev.targets) pushStylePopup('SKY-DOME BARRAGE · ' + ev.targets.length + ' LOCKED', '#5ce1ff');
     } else if (ev.type.startsWith('melee_')) {
-      const aimFwd = new THREE.Vector3(-Math.sin(player.facingYaw), 0, -Math.cos(player.facingYaw));
+      const aimFwd = ev.forward ?? new THREE.Vector3(-Math.sin(player.facingYaw), 0, -Math.cos(player.facingYaw));
       const isSlam = ev.type === 'melee_slam';
       const isSpin = ev.type === 'melee_spin';
       const isHeavy = ev.type === 'melee_heavy' || isSpin || isSlam;
@@ -1077,6 +1079,7 @@ function processPlayerCombatEvents() {
         hitStopTimer = Math.max(hitStopTimer, isHeavy || isKick ? 0.068 : 0.042);
         player.triggerCameraShake(isHeavy || isKick ? 0.56 : 0.3, strikeDir);
         sound.playExplosion(isSlam || isHeavy);
+        if (ev.label) pushStylePopup(ev.label, bladeCol);
         if (chainBonus) recordStyleHit(bladeCol);
       } else if (!isSlam) {
         vfx.spawnSpark(vfxPos, bladeCol, isHeavy ? 9 : 5);

@@ -261,7 +261,7 @@ export class VFXManager {
     this.effects.emit(FLARE, pos, colorHex, width * 0.35, duration, pos, width * 0.12);
   }
 
-  spawnMeleeArc(pos, forwardDir, colorHex = '#5ce1ff', scale = 1.0, rollAngle = 0.35, spinDir = 1) {
+  spawnMeleeArc(pos, forwardDir, colorHex = '#5ce1ff', scale = 1.0, rollAngle = 0.35, spinDir = 1, bank = 0) {
     const fwd = forwardDir && forwardDir.lengthSq() > 0.01 ? forwardDir.clone().normalize() : new THREE.Vector3(0, 0, -1);
     const outer = this._acquire(this._arcPool, this.arcGeo, true, true);
     const core = this._acquire(this._arcCorePool, this.arcCoreGeo, true, true);
@@ -274,6 +274,8 @@ export class VFXManager {
     const orient = new THREE.Object3D();
     orient.position.copy(pos).addScaledVector(fwd, 0.65 * scale);
     orient.lookAt(orient.position.clone().add(fwd));
+    // Bank the cutting plane around the attack direction before spinning the arc.
+    orient.rotateZ(bank);
     orient.rotateX(Math.PI / 2);
     orient.rotateZ(rollAngle);
 
