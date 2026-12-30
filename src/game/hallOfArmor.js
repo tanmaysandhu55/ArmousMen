@@ -222,6 +222,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
   bayRimLight.position.set(0, 4.4, -4.8);
   group.add(bayRimLight);
 
+  let inspecting = false;
   let equipPulse = 0;
 
   function triggerSwapPulse(colorHex) {
@@ -260,6 +261,13 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
       }
     }
 
+    // Keep the scan ring below the boots during close inspection.
+    if (inspecting) {
+      scanRing.position.y = 0.385;
+      scanRing.scale.setScalar(0.42 + 0.14 * equipPulse);
+      scanRing.material.opacity = 0.7 + 0.25 * equipPulse;
+    }
+
     for (const b of bayMeshes) {
       const isSelected = b.id === selectedArmorId;
       b.rig.visible = true;
@@ -272,6 +280,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     group,
     colliders,
     padWorldPos: basePos.clone(),
+    setInspection(enabled) { inspecting = enabled; },
     displayArmor,
     triggerSwapPulse,
     update,

@@ -1,3 +1,4 @@
+import { ASSEMBLY_TIME, createPlateAssembly } from './plateAssembly.js';
 import { SuitPowers } from './suitPowers.js';
 import { MeteorSlam } from './meteor.js';
 import { Guard } from './guard.js';
@@ -6,7 +7,6 @@ import * as THREE from 'three';
 import {
   buildSculptedSuitRig,
   applySuitAppearance,
-  updateArmorAssembly,
   setInspectionStance,
   getSuitVfxProfile,
 } from './suitModel.js';
@@ -145,6 +145,7 @@ export class IronManPlayer {
     this.takeoffAnimTimer = 0;
     this.takeoffPendingLift = false;
     this.respawnAnimTimer = 0;
+    this.assembly = createPlateAssembly(this.parts, this.materials, this.vanguard?.model);
     this.armorAssemblyTimer = 0;
     this.isDying = false;
     this.dyingTimer = 0;
@@ -218,6 +219,7 @@ export class IronManPlayer {
 
   applyArmor(armor, playAssembly = false, playVisor = false) {
     if (this.armor?.id !== armor.id) {
+      this.finishArmorAssembly();
       this.cancelOverload();
       this.powers.cancel(this);
     }
@@ -235,10 +237,7 @@ export class IronManPlayer {
     this.maxHp = armor.stats.maxHp;
     this.hp = Math.max(1, Math.round(this.maxHp * prevRatio));
 
-    if (playAssembly) {
-      this.armorAssemblyTimer = 0.85;
-      updateArmorAssembly(this.parts, this.materials, 0.01);
-    }
+    if (playAssembly) this.startArmorAssembly();
     if (playVisor || playAssembly) {
       this.triggerVisorDrop();
     }
@@ -266,21 +265,23 @@ export class IronManPlayer {
     this.stepArmorAssembly(dt);
   }
 
+  startArmorAssembly() {
+    this.assembly.begin();
+    this.armorAssemblyTimer = ASSEMBLY_TIME;
+  }
+
+  finishArmorAssembly() {
+    this.assembly.finish();
+    this.armorAssemblyTimer = 0;
+  }
+
   stepArmorAssembly(dt) {
-    if (this.armorAssemblyTimer <= 0) {
-      updateArmorAssembly(this.parts, this.materials, 1);
-      return;
-    }
-    this.armorAssemblyTimer = Math.max(0, this.armorAssemblyTimer - dt);
-    const progress = 1 - this.armorAssemblyTimer / 0.85;
-    updateArmorAssembly(this.parts, this.materials, progress);
-    if (progress > 0.25 && progress < 0.92 && Math.random() < 0.45) {
-      this.vfx.spawnSpark(
-        this.currPhysicsPos.clone().add(new THREE.Vector3(0, 0.4 + progress * 1.7, 0)),
-        this.armor?.colors?.glow || '#5ce1ff',
-        2
-      );
-    }
+    if (!this.armorAssemblyTimer) return;
+    const before = this.armorAssemblyTimer;
+    this.armorAssemblyTimer = Math.max(0, before - dt);
+    const lock = ASSEMBLY_TIME * 0.07;
+    if (before > lock && this.armorAssemblyTimer <= lock) this.sound.playEquip();
+    this.assembly.sample(1 - this.armorAssemblyTimer / ASSEMBLY_TIME);
   }
 
   reset(spawnPos) {
@@ -328,8 +329,7 @@ export class IronManPlayer {
     this.takeoffAnimTimer = 0;
     this.takeoffPendingLift = false;
     this.respawnAnimTimer = 0.85;
-    this.armorAssemblyTimer = 0;
-    updateArmorAssembly(this.parts, this.materials, 1);
+    this.finishArmorAssembly();
     this.isDying = false;
     this.dyingTimer = 0;
     this.ragdollSpawned = false;

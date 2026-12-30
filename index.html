@@ -190,18 +190,71 @@
         </div>
       </div>
 
-      <!-- Title / Armory Hangar Overlay -->
-      <div id="menu-overlay" class="overlay">
-        <div class="menu-shell">
-          <div class="menu-left">
-            <div class="brand-kicker">OPEN-SKY AERIAL COMBAT</div>
-            <h1 class="brand-title">IRON <span>MEN</span></h1>
-            <p class="brand-sub">
-              Soar across a painterly dusk metropolis, customize your armored exo-suit, and
-              defend the Arc Spire from escalating drone and gunship waves.
-            </p>
+      <!-- Hangar uses the player and the existing scene camera. -->
+      <section id="menu-overlay" class="overlay" aria-label="Armour hangar">
+        <header class="hangar-top">
+          <h1>IRON <span>MEN</span></h1>
+          <span class="hangar-location">HALL OF ARMOR</span>
+          <div class="hangar-record">BEST <b id="menu-best-score">0</b> WAVE <b id="menu-best-wave">1</b></div>
+          <label class="density">TRAFFIC <select id="traffic-density">
+            <option value="0">Low</option><option value="1" selected>Medium</option><option value="2">High</option>
+          </select></label>
+          <button id="btn-controls" class="btn-ghost">CONTROLS</button>
+        </header>
 
-            <div class="controls-grid">
+        <div class="hangar-body">
+          <section class="roster hangar-panel" aria-label="Available suits">
+            <div class="hangar-label">ARMOR ROSTER <span id="suit-count"></span></div>
+            <div id="armor-presets" class="armor-presets"></div>
+          </section>
+
+          <div class="turntable">
+            <div id="model-view" role="group" aria-label="Drag to rotate armour"></div>
+            <div class="turntable-tools">
+              <button type="button" class="btn-ghost" id="spin">Pause rotation</button>
+              <button type="button" class="btn-ghost" id="replay">Replay suit-up</button>
+            </div>
+          </div>
+
+          <section class="loadout hangar-panel" aria-label="Equipped armour">
+            <div class="loadout-data">
+              <div aria-live="polite">
+                <div class="hangar-label" id="suit-role"></div>
+                <h2 id="suit-name">LOADING</h2>
+                <div class="power-detail" id="power-detail">
+                  <div class="power-heading">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path id="hangar-icon"/></svg>
+                    <strong id="hangar-power"></strong>
+                    <kbd>Z</kbd>
+                  </div>
+                  <p id="hangar-description"></p>
+                  <div id="hangar-timing"></div>
+                </div>
+              </div>
+              <div id="armor-stats" class="armor-stats"></div>
+              <div class="customizer-card">
+                <div class="hangar-label">SUIT FINISH <button id="btn-reset-armor" class="btn-ghost">Reset colors</button></div>
+                <div class="color-pickers">
+                  <label><input type="color" id="pick-primary" />Plate</label>
+                  <label><input type="color" id="pick-secondary" />Trim</label>
+                  <label><input type="color" id="pick-accent" />Frame</label>
+                  <label><input type="color" id="pick-glow" />Core</label>
+                </div>
+                <div class="custom-name-row">
+                  <input type="text" id="input-armor-name" maxlength="24" aria-label="Custom suit name" placeholder="Custom suit name" />
+                  <button id="btn-save-custom" class="btn-small">SAVE SUIT</button>
+                </div>
+              </div>
+            </div>
+            <div class="launch-row">
+              <button id="btn-launch" class="btn-primary" disabled>LOADING CITY...</button>
+              <button id="btn-restart" class="btn-secondary hidden">RESTART WAVE 1</button>
+            </div>
+          </section>
+        </div>
+        <dialog id="hangar-help" aria-label="Game controls">
+          <form method="dialog"><strong>FLIGHT &amp; COMBAT</strong><button class="btn-ghost">Close</button></form>
+          <div class="controls-grid">
               <div><span>WASD</span> Move / Bank</div>
               <div><span>SPACE / C</span> Ascend / Dive</div>
               <div><span>F</span> Toggle Jet Flight</div>
@@ -218,66 +271,11 @@
               <div><span>U</span> Swap Suit &amp; Visor Drop</div>
               <div><span>G / X</span> Guard-Parry / Meteor Slam</div>
               <div><span>H</span> Show Controls (10s)</div>
+              <div><span>Z</span> Suit power</div>
+              <div><span>TAB</span> Hangar / Resume</div>
             </div>
-
-            <div class="menu-actions">
-              <label class="density">TRAFFIC <select id="traffic-density">
-                <option value="0">Low</option><option value="1" selected>Medium</option><option value="2">High</option>
-              </select></label>
-              <button id="btn-launch"  class="btn-primary">LAUNCH FLIGHT</button>
-              <button id="btn-restart" class="btn-secondary hidden">RESTART WAVE 1</button>
-            </div>
-            <div class="best-score-line">
-              BEST SCORE: <strong id="menu-best-score">0</strong> &bull; HIGHEST WAVE:
-              <strong id="menu-best-wave">1</strong>
-            </div>
-          </div>
-
-          <div class="menu-right">
-            <div class="armory-header">
-              <h2>HALL OF ARMOR</h2>
-              <button id="btn-reset-armor" class="btn-ghost" title="Reset current suit colors">
-                Reset Colors
-              </button>
-            </div>
-
-            <div id="armor-presets" class="armor-presets"></div>
-
-            <div class="customizer-card">
-              <div class="customizer-title">CUSTOMIZE SUIT FINISH &amp; ARC CORE</div>
-              <div class="color-pickers">
-                <label>
-                  <span>Primary Plate</span>
-                  <input type="color" id="pick-primary" />
-                </label>
-                <label>
-                  <span>Secondary Trim</span>
-                  <input type="color" id="pick-secondary" />
-                </label>
-                <label>
-                  <span>Joint / Frame</span>
-                  <input type="color" id="pick-accent" />
-                </label>
-                <label>
-                  <span>Arc Reactor</span>
-                  <input type="color" id="pick-glow" />
-                </label>
-              </div>
-              <div class="custom-name-row">
-                <input
-                  type="text"
-                  id="input-armor-name"
-                  maxlength="24"
-                  placeholder="Custom Suit Designation"
-                />
-                <button id="btn-save-custom" class="btn-small">SAVE SUIT</button>
-              </div>
-            </div>
-
-            <div id="armor-stats" class="armor-stats"></div>
-          </div>
-        </div>
-      </div>
+        </dialog>
+      </section>
 
       <!-- Game Over Overlay -->
       <div id="gameover-overlay" class="overlay hidden">

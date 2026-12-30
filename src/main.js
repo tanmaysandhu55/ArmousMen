@@ -1,3 +1,4 @@
+import { createHangar, powerDetails } from './game/hangar.js';
 import { frameFlight } from './game/flightCamera.js';
 import { rivalStatus } from './game/obsidian.js';
 import { RivalScenes } from './game/rivalScenes.js';
@@ -115,6 +116,7 @@ let scene = null;
 let camera = null;
 let city = null;
 let hallOfArmor = null;
+let hangar;
 let vfx = null;
 let player = null;
 let combat = null;
@@ -322,7 +324,8 @@ function selectArmorById(id, playAssembly = true) {
   saveSelectedArmorId(selectedId);
   workingArmor = cloneArmor(found);
   syncArmorUI();
-  player.applyArmor(workingArmor, playAssembly);
+  player.applyArmor(workingArmor, false, playAssembly);
+  if (gameState === 'menu') hangar.select(playAssembly);
   hallOfArmor.displayArmor(workingArmor);
   hallOfArmor.triggerSwapPulse(workingArmor.colors.glow);
 }
@@ -335,17 +338,25 @@ function syncArmorUI() {
   pickGlow.value = workingArmor.colors.glow;
   inputArmorName.value = workingArmor.name;
   hudArmorName.textContent = workingArmor.name;
-  const power = SUIT_POWERS[powerKey(workingArmor)];
+  const power = powerDetails(workingArmor);
+  const title = workingArmor.id.startsWith('custom-') ? workingArmor.name : workingArmor.name.replace(/^MK-[IVX]+ /, '');
+  document.getElementById('suit-name').textContent = title;
+  document.getElementById('suit-role').textContent = workingArmor.role;
+  document.getElementById('power-detail').hidden = !power;
   powerHud.classList.toggle('hidden', !power);
   if (power) {
     powerName.textContent = power.name.toUpperCase();
     powerIcon.setAttribute('d', power.icon);
+    document.getElementById('hangar-icon').setAttribute('d', power.icon);
+    document.getElementById('hangar-power').textContent = power.name;
+    document.getElementById('hangar-description').textContent = power.description;
+    document.getElementById('hangar-timing').textContent = power.charge + 's charge   ·   ' + power.cooldown + 's cooldown';
   }
 
   const s = workingArmor.stats;
   armorStatsEl.innerHTML = `
     <div class="stat-box"><span>INTEGRITY</span><strong>${s.maxHp}</strong></div>
-    <div class="stat-box"><span>TOP SPEED</span><strong>${s.boostSpeed * 3}</strong></div>
+    <div class="stat-box"><span>BOOST</span><strong>${s.boostSpeed} m/s</strong></div>
     <div class="stat-box"><span>REPULSOR</span><strong>${s.damage}</strong></div>
     <div class="stat-box"><span>UNIBEAM</span><strong>${s.unibeamDamage}</strong></div>
     <div class="stat-box"><span>MISSILES</span><strong>x${s.missiles}</strong></div>
@@ -357,22 +368,22 @@ function syncArmorUI() {
 
 function renderArmorCards() {
   const all = getAllArmors();
-  armorPresetsEl.innerHTML = '';
+  armorPresetsEl.replaceChildren();
+  document.getElementById('suit-count').textContent = String(all.length).padStart(2, '0');
   for (const armor of all) {
     const isCustom = armor.id.startsWith('custom-');
+    const row = document.createElement('div');
+    row.className = 'armor-row';
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `armor-card${armor.id === selectedId ? ' active' : ''}`;
-    card.innerHTML = `
-      <div class="armor-card-top">
-        <span class="swatch" style="background: linear-gradient(135deg, ${armor.colors.primary} 55%, ${armor.colors.secondary} 55%)"></span>
-        <span class="armor-card-name"></span>
-      </div>
-      <div class="armor-card-role"></div>
-    `;
+    card.className = 'armor-card';
+    card.setAttribute('aria-pressed', String(armor.id === selectedId));
+    card.innerHTML = '<span class="swatch"></span><span class="card-text"><span class="armor-card-name"></span><span class="armor-card-role"></span></span>';
+    card.querySelector('.swatch').style.background = `linear-gradient(135deg, ${armor.colors.primary} 55%, ${armor.colors.secondary} 55%)`;
     card.querySelector('.armor-card-name').textContent = armor.name;
+    row.appendChild(card);
     const power = SUIT_POWERS[powerKey(armor)];
-    card.querySelector('.armor-card-role').textContent = power ? 'Z / ' + power.name : armor.role ?? '';
+    card.querySelector('.armor-card-role').textContent = power ? power.name : armor.role ?? '';
     card.title = armor.role ?? '';
     card.addEventListener('click', () => {
       sound.ensureContext();
@@ -396,10 +407,13 @@ function renderArmorCards() {
           renderArmorCards();
         }
       });
-      card.appendChild(del);
+      row.appendChild(del);
     }
 
-    armorPresetsEl.appendChild(card);
+    armorPresetsEl.appendChild(row);
+  }
+  if (gameState === 'menu') {
+    armorPresetsEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
 
@@ -419,10 +433,12 @@ pickAccent.addEventListener('input', onLiveColorChange);
 pickGlow.addEventListener('input', onLiveColorChange);
 
 btnResetArmor.addEventListener('click', () => {
+  if (!workingArmor) return;
   selectArmorById(selectedId);
 });
 
 btnSaveCustom.addEventListener('click', () => {
+  if (!workingArmor) return;
   sound.ensureContext();
   sound.playEquip();
   const base = cloneArmor(workingArmor);
@@ -466,7 +482,9 @@ function tryRequestPointerLock() {
 }
 
 function setStatePlaying(startFresh = false) {
-  if (!city || !player || !combat || !vfx) return;
+  if (!city || !player || !combat || !vfx || btnLaunch.disabled) return;
+  hangar.hide();
+  city.stage.cut?.();
   sound.ensureContext();
   if (startFresh || !hasActiveRun) {
     hints.show();
@@ -517,6 +535,9 @@ function openArmoryMenu(standOnPad = true) {
   armoryBayPrompt.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');
   menuOverlay.classList.remove('hidden');
+  hangar.show();
+  city.stage.cut?.();
+  renderArmorCards();
   menuBestScore.textContent = waves.bestScore.toLocaleString();
   menuBestWave.textContent = String(waves.bestWave);
   hallOfArmor.triggerSwapPulse(workingArmor.colors.glow);
@@ -695,6 +716,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Tab') {
+    if (gameState === 'menu' && document.getElementById('hangar-help').open) return;
     e.preventDefault();
     if (e.repeat) return;
     if (gameState === 'menu') {
@@ -1399,10 +1421,6 @@ function animate() {
 
   if (gameState === 'playing') {
     updateSkyDomeLocks(rawDt);
-    if (player.armorAssemblyTimer > 0) {
-      player.armorAssemblyTimer = 0;
-      player.stepArmorAssembly(0);
-    }
     if (!player.isDying) {
       if (input.firing && !weaponWheelOpen && activeWeaponMode === 'repulsor') {
         tryFireRepulsor();
@@ -1541,26 +1559,22 @@ function animate() {
         accumulator -= fixedDt;
       }
     }
-    if (gameState === 'menu') {
-      player.stepArmoryIdle(dt);
-    }
     boostDashWeight = THREE.MathUtils.lerp(boostDashWeight, 0, 1 - Math.exp(-10 * dt));
     if (city.stage?.u?.extra && city.stage?.u?.dash) {
       city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
       if (boostDashWeight <= 0.02) city.stage.u.extra.value.x = 0.0;
     }
-    // Hall of Armor Showroom Camera framing hero + Swingverse skyline behind
-    const sway = Math.sin(elapsed * 0.42) * 1.45;
-    const heroTarget = player.position.clone().add(new THREE.Vector3(0, 1.75, -1.5));
-    camera.fov = THREE.MathUtils.lerp(camera.fov, 54, 1 - Math.exp(-6 * dt));
-    camera.updateProjectionMatrix();
-    camera.position.set(
-      player.position.x + sway,
-      player.position.y + 2.45,
-      player.position.z + 7.4
-    );
-    camera.lookAt(heroTarget);
-    player.rig.rotation.set(0, Math.sin(elapsed * 0.5) * 0.16, 0);
+    if (gameState === 'menu') {
+      hangar.update(dt);
+    } else {
+      // Keep the original wide shot behind the game-over overlay.
+      const sway = Math.sin(elapsed * 0.42) * 1.45;
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 54, 1 - Math.exp(-6 * dt));
+      camera.updateProjectionMatrix();
+      camera.position.set(player.position.x + sway, player.position.y + 2.45, player.position.z + 7.4);
+      camera.lookAt(player.position.x, player.position.y + 1.75, player.position.z - 1.5);
+      player.rig.rotation.set(0, Math.sin(elapsed * 0.5) * 0.16, 0);
+    }
   }
 
   const rigYaw = player.rig.rotation.y;
@@ -1640,8 +1654,11 @@ async function boot() {
   destructibles.populateArcCity(city.rooftopPads, facades);
   combat.destructibles = destructibles;
   setWeaponMode('repulsor', false);
+  hangar = createHangar(player, camera, hallOfArmor, sound);
   selectArmorById(selectedId, false);
   player.reset(city.spawnPad);
+  hangar.show();
+  hangar.select(true);
   menuBestScore.textContent = waves.bestScore.toLocaleString();
   menuBestWave.textContent = String(waves.bestWave);
   btnLaunch.disabled = false;

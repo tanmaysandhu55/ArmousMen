@@ -1189,60 +1189,7 @@ export function buildSculptedSuitRig(colors, frame = {}, includeFlames = true) {
 
   applySuitAppearance(rig, materials, parts, colors, frame);
 
-  // Register modular armor sections for Hall of Armor nanotech assembly sequence
-  parts.assemblyNodes = [
-    { node: parts.legL.ankle, rest: parts.legL.ankle.position.clone(), offset: new THREE.Vector3(-0.35, -0.25, 0.25), start: 0.0, dur: 0.35 },
-    { node: parts.legR.ankle, rest: parts.legR.ankle.position.clone(), offset: new THREE.Vector3(0.35, -0.25, 0.25), start: 0.04, dur: 0.35 },
-    { node: parts.legL.knee, rest: parts.legL.knee.position.clone(), offset: new THREE.Vector3(-0.42, 0.0, 0.35), start: 0.1, dur: 0.35 },
-    { node: parts.legR.knee, rest: parts.legR.knee.position.clone(), offset: new THREE.Vector3(0.42, 0.0, 0.35), start: 0.14, dur: 0.35 },
-    { node: parts.spinePivot, rest: parts.spinePivot.position.clone(), offset: new THREE.Vector3(0, 0.22, -0.35), start: 0.22, dur: 0.38 },
-    { node: parts.chest, rest: parts.chest.position.clone(), offset: new THREE.Vector3(0, 0.36, 0.32), start: 0.32, dur: 0.38 },
-    { node: parts.armL.shoulder, rest: parts.armL.shoulder.position.clone(), offset: new THREE.Vector3(-0.55, 0.25, 0.15), start: 0.42, dur: 0.36 },
-    { node: parts.armR.shoulder, rest: parts.armR.shoulder.position.clone(), offset: new THREE.Vector3(0.55, 0.25, 0.15), start: 0.46, dur: 0.36 },
-    { node: parts.armL.elbow, rest: parts.armL.elbow.position.clone(), offset: new THREE.Vector3(-0.32, -0.28, 0.35), start: 0.52, dur: 0.34 },
-    { node: parts.armR.elbow, rest: parts.armR.elbow.position.clone(), offset: new THREE.Vector3(0.32, -0.28, 0.35), start: 0.55, dur: 0.34 },
-    { node: parts.head, rest: parts.head.position.clone(), offset: new THREE.Vector3(0, 0.65, 0.0), start: 0.64, dur: 0.36 },
-  ];
-
   return { rig, materials, parts };
-}
-
-function easeOutBack(x) {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
-}
-
-/**
- * Staggered bottom-to-top suit assembly animation when equipping armor in the Hall of Armor.
- */
-export function updateArmorAssembly(parts, materials, progress) {
-  if (!parts?.assemblyNodes) return;
-  if (progress >= 1) {
-    for (const item of parts.assemblyNodes) {
-      item.node.position.copy(item.rest);
-      item.node.scale.setScalar(1);
-    }
-    if (materials?.glow) materials.glow.emissiveIntensity = 2.25;
-    return;
-  }
-
-  for (const item of parts.assemblyNodes) {
-    const local = Math.max(0, Math.min(1, (progress - item.start) / item.dur));
-    const eased = local <= 0 ? 0 : easeOutBack(local);
-    const inv = 1 - eased;
-    item.node.position.set(
-      item.rest.x + item.offset.x * inv,
-      item.rest.y + item.offset.y * inv,
-      item.rest.z + item.offset.z * inv
-    );
-    const s = 0.08 + 0.92 * Math.min(1.06, Math.max(0, eased));
-    item.node.scale.setScalar(s);
-  }
-  if (materials?.glow) {
-    const ignite = Math.max(0, Math.min(1, (progress - 0.55) / 0.45));
-    materials.glow.emissiveIntensity = 0.35 + ignite * 2.4;
-  }
 }
 
 export function getSuitVfxProfile(armor) {
