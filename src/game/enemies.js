@@ -6,7 +6,7 @@ import { PalmLaser } from './palmLaser.js';
 import { hitTime } from './projectileCollision.js';
 
 import { createObsidian, updateObsidian, stunObsidian } from './obsidian.js';
-import { COMBAT, ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
+import { COMBAT, OVERLOAD, ENEMY_TYPES, GUARD, METEOR, RIVAL } from './combatConfig.js';
 
 export class CombatManager {
   constructor(scene, vfx, sound, physics = null, meteor = null, stage = null) {
@@ -191,6 +191,40 @@ export class CombatManager {
     this.playerProjectiles.push(shot);
     shot.laser = this.palmLaser.fire(shot, palm, this.physics);
     this.sound.playRepulsor();
+  }
+
+  fireOverload(origin, direction, color) {
+    if (this.cinematics?.active || direction.lengthSq() < 1e-8) return 0;
+    const dir = direction.clone().normalize();
+    const surface = this.physics?.palmSurface?.(origin, dir, OVERLOAD.range);
+    const range = Math.min(surface?.timeOfImpact ?? OVERLOAD.range, OVERLOAD.range);
+    const end = origin.clone().addScaledVector(dir, range);
+    this.sound.playOverloadRelease();
+    this.vfx.spawnOverloadBeam(origin, end, color, OVERLOAD.radius);
+    if (surface) this.vfx.spawnHeavyImpact(end, color, 1.1);
+
+    let hits = 0;
+    const offset = new THREE.Vector3();
+    const impulse = dir.clone().multiplyScalar(38);
+    for (const enemy of this.enemies) {
+      if (enemy.hp <= 0) continue;
+      offset.subVectors(enemy.mesh.position, origin);
+      const along = offset.dot(dir);
+      if (along <= 0 || along > range) continue;
+      const radius = OVERLOAD.radius + enemy.cfg.radius;
+      if (offset.addScaledVector(dir, -along).lengthSq() > radius * radius) continue;
+      // A wide beam can graze a target at a corner. Check its own sightline
+      // too, so the outer band cannot reach through a neighbouring wall.
+      const point = enemy.mesh.position.clone().sub(origin);
+      const distance = point.length();
+      point.divideScalar(distance);
+      const cover = this.physics?.palmSurface?.(origin, point, distance);
+      if (cover && cover.timeOfImpact < distance - enemy.cfg.radius) continue;
+      point.multiplyScalar(Math.max(0, distance - enemy.cfg.radius)).add(origin);
+      this.damageEnemy(enemy, OVERLOAD.damage, point, color, impulse, true, 'laser');
+      hits++;
+    }
+    return hits;
   }
 
   fireUnibeam(origin, dir, colorHex, damage) {

@@ -1,6 +1,6 @@
 import { MeteorSlam } from './meteor.js';
 import { Guard } from './guard.js';
-import { COMBAT, GUARD, LANDING_TIERS, MULTIVERSE } from './combatConfig.js';
+import { COMBAT, OVERLOAD, GUARD, LANDING_TIERS, MULTIVERSE } from './combatConfig.js';
 import * as THREE from 'three';
 import {
   buildSculptedSuitRig,
@@ -119,6 +119,8 @@ export class IronManPlayer {
     this.repulsorCooldown = 0;
     this.unibeamCooldown = 0;
     this.unibeamMaxCd = COMBAT.unibeamCooldown;
+    this.overloadCooldown = 0;
+    this.overloadActive = false;
     this.missileCooldown = 0;
     this.missileMaxCd = COMBAT.missileCooldown;
     this.aimArmTimer = 0;
@@ -213,6 +215,7 @@ export class IronManPlayer {
   }
 
   applyArmor(armor, playAssembly = false, playVisor = false) {
+    if (this.armor?.id !== armor.id) this.cancelOverload();
     this.armor = armor;
     this.vfxProfile = getSuitVfxProfile(armor);
     applySuitAppearance(this.rig, this.materials, this.parts, armor.colors, armor.frame);
@@ -300,6 +303,8 @@ export class IronManPlayer {
     this.meteor.reset();
     this.repulsorCooldown = 0;
     this.unibeamCooldown = 0;
+    this.overloadCooldown = 0;
+    this.overloadActive = false;
     this.missileCooldown = 0;
     this.aimArmTimer = 0;
     this.hurtFlash = 0;
@@ -371,6 +376,7 @@ export class IronManPlayer {
 
   startDeathSequence() {
     if (this.isDying) return;
+    this.cancelOverload();
     this.isDying = true;
     this.guard.reset();
     this.meteor.reset();
@@ -534,6 +540,43 @@ export class IronManPlayer {
       this.currPhysicsPos.clone().add(new THREE.Vector3(-0.35, 2.0, 0)),
       this.currPhysicsPos.clone().add(new THREE.Vector3(0.35, 2.0, 0)),
     ];
+  }
+
+  get hasOverload() {
+    return this.armor?.frame?.silhouette === 'vanguard';
+  }
+
+  cancelOverload() {
+    if (!this.overloadActive) return;
+    this.overloadActive = false;
+    this.unibeamAnimTimer = 0;
+    this.aimArmTimer = 0;
+  }
+
+  triggerOverload() {
+    if (!this.hasOverload || this.overloadCooldown > 0 || this.unibeamAnimTimer > 0 ||
+        this.isDying || this.hp <= 0 || this.respawnAnimTimer > 0 || this.guard.active ||
+        this.weaponWheelOpen || this.meteor.phase || this.aerialSlamActive || this.dodgeTimer > 0 ||
+        this.meleeTimer > 0 || this.missileAnimTimer > 0) return false;
+
+    // Both chest weapons occupy the same pose, but have independent cooldowns.
+    this.overloadActive = true;
+    this.overloadCooldown = OVERLOAD.cooldown;
+    this.unibeamAnimTimer = OVERLOAD.charge + OVERLOAD.release;
+    this.unibeamFired = false;
+    this.aimArmTimer = this.unibeamAnimTimer;
+    this.facingYaw = this.yaw;
+    this.sound.playOverloadCharge(OVERLOAD.charge);
+    this.vfx.spawnChargeSwirl(this.getMuzzleWorldPos(true), this.armor.colors.glow, 14);
+    return true;
+  }
+
+  get chestProgress() {
+    if (!this.unibeamAnimTimer) return 0;
+    if (!this.overloadActive) return 1 - this.unibeamAnimTimer / 0.56;
+    // The animator reaches its open-chest pose at 40% of the clip.
+    const left = this.unibeamAnimTimer - OVERLOAD.release;
+    return left > 0 ? 0.4 * (1 - left / OVERLOAD.charge) : 0.4 - 0.6 * left / OVERLOAD.release;
   }
 
   triggerUnibeam() {
@@ -765,7 +808,16 @@ export class IronManPlayer {
     this.repulsorWhipR = Math.max(0, this.repulsorWhipR - dt * 4.8);
     this.dashFovPulse = Math.max(0, this.dashFovPulse - dt * 2.8);
     this.unibeamCooldown = Math.max(0, this.unibeamCooldown - dt);
-    this.unibeamAnimTimer = Math.max(0, this.unibeamAnimTimer - dt);
+    this.overloadCooldown = this.overloadCooldown <= dt + 1e-9 ? 0 : this.overloadCooldown - dt;
+    const previousChestTime = this.unibeamAnimTimer;
+    this.unibeamAnimTimer = Math.max(0, previousChestTime - dt);
+    if (this.overloadActive && !this.unibeamFired) {
+      // Sample the moving reactor at fixed intervals instead of once per rendered frame.
+      const left = this.unibeamAnimTimer - OVERLOAD.release;
+      if (left > 0 && Math.floor((left + dt) * 10) > Math.floor(left * 10)) {
+        this.vfx.spawnReactorCharge(this.getMuzzleWorldPos(true), this.armor.colors.glow);
+      }
+    }
     this.missileCooldown = Math.max(0, this.missileCooldown - dt);
     this.singularityCooldown = Math.max(0, this.singularityCooldown - dt);
     this.multiversePoseTimer = Math.max(0, this.multiversePoseTimer - dt);
@@ -818,7 +870,7 @@ export class IronManPlayer {
     if (this.takeoffFrames > 0) this.takeoffFrames -= 1;
 
     // Animation-synced firing events (damage fires right at animation climax)
-    if (this.unibeamAnimTimer > 0 && !this.unibeamFired && !this.isDying && this.unibeamAnimTimer <= 0.32) {
+    if (!this.overloadActive && this.unibeamAnimTimer > 0 && !this.unibeamFired && !this.isDying && this.unibeamAnimTimer <= 0.32) {
       this.unibeamFired = true;
       const aimBack = new THREE.Vector3(Math.sin(this.yaw), 0.15, Math.cos(this.yaw));
       this.triggerCameraShake(0.62, aimBack);
@@ -1336,7 +1388,8 @@ export class IronManPlayer {
         repulsorRecoilR: this.repulsorRecoilR,
         repulsorWhipL: this.repulsorWhipL,
         repulsorWhipR: this.repulsorWhipR,
-        unibeamProgress: this.unibeamAnimTimer > 0 ? 1 - this.unibeamAnimTimer / 0.56 : 0,
+        unibeamProgress: this.chestProgress,
+        overloading: this.overloadActive,
         unibeamActive: this.unibeamAnimTimer > 0,
         missileProgress: this.missileAnimTimer > 0 ? 1 - this.missileAnimTimer / 0.46 : 0,
         missileActive: this.missileAnimTimer > 0,
@@ -1387,6 +1440,17 @@ export class IronManPlayer {
       this.rig,
       this.materials
     );
+
+    // Sample after animation. In a multi-step frame the rendered root can
+    // still be several metres behind the physics capsule during fast flight.
+    if (this.overloadActive && !this.unibeamFired && !this.isDying && this.unibeamAnimTimer <= OVERLOAD.release + 1e-9) {
+      this.unibeamFired = true;
+      const muzzle = this.getMuzzleWorldPos(true).sub(this.position).add(this.currPhysicsPos);
+      this.triggerCameraShake(0.82, new THREE.Vector3(Math.sin(this.yaw), 0.15, Math.cos(this.yaw)));
+      this.vfx.spawnAnamorphicFlare(muzzle, this.armor.colors.glow, 5.2, 0.24);
+      this.combatEvents.push({ type: 'overload', muzzle });
+    }
+    if (this.unibeamAnimTimer === 0) this.overloadActive = false;
 
     const speed = this.velocity.length();
     const speedRatio = speed / Math.max(1, this.armor.stats.speed);

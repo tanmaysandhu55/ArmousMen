@@ -101,6 +101,33 @@ class SoundEngine {
     osc.stop(now + 0.13);
   }
 
+  playOverloadCharge(duration) {
+    this._powerSweep('sine', 95, 830, duration, 0.14);
+    this._powerSweep('triangle', 105, 835, duration, 0.07);
+  }
+
+  playOverloadRelease() {
+    this._powerSweep('sawtooth', 610, 68, 0.24, 0.16);
+    this._powerSweep('sine', 156, 39, 0.48, 0.43);
+  }
+
+  _powerSweep(type, start, end, duration, volume) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const envelope = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(start, now);
+    osc.frequency.exponentialRampToValueAtTime(end, now + duration);
+    envelope.gain.setValueAtTime(0, now);
+    envelope.gain.linearRampToValueAtTime(volume, now + (start < end ? duration * 0.93 : 0.012));
+    envelope.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(envelope);
+    envelope.connect(this.master);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
   playUnibeam() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;

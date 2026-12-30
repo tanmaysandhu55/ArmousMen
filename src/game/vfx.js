@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CombatEffects } from './combatEffects.js';
-import { BOLT, FIRE, FLARE, PLUME, SMOKE, STREAK, WAVE } from './combatBatch.js';
+import { BOLT, REACTOR, FIRE, FLARE, PLUME, SMOKE, STREAK, WAVE } from './combatBatch.js';
 import { COMBAT } from './combatConfig.js';
 
 export class VFXManager {
@@ -232,6 +232,12 @@ export class VFXManager {
       s.seed = phase;
       s.gravity = 8;
     }
+  }
+
+  spawnReactorCharge(pos, color) {
+    this.effects.emit(WAVE, pos, color, 0.61, 0.14, pos, -0.48);
+    this.effects.emit(STREAK, pos, color, 0.23, 0.12, pos, 0.12);
+    this.spawnChargeSwirl(pos, color, 6);
   }
 
   spawnChargeSwirl(pos, colorHex = '#5ce1ff', count = 4) {
@@ -510,6 +516,36 @@ export class VFXManager {
         baseOpacity: 1.0,
         gravity: 24,
       });
+    }
+  }
+
+  spawnOverloadBeam(start, end, color, radius) {
+    const length = start.distanceTo(end);
+    this.spawnMuzzleFlash(start, color, 0.58);
+    if (length < 0.1) return;
+    const dir = this._direction.subVectors(end, start).divideScalar(length);
+    // The narrow near end leaves the reticle readable. Two counterwound
+    // filaments outline the wide strike, in the existing pooled GPU batch.
+    const throat = start.clone().addScaledVector(dir, Math.min(length * 0.45, 7));
+    const fx = this.effects;
+    fx.emit(REACTOR, start, color, Math.min(radius, Math.max(0.36, length * 0.14)), 0.24, end);
+    this.spawnRing(throat, color, radius * 0.68, 0.22, end);
+    const side = new THREE.Vector3(Math.abs(dir.y) > 0.95 ? 1 : 0, Math.abs(dir.y) > 0.95 ? 0 : 1, 0);
+    side.cross(dir).normalize();
+    const up = new THREE.Vector3().crossVectors(dir, side);
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const count = fx.budget(24);
+    for (const sign of [-1, 1]) {
+      a.copy(start);
+      for (let i = 1; i <= count; i++) {
+        const t = i / count, turn = t * Math.PI * 3;
+        const spread = sign * Math.min(radius, length * 0.14) * Math.min(t * 3, 1);
+        b.lerpVectors(start, end, t)
+          .addScaledVector(side, spread * Math.cos(turn))
+          .addScaledVector(up, spread * Math.sin(turn));
+        fx.emit(STREAK, a, sign < 0 ? color : 0xffbb43, 0.055 + t * 0.15, 0.15 + t * 0.12, b);
+        a.copy(b);
+      }
     }
   }
 

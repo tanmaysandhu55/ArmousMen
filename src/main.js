@@ -55,6 +55,8 @@ const rivalHealth = document.getElementById('rival-health');
 const rivalWarning = document.getElementById('rival-warning');
 const rivalAction = document.getElementById('rival-status');
 const meteorBar = document.getElementById('meteor-bar');
+const overloadHud = document.getElementById('overload-hud');
+const overloadStatus = document.getElementById('overload-status');
 const meteorStatus = document.getElementById('meteor-status');
 const hudGuard = document.getElementById('hud-guard');
 const hudEnergyText = document.getElementById('hud-energy-text');
@@ -490,6 +492,7 @@ function openArmoryMenu(standOnPad = true) {
   if (!city || !player || !hallOfArmor) return;
   if (gameState === 'playing' && standOnPad) {
     savedFlightPos = player.position.clone();
+    player.cancelOverload();
     player.teleportTo(city.spawnPad);
     player.rig.rotation.set(0, 0, 0);
   }
@@ -721,6 +724,9 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyG':
       if (!e.repeat) player.guard.press(player);
+      break;
+    case 'KeyZ':
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !weaponWheelOpen) player.triggerOverload();
       break;
     case 'KeyX':
       if (!e.repeat) player.meteor.start(player);
@@ -961,6 +967,10 @@ function processPlayerCombatEvents() {
         hitStopTimer = Math.max(hitStopTimer, 0.068);
       });
       pushStylePopup('SINGULARITY VORTEX', ev.color);
+    } else if (ev.type === 'overload') {
+      const dir = getAssistedAimPoint().sub(ev.muzzle).normalize();
+      const count = combat.fireOverload(ev.muzzle, dir, player.armor.colors.glow);
+      if (count > 1) pushStylePopup('OVERLOAD x' + count, player.armor.colors.glow);
     } else if (ev.type === 'unibeam') {
       const aimPoint = getAssistedAimPoint();
       const dir = aimPoint.sub(ev.muzzle).normalize();
@@ -1182,6 +1192,16 @@ function updateHUD() {
   if (meteorStatus.textContent !== label) meteorStatus.textContent = label;
   meteorStatus.classList.toggle('ready', meteor.ready && !meteor.blocked);
   meteorBar.style.width = pct + '%';
+
+  overloadHud.classList.toggle('hidden', !player.hasOverload);
+  if (player.hasOverload) {
+    const charging = player.overloadActive && !player.unibeamFired;
+    const ready = player.overloadCooldown <= 0;
+    const powerLabel = charging ? 'CHARGING' : ready ? 'READY' : Math.ceil(player.overloadCooldown) + 's';
+    if (overloadStatus.textContent !== powerLabel) overloadStatus.textContent = powerLabel;
+    overloadHud.classList.toggle('ready', ready);
+    overloadHud.classList.toggle('charging', charging);
+  }
 
   const corePct = Math.round((waves.coreHp / waves.coreMaxHp) * 100);
   hudCoreText.textContent = `${corePct}%`;

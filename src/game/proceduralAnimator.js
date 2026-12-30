@@ -210,6 +210,7 @@ export class ProceduralAnimator {
       repulsorWhipR = 0,
       unibeamProgress = 0,
       unibeamActive = false,
+      overloading = false,
       missileProgress = 0,
       missileActive = false,
       meteorPhase = null,
@@ -805,6 +806,15 @@ export class ProceduralAnimator {
       tArmRZ = THREE.MathUtils.lerp(tArmRZ, -0.96 * chargeW - 1.18 * beamW, totalUnibeamW);
       tElbowL = THREE.MathUtils.lerp(tElbowL, -0.92 * chargeW - 0.25 * beamW, totalUnibeamW);
       tElbowR = THREE.MathUtils.lerp(tElbowR, -0.92 * chargeW - 0.25 * beamW, totalUnibeamW);
+      if (overloading) {
+        // Draw the forearms across the reactor, then throw both arms open.
+        tArmLX -= 1.36 * chargeW;
+        tArmRX -= 1.36 * chargeW;
+        tArmLZ -= 1.27 * chargeW;
+        tArmRZ += 1.27 * chargeW;
+        tChestPitch += 0.34 * chargeW - 0.12 * beamW;
+        unibeamCharge *= 1.4;
+      }
     }
 
     // Homing Missiles: Shoulder pods hinge open & lock stance

@@ -28,6 +28,15 @@ export const METEOR = {
   shake: 1.25,
 };
 
+export const OVERLOAD = {
+  charge: 0.5,
+  release: 0.32,
+  cooldown: 14,
+  range: 280,
+  radius: 4.8,
+  damage: 240,
+};
+
 export const COMBAT = {
   unibeamCooldown: 6.5,
   missileCooldown: 4.5,

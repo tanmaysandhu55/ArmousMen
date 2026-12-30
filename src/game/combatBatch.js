@@ -11,7 +11,8 @@ export const STREAK = 0,
   WAVE = 4,
   CHIP = 5,
   BOLT = 6,
-  FLARE = 7;
+  FLARE = 7,
+  REACTOR = 8;
 const vertexShader = `
 attribute vec3 originPoint,tipPoint,tint;
 attribute vec4 shape, motion;
@@ -33,7 +34,11 @@ void main(){
   vec2 along=span>.0001?delta/span:vec2(1.,0.);
   vec3 p=mix(a,b,uv.x);
   coord=uv*2.-1.;
-  if(shape.y>6.5){
+  if(shape.y>7.5){
+    // Expand away from the chest. Keep the core visible when looking along it.
+    float width=mix(min(radius,.36),radius,uv.x);
+    p.xy+=vec2(-along.y,along.x)*coord.y*width;
+  }else if(shape.y>6.5){
     // A screen-facing glint with a narrow footprint, including near the camera.
     p.xy+=coord*vec2(min(radius,max(0.,-p.z)*.28),.16);
   }else p.xy+=(along*coord.x+vec2(-along.y,along.x)*coord.y)*radius;
@@ -93,10 +98,16 @@ void main(){
     rgb=(vec3(.042,.032,.043)+ink*exp(-6.*life)*(.6+step(.3,edge)*1.7))*opacity;
   }else if(kind<6.5){
     rgb=boltLight(q,style.w,ink,seed+life*15.)*(1.-smoothstep(.52,1.,life));
-  }else{
+  }else if(kind<7.5){
     float edge=1.-smoothstep(.0,1.,abs(q.x));
     float line=exp(-6.*abs(q.y));
     rgb=(ink*line+vec3(.64)*line*line)*edge*fade;
+  }else{
+    float wave=sin(q.x*44.-life*31.);
+    float d=abs(q.y+.035*wave);
+    float core=exp(-49.*d*d);
+    float halo=exp(-4.5*d*d)*(.72+.12*wave);
+    rgb=(vec3(1.45,1.55,1.7)*core+ink*halo)*fade*fade;
   }
   gl_FragColor=vec4(rgb,opacity)*visibility;
 }`;
