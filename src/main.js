@@ -1070,8 +1070,9 @@ function processPlayerCombatEvents() {
       const chainBonus = player.consumeBoostStrikeCharge();
       const baseDmg = COMBAT.melee[ev.type.slice(6)].damage;
       const dmg = chainBonus ? Math.round(baseDmg * COMBAT.boostMeleeMultiplier) : baseDmg;
-      const bladeCol = player.vfxProfile?.bladeColor || suitFxColor;
-      if (ev.cut) sound.playSword();
+      const bladeCol = ev.weapon ? player.armor.colors.glow : player.vfxProfile?.bladeColor || suitFxColor;
+      if (ev.weapon) sound.playWeapon(ev.weapon);
+      else if (ev.cut) sound.playSword();
       else sound.playMelee(isHeavy);
       const range = isSlam ? 2.0 : isKick ? 7.2 : isSpin ? 6.8 : 5.8;
       const radius = isSlam ? 13.0 : isSpin ? 8.2 : isHeavy ? 6.2 : 5.0;

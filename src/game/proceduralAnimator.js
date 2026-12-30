@@ -219,6 +219,7 @@ export class ProceduralAnimator {
       parrying = false,
       grip = null,
       meleeMode = 'none',
+      weaponStyle = null,
       meleeProgress = 0,
       aerialSlamActive = false,
       dodgeActive = false,
@@ -1111,6 +1112,15 @@ export class ProceduralAnimator {
       tHipR = lock ? -0.62 : 0.02;
       tKneeL = lock ? 1.90 : 0.29;
       tKneeR = lock ? 1.21 : 0.15;
+    }
+
+    // Punches turn the chest almost side-on. Leave room for the off-hand
+    // on a long haft and keep paired weapons in front of the shoulders.
+    if (weaponStyle) {
+      const twist = weaponStyle === 'Oni' ? 0.17 : 0.32;
+      tPelvisYaw *= twist;
+      tSpineYaw *= twist;
+      tChestYaw *= twist;
     }
 
     // Raise both forearms while keeping the locomotion and flight layers.

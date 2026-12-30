@@ -153,12 +153,13 @@ export function emitMeleeContact(p) {
   const forward = new Vector3(-Math.sin(p.facingYaw), 0, -Math.cos(p.facingYaw));
   const origin = p.currPhysicsPos.clone();
   origin.y += 1.35;
-  const color = p.vfxProfile?.bladeColor || p.armor.colors.glow;
+  const weapon = p.weapons?.strike;
+  const color = weapon ? p.armor.colors.glow : p.vfxProfile?.bladeColor || p.armor.colors.glow;
   const heavy = move.profile === 'heavy' || move.profile === 'spin';
   const cut = p.sword?.cut;
-  const angle = cut ? SWORD[cut.stance].angle : move.tilt;
+  const angle = cut ? SWORD[cut.stance].angle : weapon === 'Raijin' ? -1.45 : move.tilt;
   p.vfx.spawnMeleeArc(origin, forward, color, heavy ? 1.35 : 0.95, angle, move.reverse ? -1 : 1, cut ? angle : move.bank ?? 0);
-  if (mode === 'twin') p.vfx.spawnMeleeArc(origin, forward, color, 1.35, -move.tilt, -1, -move.tilt);
+  if (mode === 'twin' || (weapon === 'Tsuru' && (mode === 'heavy' || mode === 'spin'))) p.vfx.spawnMeleeArc(origin, forward, color, 1.35, -move.tilt, -1, -move.tilt);
   if (heavy || mode === 'kick' || air) p.vfx.spawnAnamorphicFlare(limbPos, color, 6.2, 0.16);
-  p.combatEvents.push({ type: 'melee_' + move.profile, origin, limbPos, forward, air, cut, label: move.label });
+  p.combatEvents.push({ type: 'melee_' + move.profile, origin, limbPos, forward, air, cut, weapon, label: move.label });
 }

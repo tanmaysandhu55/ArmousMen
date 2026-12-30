@@ -1,3 +1,4 @@
+import { SamuraiWeapons } from './samuraiWeapons.js';
 import { ShogunBlade } from './shogunBlade.js';
 import { BattleDamage } from './battleDamage.js';
 import { EnemyGrip } from './enemyGrip.js';
@@ -119,6 +120,7 @@ export class IronManPlayer {
     this.powers = new SuitPowers();
     this.grip = new EnemyGrip();
     this.sword = new ShogunBlade();
+    this.weapons = new SamuraiWeapons();
     this.hp = 120;
     this.maxHp = 120;
     this.energy = 100;
@@ -231,7 +233,10 @@ export class IronManPlayer {
       this.powers.cancel(this);
     }
     this.armor = armor;
-    if (changed) this.sword.reset(this);
+    if (changed) {
+      this.weapons.hide();
+      this.sword.reset(this);
+    }
     this.vfxProfile = getSuitVfxProfile(armor);
     applySuitAppearance(this.rig, this.materials, this.parts, armor.colors, armor.frame);
     this.vanguard?.select(armor.frame?.silhouette === 'vanguard', armor.frame?.design);
@@ -271,6 +276,7 @@ export class IronManPlayer {
 
   stepArmoryIdle(dt) {
     this.damage.reset();
+    this.weapons.hide();
     this.sword.model?.reset();
     this.animator.updateIdle(dt, this.parts, this.rig, this.materials);
     if (this.armor?.frame?.design) setInspectionStance(this.parts);
@@ -300,6 +306,7 @@ export class IronManPlayer {
 
   reset(spawnPos) {
     this.grip.reset();
+    this.weapons.hide();
     this.sword.reset(this);
     this.powers.cancel(this);
     this.powers.cooldowns.clear();
@@ -400,6 +407,7 @@ export class IronManPlayer {
     this.powers.cancel(this);
     breakCombo(this);
     this.grip.drop();
+    this.weapons.hide();
     this.sword.reset(this);
     this.isDying = true;
     this.guard.reset();
@@ -661,6 +669,9 @@ export class IronManPlayer {
   }
 
   getMeleeLimbWorldPos(mode, v = new THREE.Vector3()) {
+    if (this.weapons.strike && this.meleeMode === mode) {
+      return v.copy(this.weapons.tips[this.weapons.lead]).sub(this.currPhysicsPos).add(this.position);
+    }
     if (this.sword.cut?.mode === mode && this.sword.model?.display.visible) return this.sword.model.tip(v);
     if (mode === 'jab' || mode === 'sweep' || mode === 'pursuit') {
       this.parts.armL.palmGlow.getWorldPosition(v);
@@ -1313,6 +1324,7 @@ export class IronManPlayer {
         parrying: this.guard.flash > 0,
         grip: this.grip.target ? this.grip : null,
         meleeMode: this.meleeMode,
+        weaponStyle: this.weapons.style(this),
         meleeProgress:
           this.meleeTimer > 0 && this.meleeDuration > 0
             ? 1 - this.meleeTimer / this.meleeDuration
@@ -1360,6 +1372,7 @@ export class IronManPlayer {
     this.powers.afterPose(this);
     this.damage.afterPose(this, dt);
     this.sword.pose(this);
+    this.weapons.pose(this);
     emitMeleeContact(this);
 
     // Sample after animation. In a multi-step frame the rendered root can

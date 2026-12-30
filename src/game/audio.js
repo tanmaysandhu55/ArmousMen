@@ -290,6 +290,19 @@ class SoundEngine {
     osc.stop(now + 0.15);
   }
 
+  playWeapon(design) {
+    if (design === 'Oni') {
+      this._powerSweep('sine', 164, 42, 0.23, 0.22);
+      this._powerSweep('triangle', 570, 86, 0.09, 0.08);
+    } else if (design === 'Tsuru') {
+      this._powerSweep('triangle', 2450, 720, 0.085, 0.058);
+      this._powerSweep('sine', 3940, 2890, 0.19, 0.024);
+    } else {
+      this._powerSweep('sine', 242, 72, 0.18, 0.16);
+      this._powerSweep('sawtooth', 1220, 110, 0.066, 0.036);
+    }
+  }
+
   playSword(sheath = false) {
     if (sheath) {
       this._powerSweep('triangle', 920, 240, 0.052, 0.09);

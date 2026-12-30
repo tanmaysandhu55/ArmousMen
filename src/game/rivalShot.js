@@ -60,7 +60,7 @@ export class RivalShot {
     ] : [];
     const nodes = [
       ...hidden,
-      p.armR.katana, player.katanaRig?.saya,
+      p.armR.katana, player.katanaRig?.saya, player.weapons?.group,
       camera,
       enemy.mesh,
       ...(enemy.bot ? [enemy.barBg, enemy.warnMesh, ...Object.values(enemy.bot.parts)] :
@@ -95,6 +95,7 @@ export class RivalShot {
     }
     if (p.armR.katana) p.armR.katana.visible = false;
     if (player.katanaRig) player.katanaRig.saya.visible = false;
+    if (player.weapons?.group) player.weapons.group.visible = false;
     if (enemy.bot) {
       for (const fx of hidden) if (fx) fx.visible = false;
       p.pelvisPivot.position.y = 1.02;
