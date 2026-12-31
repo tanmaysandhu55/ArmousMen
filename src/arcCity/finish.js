@@ -5,6 +5,7 @@ import * as T from 'three';
 export function cityMaterial(stage, options) {
   const {name, map, uniforms = {}} = options;
   const facade = !!uniforms.windowEmission;
+  const walls = facade || name === 'ArcCityStructure' || name === 'ArcCityFittings';
   const lamps = !!uniforms.lampEmission;
   const detail = !!uniforms.citySurfaces;
   const roads = name === 'ArcCityRoads';
@@ -22,7 +23,11 @@ export function cityMaterial(stage, options) {
         #include <begin_vertex>
         finishData=surface;
         card=uv;
-        cityPoint=position;
+        #ifdef USE_INSTANCING
+          cityPoint=(instanceMatrix*vec4(position,1.)).xyz;
+        #else
+          cityPoint=position;
+        #endif
         ${name === 'ArcCityTrees' ? `
           float sway=sin(dot(position.xz,vec2(.29,.17))+clock*1.65);
           transformed.xz+=vec2(.16,.07)*sway*card.y;` : ''}`);
@@ -41,8 +46,10 @@ export function cityMaterial(stage, options) {
         vec2 bumps=vec2(0.);
         ${facade ? `
           finishRough=texture2D(facadeRoughness,fract(card*2.)).r;
-          float tile=floor(fract(card.x*2.)*4.);
-          grit=finishRough<.38 ? 2. : (tile==1.||tile==3. ? 1. : 0.);
+          // The upper and lower atlas rows share columns. Use the authored
+          // wall type so obsidian glass doesn't inherit the brick normal map.
+          grit=finishRough<.32 ? 2. : finishRough<.47 ? 3. : (finishData.x==1. ? 1. : 0.);
+          finishMetal=grit==3. ? .54 : .02;
         ` : ''}
         ${detail ? `
           vec3 face=abs(normalize(cross(dFdx(cityPoint),dFdy(cityPoint))));
@@ -67,6 +74,15 @@ export function cityMaterial(stage, options) {
       .replace('#include <normal_fragment_maps>',`
         normal=normalize(normal+vec3(bumps,0.));
       `)
+      .replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        ${walls ? `
+          // Preserve the sky's cool fill on shaded walls. Three already
+          // includes the sun angle and the local shadow map in directDiffuse.
+          float daylight=1.-smoothstep(.2,.85,night);
+          reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.84,.92,1.09),daylight);
+          reflectedLight.directDiffuse*=mix(vec3(1.),vec3(1.09,1.025,.96),daylight);
+        ` : ''}`)
       .replace('#include <emissivemap_fragment>',`
         float power=max(finishData.y,0.);
         ${facade ? 'power=texture2D(windowEmission,card).r*(.86+2.4*night);' : ''}

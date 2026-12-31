@@ -1,4 +1,4 @@
-import { facadeUV, FACADE_TILE } from './atlas.js';
+import { facadeUV, FACADE_TILE, wallGrid } from './atlas.js';
 import { matStyle, glassStyle, glowStyle, STONE_TONES, STEEL_TONES, PATINA_TONES } from './palette.js';
 
 /**
@@ -14,20 +14,18 @@ export function emitTexturedWallBelt(batch, cx, y0, cz, w, h, d, tileCoord, styl
   }
   const hw = w * 0.5;
   const hd = d * 0.5;
-  const vSplits = Math.max(1, Math.round(h / tierH));
+  const { panels: vSplits, fraction: vFrac } = wallGrid(tileCoord, h, tierH, true);
   const segH = h / vSplits;
 
   const emitSpan = (ax, az, bx, bz, len) => {
     face++;
-    const uSplits = Math.max(1, Math.round(len / bayW));
+    const { panels: uSplits, fraction: uFrac } = wallGrid(tileCoord, len, bayW);
     for (let vy = 0; vy < vSplits; vy++) {
       const ya = y0 + vy * segH;
       const yb = ya + segH;
-      const vFrac = Math.min(1, segH / tierH);
       for (let ux = 0; ux < uSplits; ux++) {
         const t0 = ux / uSplits;
         const t1 = (ux + 1) / uSplits;
-        const uFrac = Math.min(1, (len / uSplits) / bayW);
         const p0x = ax + (bx - ax) * t0;
         const p0z = az + (bz - az) * t0;
         const p1x = ax + (bx - ax) * t1;

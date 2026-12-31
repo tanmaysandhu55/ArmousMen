@@ -1,3 +1,4 @@
+import { frontage, shopfront, wallRelief } from './architecture.js';
 import { NS_AVENUES, SIGNAL_STREETS, DISTRICT_AVENUES } from './layout.js';
 import { makeRng, matStyle, glassStyle, glowStyle, streetLamp, STEEL_TONES, STONE_TONES } from './palette.js';
 import { FACADE_TILE, tileUV } from './atlas.js';
@@ -78,8 +79,7 @@ function districtLamp(ctx, { structure, neon }, x, z, side, cool) {
   ctx.light(tip, 5.94, z, 18, cool ? 0x5eceff : 0xffb366, 0.94);
 }
 
-function marquee(batches, x, z, w, d, design) {
-  const side = design % 2 ? -1 : 1;
+function marquee(batches, x, z, w, d, design, side) {
   const face = z + side * (d / 2 + 0.09);
   const span = Math.min(4.25, w * 0.32);
   const a = x - side * span;
@@ -124,6 +124,7 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
   const { structure } = batches;
   const first = structure.indexCount;
   parapet(structure, x, y, z, w, d, cap);
+  batches.models?.rails(x, y + .48, z, w, d);
   batches.models?.trim(structure, first, x, y, z, Math.max(w, d));
   if (design === 0 && y > 64) {
     const span = Math.min(w, d) * 0.42;
@@ -169,6 +170,12 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
   }
   const hx = x - Math.min(w * 0.24, w / 2 - 2.8);
   const hz = z - Math.min(d * 0.23, d / 2 - 1.8);
+  // Reserve the opposite corner from the chiller. The service duct is at
+  // 23% of the depth, so even the last row clears it by more than 30 cm.
+  if (w >= 17 && d >= 19 && design !== 3) {
+    const rows = Math.min(3, Math.floor((d * .25 - .8) / 2.58));
+    for (let j=0; j<rows; j++) batches.models?.solar(x+w*.22, y, z-d/2+2+j*2.58);
+  }
   const plant = structure.indexCount;
   chiller(ctx, structure, hx, y, hz);
   batches.models?.cooler(hx, y, hz);
@@ -179,6 +186,7 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
   } else {
     const bx = x + w * 0.25,
       bz = z + d * 0.21;
+    batches.models?.cabinet(bx, y, bz);
     structure.box(bx, y + 1.36, bz, 4.2, 2.72, 4, cap);
     structure.quad(
       [bx - 2.1, y + 2.73, bz + 2],
@@ -209,7 +217,7 @@ function roof(ctx, batches, x, y, z, w, d, cap, design, rand) {
 }
 
 // Reuse each footprint for the wall belt, roof and Rapier hull.
-function parcel(ctx, batches, rand, x, z, w, d) {
+function parcel(ctx, batches, rand, x, z, w, d, side, alternate, avenue) {
   const west = centerWeight(x, z, -252, -106, 144);
   const east = centerWeight(x, z, 291, -65, 156);
   const north = centerWeight(x, z, 92, -292, 154);
@@ -233,25 +241,30 @@ function parcel(ctx, batches, rand, x, z, w, d) {
   const design = Math.floor(details() * 5);
   const tint = [0xffe2bf, 0xb8e1ff, 0xfac7b4, 0xbce9e6, 0xd5d6fa][design];
   const mat = glassStyle(tint, 0.32);
-  const wall =
-    tiered && design === 0
-      ? FACADE_TILE.STONE_DECO
-      : tiered && design === 3
-        ? FACADE_TILE.CURTAIN_HOLO
-        : tile;
+  const wall = frontage(tile, alternate, tiered);
+  const shopHeight = 4.58;
+  const bay = wall === FACADE_TILE.LOFT_IRON ? 13 : wall === FACADE_TILE.BRICK_SASH ? 14 : 17;
+  const tierHeight = wall === FACADE_TILE.LOFT_IRON ? 18 : wall === FACADE_TILE.BRICK_SASH ? 21 : 25;
   let cx = x,
     cz = z,
     width = w,
     depth = d;
   function tier(y, top) {
     batches.models?.facade(cx, y, cz, width, top - y, depth);
-    emitTexturedWallBelt(batches.facade, cx, y, cz, width, top - y, depth, wall, mat, 18, 26);
+    const bottom = y || shopHeight;
+    const face = y && design === 3 ? FACADE_TILE.CURTAIN_HOLO : wall;
+    emitTexturedWallBelt(batches.facade, cx, bottom, cz, width, top-bottom, depth, face, mat, bay, tierHeight);
+    wallRelief(batches, cx, bottom, cz, width, top-bottom, depth, face, bay, tierHeight, design);
     batches.structure.box(cx, top - 0.26, cz, width + 0.2, 0.52, depth + 0.2, cap);
     ctx.solid(cx, (top + y) / 2, cz, width, top - y, depth, building);
   }
+  emitTexturedWallBelt(batches.facade, x, 0, z, w, shopHeight, d, FACADE_TILE.STOREFRONT,
+    glassStyle(0xffeddd, .64), 14, shopHeight);
+  shopfront(batches, x, z, w, d, side, design);
+  if (d >= 11) batches.models?.entrance(x + avenue*w/2, z, avenue*Math.PI/2);
   tier(0, shoulder);
   if (w > 12 && d > 10 && Math.abs(Math.floor(x * 3 + z * 7)) % 4 === 0)
-    marquee(batches, x, z, w, d, design);
+    marquee(batches, x, z, w, d, design, -side);
   if (tiered) {
     if (design === 0) {
       width = w * 0.78;
@@ -313,7 +326,7 @@ function parcel(ctx, batches, rand, x, z, w, d) {
   roof(ctx, batches, cx, height, cz, width, depth, cap, design, details);
 }
 
-function block(ctx, batches, rand, left, right, back, front) {
+function block(ctx, batches, rand, left, right, back, front, parity) {
   const x = (left + right) / 2,
     z = (front + back) / 2;
   const w = right - left,
@@ -339,11 +352,25 @@ function block(ctx, batches, rand, left, right, back, front) {
         back + (b + 0.5) * sz,
         sx - 6 - rand() * 3,
         sz - 5 - rand() * 2,
+        b === 0 ? -1 : 1,
+        (a + b + parity) % 2,
+        a === 0 ? -1 : 1,
       );
     }
 }
 
+// Count actual lots on each axis, including both halves of split blocks.
+function parcelOffsets(lines, wide) {
+  let count = 0;
+  return lines.map((v,i) => {
+    if (i) count += wide(lines[i-1],v) ? 2 : 1;
+    return count;
+  });
+}
+
 function extendGrid(ctx, batches, rand, xs, zs, northBank) {
+  const columns = parcelOffsets(xs, (a,b) => b-a-16 > 57);
+  const rows = parcelOffsets(zs, (a,b) => b-a-halfWidth(a)-halfWidth(b) > 37);
   for (const [i, x] of xs.entries())
     for (const [j, z] of zs.entries()) {
       const nextX = xs[i + 1],
@@ -358,7 +385,7 @@ function extendGrid(ctx, batches, rand, xs, zs, northBank) {
       const end = nextZ - halfWidth(nextZ);
       if (!original) pavement(batches.roads, x - 8, z + hw, x + 8, end, lane);
       if (nextX && !(northBank && original && nextX <= 168)) {
-        block(ctx, batches, rand, x + 8, nextX - 8, z + hw, end);
+        block(ctx, batches, rand, x + 8, nextX - 8, z + hw, end, columns[i] + rows[j]);
       }
     }
 }
@@ -504,6 +531,33 @@ function silhouette(batch, x, z, w, d, base, top, style) {
   if (l > -320) batch.quad([l, base, n], [l, base, s], [l, top, s], [l, top, n], style);
 }
 
+// On the far ridge a handful of triangles is enough to break up the
+// square skyline. These caps are beyond the chase camera's flight limits.
+function skylineCap(batch, i, j, x, y, z, w, d) {
+  const profile = (i + 2*j + 128) % 4;
+  if (!profile) return;
+  const peak = y + 7 + (Math.abs(i*17 + j*11) % 19);
+  if (profile === 1) {
+    silhouette(batch, x, z, w*.63, d*.72, y, y+5, zinc);
+    silhouette(batch, x, z, w*.26, d*.31, y+5, peak, trim);
+    return;
+  }
+  const front = z+d*.44, back = z-d*.44, left = x-w*.42, right = x+w*.42;
+  const a=[left,y,front], b=[right,y,front], c=[right,y,back], e=[left,y,back];
+  if (profile === 2) {
+    const tip = [x,peak,z];
+    for (const [u,v] of [[a,b],[b,c],[c,e],[e,a]]) batch.tri(u,v,tip,zinc);
+  } else {
+    const high = (i+j)%2 === 0 ? [a,e,b,c] : [c,b,e,a];
+    const [p,q,r,s]=high;
+    const u=[p[0],peak,p[2]], v=[q[0],peak,q[2]];
+    batch.quad(p,q,v,u,trim);
+    batch.tri(p,u,r,trim);
+    batch.tri(q,s,v,trim);
+    batch.quad(r,u,v,s,zinc);
+  }
+}
+
 // Distant silhouettes share a non-shadow batch. The bay stays open
 // to the southeast. Neighbouring lots share a height profile within a district.
 function horizon(ctx, batches, rand) {
@@ -544,6 +598,7 @@ function horizon(ctx, batches, rand) {
       if (h > 90) {
         silhouette(batch, x, z, w * 0.6, d * 0.66, h, h + 18, trim);
         ctx.solid(x, h + 9, z, w * 0.6, 18, d * 0.66, building);
+        skylineCap(batch, i, j, x, h + 18, z, w*.6, d*.66);
       }
     }
 }

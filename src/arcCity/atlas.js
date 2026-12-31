@@ -54,6 +54,20 @@ const layouts = {
   obsidian: [6, 8, 0.11, 0.07],
 };
 
+const wallLayouts = [
+  layouts.stone, layouts.brick, layouts.holo, layouts.loft,
+  layouts.copper, layouts.obsidian, [4, 1], [1, 1],
+];
+
+// Fit a whole number of windows into each repeated section. The original
+// fractional UV crops cut through the last window and sometimes the top floor.
+export function wallGrid(tile, length, target, vertical = false) {
+  const cells = wallLayouts[tile[0] + tile[1] * 4][vertical ? 1 : 0];
+  const panels = Math.max(1, Math.ceil(length / target - .13));
+  const visible = Math.max(1, Math.min(cells, Math.round(cells * length / (panels * target))));
+  return { panels, fraction: visible / cells, pitch: length / (visible * panels) };
+}
+
 // Half-resolution single-channel masks. Only roughness repeats across
 // the four variants. Each variant has its own occupied rooms.
 function facadeMask(size, name) {
@@ -95,6 +109,9 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish, emit) {
       g.fillStyle = rand() > 0.5 ? 'rgba(255,210,180,0.06)' : 'rgba(18,14,32,0.12)';
       g.fillRect(ox + rand() * (w - 22), oy + rand() * (h - 78), 6 + rand() * 16, 18 + rand() * 60);
     }
+    const shop = (ox >= 1024 ? 1 : 0) + (oy >= 1024 ? 2 : 0);
+    const banners = ['#883847', '#23626c', '#a85931', '#353d66'];
+    const names = ['CAFÉ', 'BOOKS', 'GALLERY', 'DELI'];
     const bays = 4;
     const bw = w / bays;
     for (let b = 0; b < bays; b++) {
@@ -110,11 +127,24 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish, emit) {
       g.globalAlpha = 0.84;
       g.fillRect(bx + 13, oy + 18, bw - 24, 38);
       g.globalAlpha = 1;
-      // High-contrast striped cafe awning printed onto facade band
-      const stripeA = b === 0 ? '#b83c4e' : b === 1 ? '#2c767f' : b === 2 ? '#c07136' : '#434d87';
-      for (let s = 0; s < 6; s++) {
-        g.fillStyle = s % 2 === 0 ? stripeA : '#e7ddd5';
-        g.fillRect(bx + 9 + s * ((bw - 16) / 6), oy + 66, (bw - 16) / 6, 30);
+      // Four original shop types. Keep the glass and frame locations common
+      // to all variants because they share one roughness mask.
+      const type = (shop + Math.floor(b / 2)) % 4;
+      g.fillStyle = banners[type];
+      g.fillRect(bx + 9, oy + 65, bw - 16, 31);
+      if (type === 0 || type === 3) {
+        g.fillStyle = '#efdfca';
+        for (let s = 0; s < 6; s += 2) g.fillRect(bx + 9 + s * 8, oy + 65, 6, 31);
+      } else {
+        g.fillStyle = '#d6a472';
+        g.fillRect(bx + 9, oy + 86, bw - 16, 3);
+      }
+      g.font = 'bold 29px sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#342439';
+      if (b%2 === 0) g.fillText(names[type], bx + bw / 2, oy + 48, bw - 29);
+      else {
+        for (let k=0; k<3; k++) g.fillRect(bx + 24 + k*6, oy + 30 - k*3, 3, 12 + k*6);
       }
       g.fillStyle = 'rgba(14,10,24,0.6)';
       g.fillRect(bx + 9, oy + 96, bw - 16, 10);
@@ -133,6 +163,57 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish, emit) {
       finish?.(0.16, bx + 13, oy + 110, bw - 24, h - 130);
       finish?.(0.38, bx + bw * 0.52, oy + 110, 4, h - 130);
       finish?.(0.38, bx + 13, oy + 178, bw - 24, 4);
+      // Merchandise and pendant lights behind the glass. The alpha of
+      // these silhouettes also lowers their light emission in the evening.
+      g.fillStyle = 'rgba(29,31,55,0.42)';
+      g.fillRect(bx + 13, oy + 113, bw - 24, h - 133);
+      for (let j = 0; j < 2; j++) {
+        const px = bx + 22 + j * 20;
+        if (type === 2) {
+          // Framed prints and a continuous track light in the gallery.
+          g.fillStyle = '#292439';
+          g.fillRect(px-7, oy+275, 16, 84);
+          g.fillStyle = '#f6d7ac';
+          g.fillRect(px-6, oy+282, 14, 70);
+          g.fillStyle = j ? '#92495b' : '#4a6573';
+          g.fillRect(px-4, oy+296, 10, 42);
+          g.fillStyle = '#ffe8ac';
+          g.fillRect(px-6, oy+203, 14, 6);
+          emit(.86,px-6,oy+203,14,6);
+          emit(.09,px-7,oy+275,16,84);
+          continue;
+        }
+        if (type !== 1) {
+          const lamp = oy + 222 + ((b*11 + j*7 + type*5)%37);
+          g.fillStyle = '#483544';
+          g.fillRect(px, oy + 180, 1, lamp - oy - 180);
+          g.fillRect(px - 4, lamp, 9, 11);
+          g.fillStyle = '#ffe9bb';
+          g.fillRect(px - 3, lamp+11, 7, 6);
+          emit(.98, px - 3, lamp+11, 7, 6);
+        }
+        if (type === 0) {
+          // Counter, footrest and stool.
+          g.fillStyle = '#472d3b';
+          g.fillRect(px-9, oy+363, 20, 14);
+          g.fillRect(px-5, oy+401, 11, 12);
+          g.fillRect(px-1, oy+412, 3, 80);
+          g.fillRect(px-4, oy+465, 9, 5);
+          emit(.07, px-9, oy+363, 20, 14);
+          continue;
+        }
+        for (let k = type === 1 ? -3 : 0; k < 3; k++) {
+          const sy = oy + 386 + 39 * k;
+          g.fillStyle = '#332a3d';
+          g.fillRect(px - 8, sy, 18, 5);
+          for (let n = 0; n < 3; n++) {
+            const tall = 10 + ((n * 7 + (k+3) * 5 + type * 4) % 18);
+            g.fillStyle = (k + n) % 3 ? '#785055' : '#ad8267';
+            g.fillRect(px - 7 + n * 5, sy - tall, 4, tall);
+          }
+          emit(.08, px - 8, sy - 21, 18, 26);
+        }
+      }
       // Mullion crossbars & doorway frame
       g.fillStyle = '#252136';
       g.fillRect(bx + bw * 0.52, oy + 110, 4, h - 130);
@@ -234,6 +315,18 @@ function drawFacadeTile(g, ox, oy, w, h, kind, rand, finish, emit) {
       } else {
         rect('#aac9ed', x, y, ww, wh, rand() * (masonry ? 0.13 : 0.32));
         rect('#f4c3b5', x, y, ww, wh * 0.25, 0.09);
+      }
+      // Side reveals, head shadow and narrow reflected sky along the sash.
+      // These live in the atlas so distant office blocks need no extra meshes.
+      rect('#101428', x, y, ww, wh * .105, .41);
+      rect('#10162c', x, y, 3, wh, .46);
+      rect('#eac0b4', x + ww - 2, y + 2, 2, wh - 2, .33);
+      rect('#151831', x, y + wh - 3, ww, 3, .34);
+      if (!masonry && kind !== 'stone') {
+        rect('#c4d5ed', x - 1, y, 1.5, wh, .52);
+        if ((col + row * 3) % 5 === 0) {
+          rect('#95a4c2', x + 3, y + wh * .65, ww - 4, wh * .13, .21);
+        }
       }
       if (masonry) {
         rect(pal.trim, x, y + wh * 0.43, ww, 3);

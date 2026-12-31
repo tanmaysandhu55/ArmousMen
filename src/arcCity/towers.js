@@ -1,3 +1,4 @@
+import { wallRelief } from './architecture.js';
 import { DOWNTOWN_BLOCKS } from './layout.js';
 import { emitTexturedWallBelt } from './spire.js';
 import { FACADE_TILE, facadeUV, tileUV } from './atlas.js';
@@ -64,6 +65,7 @@ function addParapetAndPad(ctx, batches, cx, yTop, cz, w, d, wallColor, isHelipad
   structure.box(cx, yTop + pH + 0.06, cz + hd - pT * 0.5, w + 0.1, 0.12, pT + 0.14, capMat);
   structure.box(cx, yTop + pH + 0.06, cz - hd + pT * 0.5, w + 0.1, 0.12, pT + 0.14, capMat);
 
+  batches.models?.rails(cx, yTop + pH + .12, cz, w, d);
   batches.models?.trim(structure, first, cx, yTop, cz, Math.max(w, d));
   if (rooftops && w >= 12 && d >= 12) {
     rooftops.push({ x: cx, y: yTop + 0.05, z: cz });
@@ -109,6 +111,7 @@ function dressRooftop(ctx, batches, cx, yTop, cz, w, d, rand, options = {}) {
   if (w >= 14 && d >= 14) {
     const bx = cx + (rand() > 0.5 ? -w * 0.28 : w * 0.28);
     const bz = cz - d * 0.28;
+    batches.models?.cabinet(bx, yTop, bz, 3.10, 3.8);
     structure.box(bx, yTop + 1.45, bz, 4.2, 2.9, 3.8, brickBulk);
     structure.box(bx, yTop + 2.98, bz, 4.6, 0.24, 4.2, fanMat);
     ctx.solid(bx, yTop + 1.45, bz, 4.2, 2.9, 3.8, { tag: 'building', grip: true, roof: true });
@@ -180,6 +183,12 @@ function addStorefrontTrim(ctx, batches, cx, cz, w, d, rand) {
   // narrow service alleys between the north and south buildings of a lot.
   const block = DOWNTOWN_BLOCKS.find(b => cx >= b.minX && cx <= b.maxX &&
     cz >= b.minZ && cz <= b.maxZ);
+  // Keep entrances out of the alley and clear of the centre blade mullion.
+  for (const side of [-1, 1]) {
+    const edge = side > 0 ? block.maxZ : block.minZ;
+    if (Math.abs(edge - cz) - d / 2 > 5) continue;
+    batches.models?.entrance(cx + side * w * .218, cz + side * (d / 2 - .05), side > 0 ? 0 : Math.PI);
+  }
   const bayCount = Math.max(1, Math.floor(w / 9));
   const baySpan = (w - 2) / bayCount;
   for (let i = 0; i < bayCount; i++) {
@@ -373,10 +382,7 @@ function buildBrickLoft(ctx, batches, cx, cz, w, d, totalH, rand, { arena = fals
   }
   structure.box(cx, totalH - 0.5, cz, w + 1.1, 0.85, d + 1.1, stoneTrim);
 
-  // Horizontal masonry floor bands on taller lofts
-  for (let fy = 15; fy < totalH - 4; fy += 12) {
-    structure.box(cx, fy, cz, w + 0.35, 0.36, d + 0.35, stoneTrim);
-  }
+  wallRelief(batches, cx, 5.2, cz, w, totalH - 5.2, d, tile, 11.5, 19, 0);
 
   // Optional painted heritage wall mural panel on side wall
   if (!arena && d >= 18 && rand() < 0.55) {

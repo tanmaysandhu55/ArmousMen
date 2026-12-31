@@ -71,10 +71,79 @@ function pier(b) {
   }
 }
 
+// Local +Z is the street. Two 1.05 m leaves, a transom and a shallow
+// illuminated canopy fit below the existing cafe awnings.
+function vestibule(b) {
+  const lamp = matStyle(0xffd298, 'light', 1, 1.3);
+  const pane = matStyle(0x364358, 'glass');
+  b.box(0, 1.46, .036, 2.55, 2.92, .066, inset);
+  for (const s of [-1, 1]) {
+    b.box(s*.565, 1.26, .078, 1.035, 2.24, .032, pane);
+    b.box(s*1.207, 1.44, .091, .136, 2.88, .174, bronze);
+    b.box(s*.565, .285, .105, 1.055, .3, .047, steel);
+    b.box(s*.565, .981, .105, 1.055, .035, .05, bronze);
+    b.box(s*.143, 1.217, .153, .039, .66, .067, rim);
+    b.box(s*.565, 2.663, .083, 1.035, .291, .05, lamp);
+    b.box(s*.93, 2.858, .37, .054, .075, .74, bronze);
+  }
+  b.box(0, 2.976, .429, 2.984, .148, .942, inset);
+  b.box(0, 2.95, .903, 2.99, .052, .055, bronze);
+  b.box(0, 2.893, .82, 2.69, .036, .061, lamp);
+}
+
+// Clamped to an existing parapet. Span is stretched only along the run.
+function guardrail(b) {
+  for (const y of [.26, .58]) b.box(0, y, 0, 1, .052, .058, y > .5 ? rim : steel);
+  for (let j = -2; j <= 2; j++) b.box(j*.246, .28, 0, .009, .58, .056, steel);
+}
+
+// The upper deck stays within the stairwell footprint, away from landings.
+function serviceCabinet(b) {
+  b.box(0, 1.114, 2.023, 1.23, 2.23, .074, inset);
+  b.box(0, 1.096, 2.071, 1.062, 2.14, .035, steel);
+  b.box(.391, 1.04, 2.107, .18, .045, .052, rim);
+  b.box(0, 2.42, 2.103, .8, .085, .202, matStyle(0xffcd88, 'light', 1, 1.25));
+  for (const s of [-1,1]) {
+    b.box(s*2.11, 1.65, -.31, .05, 1.29, 2.62, inset);
+    for (let i = 0; i < 6; i++) b.box(s*2.153, 1.1 + i*.208, -.31, .104, .075, 2.55, steel);
+  }
+  for (const x of [-1.53,-1.01]) b.box(x, 1.5, 2.155, .052, 3, .056, rim);
+  for (let i=1; i<=9; i++) b.box(-1.27, .3*i, 2.16, .56, .05, .053, steel);
+}
+
+// A folded steel aerial on the roof of a plant room, never on the deck.
+function aerial(b) {
+  b.rod([0,0,0], [0,4.04,0], .088, steel, 6, .04);
+  for (const s of [-1,1]) {
+    b.beam([s*.78,0,0], [0,1.53,0], .046,.046,steel);
+    b.beam([0,0,s*.68], [0,1.53,0], .046,.046,steel);
+  }
+  for (const y of [2.45,3.47]) {
+    b.box(0,y,0,1.36,.065,.066,rim);
+    for (const s of [-1,1]) b.box(s*.62,y,0,.048,.05,.72,rim);
+  }
+  b.sphere(0,4.04,0,.08,.09,.08,matStyle(0xff694e,'light',1,1.5),6,4);
+}
+
+function solarBank(b) {
+  const panel = matStyle(0x27385a, 'glass');
+  b.box(0,.039,0,6.19,.078,2.31,steel);
+  for (let j=0;j<5;j++) {
+    const x=(j-2)*1.22;
+    b.box(x,.087,0,1.165,.041,2.21,panel);
+    for (let k=-2; k<=2; k++) {
+      const z=k*.38;
+      b.quad([x-.58,.118,z],[x+.58,.118,z],[x+.58,.118,z-.018],[x-.58,.118,z-.018],steel);
+    }
+    b.quad([x,.12,1.1],[x+.016,.12,1.1],[x+.016,.12,-1.1],[x,.12,-1.1],steel);
+  }
+}
+
 function instances(make) {
   const placements = [];
-  function add(x, y, z, sx = 1, sy = 1, sz = 1) {
-    placements.push(new T.Matrix4().makeScale(sx, sy, sz).setPosition(x, y, z));
+  function add(x, y, z, sx = 1, sy = 1, sz = 1, yaw = 0) {
+    placements.push(new T.Matrix4().makeRotationY(yaw)
+      .scale(new T.Vector3(sx, sy, sz)).setPosition(x, y, z));
   }
   function build(ctx, name, material) {
     if (!placements.length) return;
@@ -129,7 +198,7 @@ function compact(geometry, spans) {
   return (eye, range) => {
     let changed = first;
     for (const s of spans) {
-      const r = range + s.radius + (s.visible ? 12 : 0);
+      const r = range * s.scale + s.radius + (s.visible ? 12 : 0);
       const visible = eye.distanceToSquared(s.center) < r * r;
       if (s.visible !== visible) changed = true;
       s.visible = visible;
@@ -153,8 +222,26 @@ function compact(geometry, spans) {
 
 export function cityModels() {
   const fans = instances(coolerDetail), tanks = instances(tankDetail), piers = instances(pier);
+  const doors = instances(vestibule), rails = instances(guardrail), cabinets = instances(serviceCabinet);
+  const receivers = instances(aerial), panels = instances(solarBank);
   const spans = [];
   return {
+    entrance(x, z, yaw) {
+      doors.add(x, .22, z, 1, 1, 1, yaw);
+    },
+    rails(x, y, z, width, depth) {
+      // Alternate corners rather than fencing off the whole landing pad.
+      const span = Math.min(9, width * .58);
+      for (const s of [-1, 1]) {
+        rails.add(x + s * (width * .5 - span * .5 - .42), y, z + s * (depth * .5 - .23), span);
+      }
+    },
+    cabinet(x, y, z, top = 2.73, depth = 4) {
+      cabinets.add(x, y, z, 1, top / 2.73, depth / 4);
+      const seed = Math.abs(Math.round(13*x + 19*z));
+      if (seed % 3 !== 0) receivers.add(x, y + top, z, 1, .59 + .13*(seed%5));
+    },
+    solar: panels.add,
     cooler: fans.add,
     tank: tanks.add,
     facade(x, y, z, width, height, depth) {
@@ -164,9 +251,9 @@ export function cityModels() {
         }
       }
     },
-    trim(batch, first, x, y, z, radius = 0) {
+    trim(batch, first, x, y, z, radius = 0, scale = 1) {
       const last = batch.indexCount;
-      if (last > first) spans.push({ first, last, center: new T.Vector3(x, y, z), radius });
+      if (last > first) spans.push({ first, last, center: new T.Vector3(x, y, z), radius, scale });
     },
     attach(ctx, structure) {
       const material = ctx.material({ name: 'ArcCityFittings' });
@@ -174,6 +261,11 @@ export function cityModels() {
         fans.build(ctx, 'Ventilation', material),
         tanks.build(ctx, 'Water tower fittings', material),
         piers.build(ctx, 'Facade piers', material),
+        doors.build(ctx, 'Street entrances', material),
+        rails.build(ctx, 'Roof railings', material),
+        cabinets.build(ctx, 'Plant room fittings', material),
+        receivers.build(ctx, 'Rooftop aerials', material),
+        panels.build(ctx, 'Solar arrays', material),
       ].filter(Boolean);
       const previous = new T.Vector3();
       let level, updateTrim;
