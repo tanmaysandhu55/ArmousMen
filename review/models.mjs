@@ -286,6 +286,12 @@ function sedan() {
   face(-2.302, 0.363, 0, 1.68, 0.101, 0.062, ink);
   panel(-2.16, 0.863, 0, 0.33, 0.046, 1.79, red);
 }
+// Paint the side panels with thin decals, without extruding a mesh for
+// each square or reflector. The same finish batches are shared in play.
+function stripe(x, y, z, w, h, color, skew = 0) {
+  skin([[x,y,z], [x+w,y,z], [x+w+skew,y+h,z], [x+skew,y+h,z]], color);
+}
+
 function service(kind) {
   if (kind === 'taxi' || kind === 'police' || kind === 'suv') {
     sedan();
@@ -348,7 +354,21 @@ function service(kind) {
           kind === 'taxi' ? '+ffbb34' : s > 0 ? '+ff3644' : '+518aff',
         );
         panel(0, 0.662, s * 0.923, 2.085, 0.126, 0.03, ink);
-        for (let i = -6; i <= 6; i++) panel(i * 0.15, 0.667, s * 0.946, 0.067, 0.079, 0.014, chrome);
+        if (kind === 'taxi') {
+          for (let i = 0; i < 32; i++)
+            stripe(-1.02 + i*.064, .602 + (i%2)*.06, s*.941, .063, .059, chrome);
+          // Fare badge behind the rear door and a dark inset on the roof light.
+          disk(-1.22, .735, s*.924, .091, .02, ink, 12);
+          disk(-1.22, .735, s*.938, .055, .01, warm, 12);
+          face(.135, 1.605, s*.245, .324, .088, .012, ink);
+          for(let j=-2;j<=2;j++) face(.144,1.605,s*.245+j*.056,.034,.046,.008,'+ffbb34');
+        } else {
+          stripe(-1.02,.627,s*.94,2.04,.062,chrome);
+          for(let j=0;j<4;j++) stripe(-.98+j*.152,.526,s*.945,.083,.135,steel,.094);
+          disk(.457,.655,s*.952,.132,.025,ink,12);
+          disk(.457,.655,s*.97,.101,.014,warm,6);
+          disk(.457,.655,s*.98,.064,.01,ink,6);
+        }
       }
     }
     return;
@@ -383,11 +403,34 @@ function service(kind) {
   face(L, 0.636, 0, W * 1.91, 0.203, 0.096, ink);
   if (bus) {
     face(L, 2.994, 0, 1.762, 0.22, 0.045, ink);
-    for (let j = -6; j <= 6; j++) face(L + 0.036, 2.994, j * 0.106, 0.056, 0.105, 0.01, '+ffbb34');
+    // A compact amber dot-matrix 24 on the destination board.
+    const route = ['1110101','0010101','1110111','1000001','1110001'];
+    route.forEach((row,j)=>[...row].forEach((lit,k)=>{
+      if(lit==='1') face(L+.031,3.068-j*.037,(3-k)*.047,.035,.028,.018,'+ffbb34');
+    }));
     face(-L, 2, 0, 2.16, 1.21, 0.058, glass);
     panel(0, H + 0.107, 0, 4.66, 0.226, 1.71, steel, 0.095);
   }
   for (const s of sides) {
+    // Paired windshield wipers, clearance lights and reflective side tape.
+    const base = H - 1.33;
+    bar([L+.037,base,s*.25], [L+.037,base+.26,s*.68], .018, ink);
+    bar([L+.039,base+.14,s*.4], [L+.039,base+.37,s*.936], .025, ink);
+    for (let j=0;j<7;j++) {
+      stripe(-L+.28+j*(2*L-.8)/6,1.126,s*(W+.057),.19,.039,j%2?chrome:'+ffbb34');
+    }
+    for (const x of [-L+.27,L-.26]) {
+      panel(x,H-.18,s*(W+.022),.18,.075,.04,ink);
+      stripe(x-.066,H-.199,s*(W+.045),.132,.042,'+ffbb34');
+    }
+    if (bus) {
+      for (let j=0;j<6;j++)
+        stripe(-L+.19+j*1.16,2.51,s*(W+.074),1,.031,ink);
+    } else {
+      for (const y of [1.37,2.53]) face(-L-.048,y,s*.935,.146,.079,.043,ink);
+      bar([-L-.087,1.22,s*.205],[-L-.087,2.54,s*.205],.029,chrome);
+      face(-L-.097,1.65,s*.245,.175,.057,.052,ink);
+    }
     face(L + 0.04, 0.985, s * 0.868, 0.354, 0.194, 0.062, '+fff1ce');
     face(-L - 0.044, 0.849, s * 0.937, 0.196, 0.354, 0.035, '+ff3644');
     panel(L - 1.022, H - 0.838, s * (W + 0.015), 1.563, 1.056, 0.06, glass, 0.12);
@@ -496,6 +539,12 @@ function coach() {
       panel(x, 2.001, s * 1.546, 1.33, 1.882, 0.012, 'ae7957');
       panel(x, 2.74, s * 1.555, 1.22, 0.066, 0.009, '+fff1ce');
       panel(x, 1.009, s * 1.536, 1.51, 0.054, 0.222, steel);
+      stripe(x-.72,1.037,s*1.642,1.44,.026,warm);
+      for(const k of sides) {
+        bar([x+.555*k,1.078,s*1.475],[x+.555*k,2.69,s*1.475],.024,warm);
+        disk(x+.598*k,2.977,s*1.534,.052,.041,ink,12);
+        disk(x+.598*k,2.977,s*1.558,.034,.016,'+ffd79d',10);
+      }
       for (const k of sides) {
         parent = group('Door_' + s + '_' + x + '_' + k, x + k * 0.348, 2.001, s * 1.609);
         parent.userData = { slide: k * 0.67, platform: s };
@@ -545,6 +594,14 @@ for (const [name, build] of [
   ...['taxi', 'police', 'suv', 'ambulance', 'bus', 'truck'].map((k) => [k, () => service(k)]),
 ]) {
   build();
+  if (['sedan','taxi','police'].includes(name)) {
+    for (const side of sides) {
+      bar([1.12,.94,side*.14],[.99,1.018,side*.55],.01,ink);
+      bar([1.05,.988,side*.27],[.935,1.052,side*.732],.016,ink);
+      stripe(-.96,.358,side*.923,1.93,.018,steel);
+      stripe(.795,.995,side*1.126,.096,.021,'+ffbb34');
+    }
+  }
   root.userData = { license: 'CC0-1.0', forward: '+X', up: '+Y' };
   for (const g of [
     root,

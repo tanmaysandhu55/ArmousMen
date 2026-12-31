@@ -1,5 +1,7 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
+import { vehiclePath } from '../src/arcCity/fleet.js';
+import { streetModels } from '../src/arcCity/transit.js';
 import { fleet } from '../src/arcCity/mobility.js';
 const combatShot = process.argv[2] === 'combat';
 const palmShot = process.argv[2] === 'palm';
@@ -27,7 +29,8 @@ if (phase === 2) shots.push([230, 109, -132, -2.45, -0.58]);
 if (combatShot) shots.push(...shots);
 const title = worldLook ? 'Dusk' : combatShot ? "Combat" : palmShot ? "Palm" : lighting ? "Lighting" : waterfront ? 'Waterfront' : 'Phase ' + phase;
 const vehicles = atmosphere || lighting
-  ? [...fleet, 'metro'].map((name) => fs.readFileSync('public/models/transit/' + name + '.glb', 'base64'))
+  ? [...[...fleet, 'metro'].map(vehiclePath), ...streetModels.map(name => 'samples/' + name + '.glb')]
+      .map(path => fs.readFileSync('public/models/' + path, 'base64'))
   : [];
 async function bundle(before) {
   const cameraStep = 'frameFlight(camera,player,physics,camLagVec,dt,elapsed,ultCamWeight)';
@@ -69,9 +72,11 @@ let transit
 if (${atmosphere || lighting}) {
   const models = await Promise.all(${JSON.stringify(vehicles)}.map(async encoded => {
     const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
-    return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer, '')).scene
+    return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer, ''))
   }))
-  transit = await createTransit(scene,camera,null,models)
+  const vehicles = models.slice(0,${fleet.length+1}).map(model => model.scene)
+  const street = Object.fromEntries(${JSON.stringify(streetModels)}.map((name,i)=>[name,models[vehicles.length+i]]))
+  transit = await createTransit(scene,camera,null,{vehicles,street})
   for(let i=0;i<720;i++)transit.roadStep(dt,camera.position)
 }
 for (const [id,[x,y,z,yaw,pitch]] of shots.entries()){

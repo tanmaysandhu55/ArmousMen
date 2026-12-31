@@ -1,3 +1,4 @@
+import { appearance, makeCrowd } from './crowd.js';
 import { skyTraffic } from './skyTraffic.js';
 import * as T from 'three';
 import { harbour } from './boats.js';
@@ -5,21 +6,18 @@ import { batch } from './fleet.js';
 import { signal } from './mobility.js';
 import { SIGNAL_AVENUES, SIGNAL_STREETS, DOWNTOWN_BLOCKS } from './layout.js';
 const paint = (hex) => new T.Color(hex);
-const coats = [0xcd553c, 0x366f8a, 0xaf8750, 0x3e415b, 0x537661, 0xe6cda9].map(paint);
-const skin = [0xbc7954, 0xeab688, 0x754937].map(paint);
 const navy = paint(0x192738),
   ivory = paint(0xf8ede0),
   blue = paint(0x266478);
 const lights = [new T.Color(3, 0.03, 0.01), new T.Color(3, 1, 0.01), new T.Color(0.04, 2.4, 0.57)],
   off = paint(0x342e36);
-export function streetLife(scene, camera) {
+export function streetLife(scene, camera, assets, quality = () => 'high') {
   const solid = new T.MeshStandardMaterial({ roughness: 0.75 });
-  const ball = batch(scene, new T.SphereGeometry(1, 8, 5), solid, 850);
-  const limb = batch(scene, new T.CylinderGeometry(0.84, 1, 1, 6), solid, 1600);
+  const ball = batch(scene, new T.SphereGeometry(1, 8, 5), solid, 85);
   const bulb = batch(scene, new T.SphereGeometry(0.143, 8, 5), new T.MeshBasicMaterial(), 450);
   const fly = skyTraffic(scene, camera, bulb);
   const flocks = new Float32Array(3);
-  const updateBoats = harbour(scene, camera, bulb);
+  const updateBoats = harbour(scene, camera, bulb, assets, quality);
   const pose = new T.Object3D();
   const view = new T.Frustum(),
     matrix = new T.Matrix4(),
@@ -44,7 +42,6 @@ export function streetLife(scene, camera) {
       left: b.minX + 1,
       right: b.maxX - 1,
       dir: i < 2 ? 1 : -1,
-      phase: k + i * 2,
       panic: 0,
     })),
   );
@@ -59,7 +56,6 @@ export function streetLife(scene, camera) {
         right: left + 10,
         dir: i < 6 ? 1 : -1,
         deck: 0.35,
-        phase: i * 0.73,
         panic: 0,
       });
     }
@@ -72,7 +68,6 @@ export function streetLife(scene, camera) {
       right: 170,
       dir: i % 2 ? 1 : -1,
       deck: 0.22,
-      phase: i * 0.41,
       panic: 0,
     });
   }
@@ -85,11 +80,16 @@ export function streetLife(scene, camera) {
         left: station - 24,
         right: station + 24,
         dir: i % 2 ? 1 : -1,
-        phase: i,
         panic: 0,
         deck: 11.45,
       });
     }
+  people.forEach((p, id) => {
+    p.look = appearance(id);
+    p.idle = (id * .731) % 1;
+    p.stride = (id * .417) % 1;
+  });
+  const crowd = assets && makeCrowd(scene, people, assets);
   function frighten(pos, r) {
     for (const p of people)
       if ((p.x - pos.x) ** 2 + (p.z - pos.z) ** 2 + ((p.deck ?? 0.22) + 1 - pos.y) ** 2 < r * r) {
@@ -101,7 +101,7 @@ export function streetLife(scene, camera) {
     view.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
-    for (const b of [ball, limb, bulb]) b.mesh.count = 0;
+    for (const b of [ball, bulb]) b.mesh.count = 0;
     for (const x of SIGNAL_AVENUES)
       for (const st of SIGNAL_STREETS) {
         if (
@@ -134,6 +134,9 @@ export function streetLife(scene, camera) {
             );
           }
       }
+    crowd?.begin();
+    const level = quality();
+    const range = level === 'low' ? 12 : level === 'medium' ? 18 : 26;
     for (const [i, p] of people.entries()) {
       p.panic = Math.max(0, p.panic - dt);
       const nearby = pilot && Math.abs(pilot.y - (p.deck ?? 0.22) - 2) < 9 &&
@@ -148,114 +151,27 @@ export function streetLife(scene, camera) {
       const waiting = !p.panic && p.station && metro && Math.abs(metro.x - p.station) < 4;
       if (watching) p.dir = pilot.x < p.x ? -1 : 1;
       const pace = p.panic ? 4.4 : watching || waiting ? 0 : 1.07 + (i % 4) * 0.13;
+      const previousX = p.x;
       p.x += p.dir * pace * dt;
-      p.phase += pace * dt * (p.panic ? 2.95 : 4.75);
-      p.walk = T.MathUtils.damp(p.walk ?? 1, pace ? 1 : 0, 10, dt);
+      p.walking = pace > 0;
+      p.idle = (p.idle + dt / 3) % 1;
       p.wave = T.MathUtils.damp(p.wave ?? 0, watching ? 1 : 0, 7, dt);
       if (p.x > p.right || p.x < p.left) {
         p.dir *= -1;
         p.x = T.MathUtils.clamp(p.x, p.left, p.right);
       }
-      const { x, z, dir } = p;
+      // Match the stance distance of the Walk and Run clips, even at lane ends.
+      const cycle = p.look.height * (p.panic ? 4.4 * .64 : 1.32);
+      p.stride = (p.stride + Math.abs(p.x - previousX) / cycle) % 1;
+      const { x, z } = p;
       const height = (p.deck ?? 0.22) + 1;
       const d2 = (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 +
         (height - camera.position.y) ** 2;
       p.inRange = d2 < (p.inRange ? 158 : 145) ** 2;
       if (!p.inRange || !visible(x, height, z, 1.4)) continue;
-      p.detailed = d2 < (p.detailed ? 68 : 58) ** 2;
-      const y = (p.deck ?? 0.22) + 0.039 * p.walk * Math.abs(Math.sin(p.phase)),
-        coat = coats[i % 6];
-      put(limb, x, y + 1.128, z, 0.222, 0.616, 0.244, coat, 0, 0, -dir * (p.panic ? 0.25 : 0.05));
-      put(ball, x + 0.057 * dir, y + 1.579, z, 0.145, 0.185, 0.142, skin[i % 3]);
-      // At street-block distance preserve the stride and silhouette. Reuse
-      // the same two batches, without knees, elbows, hair or separate shoes.
-      if (!p.detailed) {
-        for (const side of [-1, 1]) {
-          const stride = side * p.walk * Math.sin(p.phase) * dir * (p.panic ? 0.57 : 0.31);
-          put(limb, x + 0.4 * Math.sin(stride), y + 0.43, z + side * 0.092,
-            0.09, 0.86, 0.085, navy, 0, 0, stride);
-          put(limb, x - 0.29 * Math.sin(stride), y + 1.08, z + side * 0.222,
-            0.078, 0.59, 0.078, coat, 0, 0, -stride);
-        }
-        continue;
-      }
-      put(ball, x + 0.03 * dir, y + 1.676, z, 0.157, 0.112, 0.154, navy);
-      for (const side of [-1, 1]) {
-        const swing = side * p.walk * Math.sin(p.phase) * dir * (p.panic ? 0.82 : 0.41);
-        const kneeX = x + Math.sin(swing) * 0.41,
-          kneeY = y + 0.84 - Math.cos(swing) * 0.41;
-        const bend =
-          swing - dir * (0.13 + Math.max(0, side * Math.cos(p.phase)) * (p.panic ? 0.94 : 0.37));
-        const foot = kneeX + Math.sin(bend) * 0.39;
-        put(
-          limb,
-          (x + kneeX) / 2,
-          (y + 0.84 + kneeY) / 2,
-          z + side * 0.092,
-          0.09,
-          0.446,
-          0.09,
-          navy,
-          0,
-          0,
-          swing,
-        );
-        put(
-          limb,
-          (foot + kneeX) / 2,
-          kneeY - Math.cos(bend) * 0.193,
-          z + side * 0.092,
-          0.073,
-          0.4,
-          0.068,
-          navy,
-          0,
-          0,
-          bend,
-        );
-        put(
-          ball,
-          foot + dir * 0.043,
-          kneeY - Math.cos(bend) * 0.389,
-          z + side * 0.092,
-          0.135,
-          0.062,
-          0.077,
-          navy,
-        );
-        const wave = side === 1 ? p.wave : 0;
-        const upper = -swing + dir * wave * 2.23;
-        const elbow = x + 0.32 * Math.sin(upper),
-          ey = y + 1.366 - 0.32 * Math.cos(upper),
-          arm = upper + dir * (p.panic ? 1.08 : 0.27 + wave * (0.58 + 0.4 * Math.sin(t * 8)));
-        put(
-          limb,
-          (x + elbow) / 2,
-          (ey + y + 1.366) / 2,
-          z + side * 0.222,
-          0.077,
-          0.35,
-          0.078,
-          coat,
-          0,
-          0,
-          upper,
-        );
-        put(
-          limb,
-          elbow + 0.14 * Math.sin(arm),
-          ey - 0.14 * Math.cos(arm),
-          z + side * 0.222,
-          0.064,
-          0.291,
-          0.064,
-          skin[i % 3],
-          0,
-          0,
-          arm,
-        );
-      }
+      crowd?.draw(p, d2, range);
     }
+    crowd?.finish();
     updateBoats(t, visible);
     fly(t, visible);
     for (let j = 0; j < flocks.length; j++) {
@@ -300,7 +216,7 @@ export function streetLife(scene, camera) {
       put(ball, x - 10, y + 0.4, z, 1.47, 0.287, 4.44, ivory);
       if (t % 1 < 0.21) put(bulb, x, y, z + 13.7, 3, 3, 3, lights[0]);
     }
-    for (const b of [ball, limb, bulb]) b.finish();
+    for (const b of [ball, bulb]) b.finish();
   }
   return { update, frighten, people };
 }

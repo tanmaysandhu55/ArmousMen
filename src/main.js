@@ -1648,7 +1648,7 @@ async function boot() {
   }
 
   hallOfArmor = buildHallOfArmor(scene, city.spawnPad, vanguard);
-  city.transit = await createTransit(scene,camera,sound)
+  city.transit = await createTransit(scene,camera,sound,undefined,city.getQualityKey)
   const density=document.getElementById('traffic-density')
   try {
     const saved=localStorage.getItem('arc-density')

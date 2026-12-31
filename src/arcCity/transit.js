@@ -1,4 +1,6 @@
 import { coach, curbParking, traffic, drive, railZ, service, trainStep } from './mobility.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadFleet } from './fleet.js';
 import { streetLife } from './streetLife.js';
 
@@ -53,9 +55,21 @@ function trainAudio(sound) {
   };
 }
 
-export async function createTransit(scene, camera, sound, models) {
-  const pool = await loadFleet(scene, camera, models);
-  const life = streetLife(scene, camera),
+export const streetModels = ['courier', 'wardrobe', 'launch', 'cruiser', 'tug'];
+
+async function loadStreetModels() {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  return Object.fromEntries(await Promise.all(streetModels.map(async name => [
+    name, await loader.loadAsync(import.meta.env.BASE_URL + 'models/samples/' + name + '.glb'),
+  ])));
+}
+
+export async function createTransit(scene, camera, sound, models, quality = () => 'high') {
+  const [pool, assets] = await Promise.all([
+    loadFleet(scene, camera, models?.vehicles, quality),
+    models?.street ?? loadStreetModels(),
+  ]);
+  const life = streetLife(scene, camera, assets, quality),
     metro = service(),
     play = trainAudio(sound);
   const coaches = Array.from({ length: 4 }, () => ({ kind: coach.kind }));

@@ -114,6 +114,14 @@ function radar(b, x, y) {
   b.sphere(x - 0.25, y + 1.4, 0, 0.14, 0.14, 0.14, rescue, 6, 4);
 }
 
+function lifebuoy(b, x, y, z) {
+  const point = angle => [x + .257 * Math.cos(angle), y + .257 * Math.sin(angle), z];
+  for (let i = 0; i < 20; i++) {
+    b.rod(point(i * Math.PI / 10), point((i+1) * Math.PI / 10),
+      .069, i % 5 === 0 ? ivory : rescue, 6, .069, false);
+  }
+}
+
 function cruiser(b, detail) {
   hull(b, 6.6, 2.08, 1.13, navy, 0xe3ad56, detail);
   cabin(b, -0.49, 1.14, 7.54, 3.15, 1.46, ivory, detail);
@@ -125,6 +133,11 @@ function cruiser(b, detail) {
   b.box(-0.33, 3.93, 0, 1.42, 0.094, 1.33, glass);
   b.box(-4.91, 1.61, 0, 0.91, 0.16, 2.62, 0x308ea0);
   for (const s of [-1, 1]) {
+    lifebuoy(b, -3.57, 1.69, 1.62 * s);
+    for (const x of [-2.83, -1.92, -1.01, -.1, .81]) {
+      b.rod([x, 2.7, s*1.38], [x, 3.15, s*1.38], .025, chrome, 6);
+    }
+    b.rod([-2.83, 3.15, s*1.38], [.81, 3.15, s*1.38], .032, chrome, 6);
     for (const x of [-3, -1.8, -0.6, 0.6, 1.8]) {
       const z = s * (2.02 - Math.max(0, x) * 0.059);
       b.rod([x, 0.73, z - s * 0.13], [x, 0.73, z + s * 0.09], 0.147, chrome, 10);
@@ -142,6 +155,11 @@ function tug(b, detail) {
     b.rod([-2.51, 1.74, z], [-2.85, 3.46, z], 0.355, navy, 8, 0.3);
     b.rod([-2.85, 3.46, z], [-2.91, 3.77, z], 0.31, rescue, 8);
     if (!detail) continue;
+    lifebuoy(b, -.97, 1.81, side * 1.61);
+    for (let i = 0; i < 6; i++) {
+      const x = -3.97 + i * .19;
+      b.rod([x, 1.47, side*1.28], [x+.09, 1.74, side*1.28], .036, chrome, 5);
+    }
     b.rod([-2.91, 3.77, z], [-2.96, 4, z], 0.33, rubber, 8);
     for (const x of [-3.88, -2.06, -0.24, 1.58, 3.4]) {
       const sideZ = side * (2.19 - Math.max(0, x - 1) * 0.24);
@@ -152,6 +170,10 @@ function tug(b, detail) {
   }
   if (detail) {
     radar(b, 0.04, 3.4);
+    for (let j = 0; j < 5; j++) {
+      const y = 1.45 + j * .095;
+      b.rod([3.67, y, 0], [3.67, y+.086, 0], .315, teak, 14);
+    }
     b.box(1.36, 3.51, 0, 0.38, 0.23, 1.28, navy);
     for (let i = -2; i <= 2; i++) b.box(1.56, 3.51, i * 0.255, 0.04, 0.15, 0.18, 0xffdc83);
     b.rod([3.67, 1.38, 0], [3.67, 1.96, 0], 0.26, navy, 8);
@@ -160,9 +182,11 @@ function tug(b, detail) {
 }
 
 function runabout(b, detail) {
-  hull(b, 4.48, 1.42, 0.69, 0xc62e34, ivory, detail);
+  // Keep the former close-up for the review page and match the new
+  // launch's teal waterline and upholstery at sailing distance.
+  hull(b, 4.48, 1.42, detail ? .69 : .79, detail ? 0xc62e34 : 0x0b4657, ivory, detail);
   b.box(-1.12, 0.78, 0, 4.62, 0.17, 2.29, navy);
-  b.box(-2.67, 0.96, 0, 1.41, 0.24, 2.13, ivory);
+  b.box(-2.67, 0.96, 0, 1.41, 0.24, 2.13, detail ? ivory : 0xc87943);
   b.quad([1.56, 0.89, 1.04], [1.56, 0.89, -1.04], [0.94, 1.59, -0.91], [0.94, 1.59, 0.91], glass);
   for (const s of [-1, 1]) {
     b.box(-0.17, 1.09, s * 0.56, 0.58, 0.5, 0.71, ivory);

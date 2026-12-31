@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import { batch } from './fleet.js';
 import { boatGeometry } from './boatModels.js';
@@ -14,8 +15,8 @@ const bay = circuit(321, 301, 105, 46, 6.4, 18, true);
 export const boats = [
   { route: inner, kind: 'tug', stern: 5.5, phase: 0 },
   { route: inner, kind: 'cruiser', stern: 6.6, phase: 0.5 },
-  { route: channel, kind: 'runabout', stern: 4.48, phase: 0 },
-  { route: channel, kind: 'runabout', stern: 4.48, phase: 0.5 },
+  { route: channel, kind: 'runabout', stern: 4.74, phase: 0 },
+  { route: channel, kind: 'runabout', stern: 4.74, phase: 0.5 },
   { route: bay, kind: 'cruiser', stern: 6.6, phase: 0 },
   { route: bay, kind: 'tug', stern: 5.5, phase: 0.5 },
 ];
@@ -56,10 +57,22 @@ const port = new T.Color(3, 0.022, 0.01),
 const lightMounts = {
   cruiser: [0.68, 3.94, 0.96],
   tug: [2.02, 3.44, 1.18],
-  runabout: [0.94, 1.59, 0.91],
+  runabout: [1.42, .943, 1.257],
 };
 
-export function harbour(scene, camera, bulb) {
+function hullGeometry(model) {
+  const parts = [];
+  model.scene.updateMatrixWorld(true);
+  model.scene.traverse(mesh => {
+    if (mesh.isMesh) parts.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+  });
+  if (parts.length === 1) return parts[0];
+  const merged = mergeGeometries(parts);
+  parts.forEach(part => part.dispose());
+  return merged;
+}
+
+export function harbour(scene, camera, bulb, assets, quality = () => 'high') {
   const lamp = new T.Object3D();
   lamp.scale.setScalar(0.82);
   const paint = new T.MeshStandardMaterial({
@@ -75,7 +88,8 @@ export function harbour(scene, camera, bulb) {
     const levels = [false, true].map((detail) => {
       const pool = batch(
         scene,
-        boatGeometry(kind, detail),
+        detail && assets ? hullGeometry(assets[kind === 'runabout' ? 'launch' : kind])
+          : boatGeometry(kind, detail),
         paint,
         boats.filter((b) => b.kind === kind).length,
       );
@@ -114,6 +128,8 @@ export function harbour(scene, camera, bulb) {
   }
   const detailed = new Uint8Array(boats.length);
   return function update(time, visible) {
+    const level = quality();
+    const range = level === 'low' ? 60 : level === 'medium' ? 95 : 145;
     for (const pool of pools) pool.mesh.count = 0;
     for (let i = 0; i < boats.length; i++) {
       const boat = boats[i];
@@ -131,7 +147,7 @@ export function harbour(scene, camera, bulb) {
       );
       pose.scale.setScalar(1);
       pose.updateMatrix();
-      detailed[i] = d2 < (detailed[i] ? 153 : 145) ** 2 ? 1 : 0;
+      detailed[i] = d2 < (range + detailed[i] * 8) ** 2 ? 1 : 0;
       models.get(boat.kind)[detailed[i]].put(pose.matrix);
       if (detailed[i]) {
         const mount = lightMounts[boat.kind];

@@ -5,7 +5,8 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { traffic, drive, railZ, trainStep, service, fleet, signal } from './src/arcCity/mobility.js';
-import { createTransit } from './src/arcCity/transit.js';
+import { vehiclePath } from './src/arcCity/fleet.js';
+import { createTransit, streetModels } from './src/arcCity/transit.js';
 import { streetLife } from './src/arcCity/streetLife.js';
 test('lane spacing, braking, response and progress', () => {
   for (let level = 0; level < 3; level++) {
@@ -58,7 +59,7 @@ test('GLBs, animation channels, realistic instancing workload', async () => {
     camera = new T.PerspectiveCamera(66, 16 / 9, 0.1, 800);
   const models = await Promise.all(
     [...fleet, 'metro'].map(async (name) => {
-      const b = readFileSync('public/models/transit/' + name + '.glb');
+      const b = readFileSync('public/models/' + vehiclePath(name));
       const result = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(
         b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
         '',
@@ -67,7 +68,12 @@ test('GLBs, animation channels, realistic instancing workload', async () => {
       return result.scene;
     }),
   );
-  const sim = await createTransit(scene, camera, null, models);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const street = Object.fromEntries(await Promise.all(streetModels.map(async name => {
+    const bytes = readFileSync('public/models/samples/' + name + '.glb');
+    return [name, await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '')];
+  })));
+  const sim = await createTransit(scene, camera, null, {vehicles:models, street});
   const count = scene.children.length;
   for (let level = 0; level < 3; level++) {
     sim.setDensity(level);

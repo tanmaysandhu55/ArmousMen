@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {build} from 'esbuild';
-const models=['samples/courier','samples/estate','samples/launch','transit/suv']
+const models=['samples/courier','samples/estate','samples/launch','transit/suv','samples/wardrobe']
   .map(id=>fs.readFileSync('public/models/'+id+'.glb','base64'));
 const source=`import {show} from './review/city-samples/viewer.mjs';
 show(${JSON.stringify(models)}).catch(error=>{
@@ -22,7 +22,8 @@ button:hover,select:hover{background:#425370}button[aria-pressed=true]{backgroun
 </style>
 <canvas></canvas><header><b>IRON MEN</b> &nbsp; / &nbsp; Drag to orbit · Scroll to zoom</header>
 <output>Loading the waterfront…</output>
-<nav>${['Street','Walker','Drive','Harbour'].map(v=>'<button data-view="'+v+'">'+v+'</button>').join('')}
+<nav>${['Crowd','Street','Walker','Drive','Harbour'].map(v=>'<button data-view="'+v+'">'+v+'</button>').join('')}
+<button id="next" title="Next eight residents">Next 8</button>
 <select id="motion" aria-label="Pedestrian motion"><option value="0">Idle</option><option value="1" selected>Walk</option><option value="2">Run</option></select>
 <button id="compare" aria-pressed="true">Showing after</button><button id="pause">Pause</button></nav>
 <script>${result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')}</script>`;

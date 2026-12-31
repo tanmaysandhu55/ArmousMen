@@ -34,8 +34,14 @@ export function batch(scene, geometry, material, capacity) {
 }
 const darkLens = new T.Color(0.097, 0.106, 0.124),
   litLens = new T.Color(1, 1, 1);
-const paint = new T.MeshStandardMaterial({ roughness: 0.39, metalness: 0.28, side: T.DoubleSide });
+const paint = new T.MeshStandardMaterial({ roughness: 0.28, metalness: 0.45, side: T.DoubleSide });
 const body = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.53, side: T.DoubleSide });
+const windows = new T.MeshStandardMaterial({
+  vertexColors: true, roughness: .16, metalness: .4, side: T.DoubleSide,
+});
+const alloy = new T.MeshStandardMaterial({
+  vertexColors: true, roughness: .27, metalness: .72, side: T.DoubleSide,
+});
 const lamps = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
 const brake = new T.MeshBasicMaterial({ side: T.DoubleSide });
 const glass = new T.MeshStandardMaterial({
@@ -44,7 +50,7 @@ const glass = new T.MeshStandardMaterial({
   depthWrite: false,
   color: 0x65aabc,
 });
-const colors = [0x922539, 0xcfd9e2, 0x24586c, 0x303b5e, 0x60897d, 0xb14e29].map((c) => new T.Color(c));
+const colors = [0x922539, 0xcfd9e2, 0x24586c, 0x303b5e, 0x60897d, 0xb14e29, 0x394967, 0x232630, 0x968665].map((c) => new T.Color(c));
 const fixed = [null, 0xffac0b, null, null, 0x253553, null, 0xf0ede0].map((c) => c && new T.Color(c));
 const hot = new T.Color(3, 0.035, 0.016),
   cool = new T.Color(0.46, 0.008, 0.014);
@@ -84,13 +90,21 @@ function compile(scene, model, all) {
               : o.material.emissive.getHex()
                 ? 'lamp'
                 : 'body';
+    if (key === 'body' && name === 'TintedGlass') key = 'windows';
+    if (key === 'body' && ['Alloy', 'Finish_aabacc', 'Finish_e1e6e2'].includes(name)) key = 'alloy';
     const geo = o.geometry.clone();
     if (!wheel && !door) geo.applyMatrix4(o.matrixWorld);
-    const p = geo.attributes.position,
-      attr = new T.BufferAttribute(new Float32Array(3 * p.count), 3);
-    for (let i = 0; i < p.count; i++)
-      attr.setXYZ(i, o.material.color.r, o.material.color.g, o.material.color.b);
+    // Some models paint individual vertices, others use one colour per material.
+    const colors = geo.attributes.color;
+    const attr = new T.BufferAttribute(new Float32Array(3 * geo.attributes.position.count), 3);
+    const rgb = new T.Color();
+    for (let i = 0; i < attr.count; i++) {
+      rgb.copy(o.material.color);
+      if (colors) rgb.setRGB(rgb.r * colors.getX(i), rgb.g * colors.getY(i), rgb.b * colors.getZ(i));
+      attr.setXYZ(i, rgb.r, rgb.g, rgb.b);
+    }
     geo.setAttribute('color', attr);
+    geo.deleteAttribute('uv');
     if (!bins.has(key)) bins.set(key, []);
     bins.get(key).push(geo);
   });
@@ -100,7 +114,7 @@ function compile(scene, model, all) {
     const stream = batch(
       scene,
       geo,
-      { paint, brake, glass, lamp: lamps }[key] || body,
+      { paint, brake, glass, windows, alloy, lamp: lamps }[key] || body,
       key === 'wheel' ? 4 * 32 : 32,
     );
     all.push(stream);
@@ -161,7 +175,12 @@ function distantBatch(scene, name, all) {
   };
 }
 
-export async function loadFleet(scene, camera, models) {
+export function vehiclePath(name) {
+  return (name === 'suv' ? 'samples/estate' : 'transit/' + name) + '.glb';
+}
+
+export async function loadFleet(scene, camera, models, quality = () => 'high') {
+  let detail = 1;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const distant = new WeakSet();
   const all = [],
@@ -171,7 +190,7 @@ export async function loadFleet(scene, camera, models) {
     [...fleet, 'metro'].map(async (name, i) => {
       const model =
         models?.[i] ??
-        (await loader.loadAsync(import.meta.env.BASE_URL + 'models/transit/' + name + '.glb')).scene;
+        (await loader.loadAsync(import.meta.env.BASE_URL + 'models/' + vehiclePath(name))).scene;
       const pair = [compile(scene, model, all), distantBatch(scene, name, all)];
       model.traverse((o) => {
         if (o.isMesh) {
@@ -199,6 +218,8 @@ export async function loadFleet(scene, camera, models) {
   all.push(shadows);
   return {
     begin() {
+      const level = quality();
+      detail = level === 'low' ? .52 : level === 'medium' ? .76 : 1;
       for (const b of all) b.mesh.count = 0;
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(
@@ -223,7 +244,7 @@ export async function loadFleet(scene, camera, models) {
       pose.updateMatrix();
       c.color = fixed[c.kind] || colors[index % colors.length];
       const wasFar = distant.has(c);
-      const far = distance > (train ? 92 : 62) - (wasFar ? 8 : 0);
+      const far = distance > (train ? 92 : 62) * detail - (wasFar ? 8 : 0);
       if (far !== wasFar) {
         if (far) distant.add(c);
         else distant.delete(c);

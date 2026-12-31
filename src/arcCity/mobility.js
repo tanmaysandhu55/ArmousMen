@@ -131,7 +131,7 @@ export function drive(cars, dt, t, feet, radius = 0.56) {
   }
   for (const c of cars) {
     c.d = (c.d + c.v * dt) % c.path.length;
-    c.spin = (c.spin - (c.v * dt) / (c.size > 6 ? 0.46 : 0.345)) % (2 * Math.PI);
+    c.spin = (c.spin - (c.v * dt) / (c.kind === 2 ? 0.395 : c.size > 6 ? 0.46 : 0.345)) % (2 * Math.PI);
     c.path.sample(c.d, c);
   }
 }

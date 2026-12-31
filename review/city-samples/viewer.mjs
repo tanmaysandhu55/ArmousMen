@@ -5,16 +5,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createArcWorld } from '../../src/game/arcWorld.js';
 import { boatGeometry } from '../../src/arcCity/boatModels.js';
 import { river } from '../../src/arcCity/water.js';
-import { streetLife } from '../../src/arcCity/streetLife.js';
+import { appearance, makeCrowd } from '../../src/arcCity/crowd.js';
+import { previousWalker } from './legacy.mjs';
 
 export async function show(files) {
   const city=await createArcWorld(document.querySelector('canvas'));
   city.applyQuality('high');
-  const {camera,scene}=city;
+  const {camera,scene,renderer}=city;
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const samples=new T.Group();
   scene.add(samples);
-  const [courier,estate,launch,prior]=await Promise.all(files.map(async data=>{
+  const [courier,estate,launch,prior,wardrobe]=await Promise.all(files.map(async data=>{
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
     const gltf=await loader.parseAsync(bytes.buffer,'');
     const group=new T.Group();
@@ -22,16 +23,41 @@ export async function show(files) {
     samples.add(group);
     const mixer=new T.AnimationMixer(gltf.scene);
     const clips=gltf.animations.map(clip=>mixer.clipAction(clip));
-    return {group,mixer,clips,model:gltf.scene};
+    return {group,mixer,clips,model:gltf.scene,gltf};
   }));
+  wardrobe.group.visible=false;
+  const line=new T.Group(), priorLine=new T.Group();
+  samples.add(line,priorLine);
+  for(const group of [line,priorLine]){
+    group.rotation.y=-Math.PI/2;
+    group.position.set(26,0,136.55);
+  }
+  const people=Array.from({length:160},(_,id)=>({
+    look:appearance(id),dir:1,x:(id%3)*.14,z:(3.5-id%8)*.91,deck:.22,
+  }));
+  const crowd=makeCrowd(line,people,{courier:courier.gltf,wardrobe:wardrobe.gltf});
+  const original=Array.from({length:8},()=>{
+    const group=new T.Group();
+    priorLine.add(group);
+    return previousWalker(group);
+  });
+  let first=0;
+  const nextGroup=document.querySelector('#next');
+  function populate(){
+    nextGroup.textContent='Next 8  ·  '+(first+1)+'–'+(first+8)+' / '+people.length;
+    original.forEach((actor,i)=>{
+      Object.assign(actor.people[0],people[first+i],{phase:0,walk:0,index:first+i});
+      actor.update(0);
+    });
+  }
+  nextGroup.onclick=()=>{first=(first+8)%people.length;populate();};
+  populate();
   const oldBoat=new T.Mesh(boatGeometry('runabout',true),
     new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}));
   samples.add(oldBoat);
   // Isolate one existing walker for the before view without spawning traffic.
-  const pedestrian=new T.Group(), simulation=new T.PerspectiveCamera(65,1,.1,10);
-  simulation.position.set(0,1,3); simulation.updateMatrixWorld();
-  const old=streetLife(pedestrian,simulation);
-  old.people.length=1;
+  const pedestrian=new T.Group();
+  const old=previousWalker(pedestrian);
   samples.add(pedestrian);
   const controls=new OrbitControls(camera,renderer.domElement);
   controls.enablePan=false;
@@ -42,15 +68,16 @@ export async function show(files) {
   let before=false,paused=false,view='Street',motion=1,t=0;
   function select(next) {
     view=next;
+    nextGroup.hidden=view!=='Crowd';
     t=0;
     for(const a of courier.clips) a.stop();
     courier.clips[motion].reset().play();
     launch.clips[0].play();
     const boat=view==='Harbour', close=view==='Walker', car=view==='Drive';
-    focus.set(26,boat?.84:1.14,boat?168:close?136.55:car?129.4:134.4);
+    focus.set(26,boat?.84:1.14,boat?168:close||view==='Crowd'?136.55:car?129.4:134.4);
     controls.target.copy(focus);
     camera.position.copy(focus).add(new T.Vector3(...(boat?[6,3.3,12]:
-      car?[4,1.36,6.5]:close?[1.83,.45,3.14]:[3,1.13,7.55])));
+      view==='Crowd'?[.35,.68,8.36]:car?[4,1.36,6.5]:close?[1.83,.45,3.14]:[3,1.13,7.55])));
     camera.fov=(close?36:35)*Math.max(1,Math.min(2,1.42/camera.aspect));
     camera.updateProjectionMatrix();
     controls.update();
@@ -104,13 +131,23 @@ export async function show(files) {
       depthWrite:false,side:T.DoubleSide}));
     scene.add(wake);wakes.push(wake);
   }
-  select('Street');
+  select('Crowd');
   document.querySelector('output').remove();
   let last=performance.now();
   function frame(now) {
     const dt=paused?0:Math.min(.06,(now-last)/1000); last=now;t+=dt;
     const boat=view==='Harbour',drive=view==='Drive',walk=view==='Walker';
-    const person=walk||view==='Street',car=drive||view==='Street';
+    const person=walk||view==='Street',car=drive||view==='Street'||view==='Crowd';
+    line.visible=view==='Crowd'&&!before;
+    priorLine.visible=view==='Crowd'&&before;
+    if(line.visible){
+      crowd.begin();
+      for(let i=first;i<first+8;i++){
+        people[i].idle=(t/3+i*.731)%1;
+        crowd.draw(people[i],64,26);
+      }
+      crowd.finish();
+    }
     const speed=[0,1.32,4.4][motion];
     const step=walk?(t*speed+8)%16-8:0;
     const x=walk?26+step:25.19;
