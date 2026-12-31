@@ -16,9 +16,9 @@ export function shuttlePose(i, t, out) {
   const a = Math.PI * 2 * u;
   const run = Math.asin(0.985 * Math.sin(a)) * half / Math.asin(0.985);
   const turn = Math.cos(a);
-  const rise = T.MathUtils.smoothstep(Math.abs(run), 94, 149);
+  const rise = T.MathUtils.smoothstep(Math.abs(run), 54, 169);
   out.position.set(lane.harbour ? run : lane.x + 2.6 * turn,
-    (lane.harbour ? 31 : 64 + 17 * i + 117 * rise) + 2.5 * Math.sin(3 * a),
+    (lane.harbour ? 31 : 64 + 17 * i + 68 * rise) + 2.5 * Math.sin(3 * a),
     lane.harbour ? 188 + 18 * turn : run - 12);
   const yaw = Math.atan2(turn, -(lane.harbour ? 0.23 : 0.13) * Math.sin(a));
   out.rotation.set(-0.078 * Math.abs(turn), lane.harbour ? yaw : Math.PI / 2 - yaw,
@@ -27,7 +27,7 @@ export function shuttlePose(i, t, out) {
   return out;
 }
 
-// One welded colour mesh per shuttle, shared across routes.
+// One merged colour mesh per shuttle, shared across routes.
 function fuselage() {
   const parts = [];
   const pearl = 0xe2e8df, ink = 0x192f48, trim = 0xf88739, glass = 0x30759c;
