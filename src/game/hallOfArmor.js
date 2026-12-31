@@ -1,3 +1,4 @@
+import { buildArms, buildGallery, buildLaunchDeck } from '../arcCity/launchDeck.js';
 import * as THREE from 'three';
 import { ARMOR_PRESETS } from './armors.js';
 import { applySuitAppearance, buildSculptedSuitRig, setInspectionStance } from './suitModel.js';
@@ -12,12 +13,6 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     roughness: 0.34,
     metalness: 0.52,
     envMapIntensity: 1.55,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({
-    color: '#7c8ea8',
-    roughness: 0.32,
-    metalness: 0.58,
-    envMapIntensity: 1.65,
   });
   // Keep hdr.a = 1.0 behind curved glass bays so finish.frag does not ink the alcove
   const glassMat = new THREE.MeshPhysicalMaterial({
@@ -39,38 +34,27 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
   const colliders = [];
 
   // Main Suit-Swap Gantry Platform at local (0, 0, 0)
-  const gantryBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 0.35, 32), deckMat);
-  gantryBase.position.y = 0.18;
+  const deckHeight = 0.35;
+  const gantryBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, deckHeight, 48), deckMat);
+  gantryBase.position.y = deckHeight / 2;
   gantryBase.receiveShadow = true;
   group.add(gantryBase);
   colliders.push({
     type: 'cylinder',
     x: basePos.x,
-    y: basePos.y + 0.175,
+    y: basePos.y + deckHeight / 2,
     z: basePos.z,
     radius: 4.5,
-    halfHeight: 0.175,
+    halfHeight: deckHeight / 2,
   });
 
-  const gantryGlowRing = new THREE.Mesh(
-    new THREE.RingGeometry(3.2, 3.65, 40),
-    new THREE.MeshBasicMaterial({ color: '#5ce1ff', side: THREE.DoubleSide })
-  );
-  gantryGlowRing.rotation.x = -Math.PI / 2;
-  gantryGlowRing.position.y = 0.37;
-  group.add(gantryGlowRing);
-
-  const gantryInnerRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.6, 1.85, 32),
-    new THREE.MeshBasicMaterial({ color: '#f5b82e', side: THREE.DoubleSide })
-  );
-  gantryInnerRing.rotation.x = -Math.PI / 2;
-  gantryInnerRing.position.y = 0.37;
-  group.add(gantryInnerRing);
+  const detail = new THREE.Group();
+  group.add(detail);
+  const { gantryGlowRing, gantryInnerRing } = buildLaunchDeck(detail);
 
   // Moving holographic suit-scan ring
   const scanRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.15, 0.045, 8, 40),
+    new THREE.TorusGeometry(2.15, 0.021, 8, 64),
     new THREE.MeshBasicMaterial({
       color: '#5ce1ff',
       transparent: true,
@@ -84,36 +68,13 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
       blendDstAlpha: THREE.OneFactor,
     })
   );
+  scanRing.name = 'Suit scanner';
   scanRing.rotation.x = Math.PI / 2;
-  scanRing.position.y = 1.6;
+  scanRing.position.y = 0.41;
   group.add(scanRing);
 
   // 4 Robotic Assembly Arms around the Suit-Swap Pad
-  const assemblyArms = [];
-  for (let i = 0; i < 4; i++) {
-    const angle = (i * Math.PI) / 2 + Math.PI / 4;
-    const armPivot = new THREE.Group();
-    armPivot.position.set(Math.cos(angle) * 3.8, 0.35, Math.sin(angle) * 3.8);
-    armPivot.rotation.y = -angle;
-
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.2, 0.32), trimMat);
-    pillar.position.set(0, 1.1, 0);
-    pillar.castShadow = true;
-
-    const boom = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.18), trimMat);
-    boom.position.set(-0.65, 2.35, 0);
-    boom.rotation.z = 0.32;
-
-    const laserTip = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 8, 8),
-      new THREE.MeshBasicMaterial({ color: '#5ce1ff' })
-    );
-    laserTip.position.set(-1.35, 2.12, 0);
-
-    armPivot.add(pillar, boom, laserTip);
-    group.add(armPivot);
-    assemblyArms.push({ pivot: armPivot, boom, laserTip, baseRot: -angle, index: i });
-  }
+  const assemblyArms = buildArms(detail);
 
   // Semicircle Hall of Armor Display Alcoves behind the pad
   const bayMeshes = [];
@@ -121,14 +82,6 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
   const bayPresets = ARMOR_PRESETS.filter((p) => !p.glbUrl);
   const bayCount = bayPresets.length;
   const arcRadius = 11.2;
-
-  // Curved canopy header arch above bays
-  const archGeo = new THREE.TorusGeometry(arcRadius, 0.45, 8, 36, Math.PI * 0.92);
-  const arch = new THREE.Mesh(archGeo, trimMat);
-  arch.rotation.x = Math.PI / 2;
-  arch.rotation.z = Math.PI * 1.04;
-  arch.position.set(0, 5.1, -1.2);
-  group.add(arch);
 
   for (let i = 0; i < bayCount; i++) {
     const preset = bayPresets[i];
@@ -139,7 +92,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
 
     const bay = new THREE.Group();
     bay.position.set(bx, 0, bz);
-    bay.lookAt(basePos.x, basePos.y, basePos.z);
+    bay.rotation.y = Math.atan2(-bx, -bz);
 
     // Pedestal
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.8, 0.5, 16), deckMat);
@@ -153,23 +106,15 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     bayRing.position.y = 0.52;
     bay.add(bayRing);
 
-    // Back frame columns + top header
-    for (const sx of [-1.45, 1.45]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.4, 0.28), trimMat);
-      col.position.set(sx, 2.2, -1.05);
-      col.castShadow = true;
-      bay.add(col);
-    }
-
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.7, 4.1, 0.12), deckMat);
     backWall.position.set(0, 2.2, -1.12);
     bay.add(backWall);
 
     const headerGlow = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 0.14, 0.24),
+      new THREE.BoxGeometry(1.52, 0.09, 0.12),
       new THREE.MeshBasicMaterial({ color: preset.colors.glow })
     );
-    headerGlow.position.set(0, 4.35, -0.75);
+    headerGlow.position.set(0, 4.3, -0.75);
     bay.add(headerGlow);
 
     // Curved glass bay shield
@@ -213,6 +158,8 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     bayMeshes.push(display);
   }
 
+  buildGallery(group, bayMeshes);
+
   // Overhead studio key light + rear rim light so gantry suits pop cleanly with true metallic color
   const bayLight = new THREE.PointLight('#fff8f0', 4.4, 34, 1.4);
   bayLight.position.set(0, 6.2, 3.2);
@@ -234,31 +181,27 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     }
   }
 
-  function update(dt, elapsed, selectedArmorId) {
-    gantryGlowRing.rotation.z += dt * 0.4;
-    gantryInnerRing.rotation.z -= dt * 0.7;
+  function update(dt, elapsed, selectedArmorId, camera) {
+    detail.visible = !camera || camera.position.distanceToSquared(basePos) < 160 ** 2;
+    gantryGlowRing.rotation.y += dt * 0.19;
+    gantryInnerRing.rotation.y -= dt * 0.31;
 
+    equipPulse = Math.max(0, equipPulse - dt * 1.18);
     if (equipPulse > 0) {
-      equipPulse = Math.max(0, equipPulse - dt * 1.18);
       const t = 1 - equipPulse;
       scanRing.position.y = 0.4 + t * 2.45;
       scanRing.scale.setScalar(1 + Math.sin(equipPulse * Math.PI) * 0.18);
       scanRing.material.opacity = 0.95;
-      for (const arm of assemblyArms) {
-        const converge = Math.sin(t * Math.PI);
-        arm.pivot.rotation.y = arm.baseRot + Math.sin(elapsed * 8 + arm.index) * 0.06 * converge;
-        arm.boom.rotation.z = 0.32 - converge * 0.42;
-        arm.laserTip.scale.setScalar(1 + converge * 1.6);
-      }
     } else {
-      scanRing.position.y = 1.55 + Math.sin(elapsed * 2.1) * 0.95;
-      scanRing.scale.setScalar(1);
-      scanRing.material.opacity = 0.55;
-      for (const arm of assemblyArms) {
-        arm.pivot.rotation.y = arm.baseRot + Math.sin(elapsed * 1.2 + arm.index) * 0.08;
-        arm.boom.rotation.z = 0.32;
-        arm.laserTip.scale.setScalar(1);
-      }
+      scanRing.position.y = 0.43 + Math.sin(elapsed * 1.8) * 0.03;
+      scanRing.scale.setScalar(1 + Math.sin(elapsed * 1.8) * 0.045);
+      scanRing.material.opacity = 0.34;
+    }
+    const deployment = Math.sin(equipPulse * Math.PI);
+    for (const arm of assemblyArms) {
+      arm.elbow.rotation.x = arm.rest * (1 - deployment);
+      arm.boom.rotation.z = 1.18 - deployment * 1.05;
+      arm.laserTip.scale.setScalar(1 + deployment);
     }
 
     // Keep the scan ring below the boots during close inspection.
@@ -280,6 +223,7 @@ export function buildHallOfArmor(scene, basePos, vanguard = null) {
     group,
     colliders,
     padWorldPos: basePos.clone(),
+    launchPoint: basePos.clone().setY(basePos.y + deckHeight + 0.015),
     setInspection(enabled) { inspecting = enabled; },
     displayArmor,
     triggerSwapPulse,

@@ -1,3 +1,4 @@
+import { TAU, band, radial } from './metalwork.js';
 import { facadeUV, FACADE_TILE, wallGrid } from './atlas.js';
 import { matStyle, glassStyle, glowStyle, STONE_TONES, STEEL_TONES, PATINA_TONES } from './palette.js';
 
@@ -55,8 +56,7 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   const plazaH = 0.7;
   const plazaY = plazaTop - plazaH * 0.5;
   const plazaTrim = matStyle(0x6b677f, 'stone', 0.92);
-  const plazaSurface = matStyle(0x5b556b, 'stone', 0.98);
-  const goldInlay = matStyle(0xb9935a, 'iron', 1.0);
+  const plazaSurface = matStyle(0x444e68, 'stone', 0.98);
   const cyanStrip = glowStyle(0x38bdf8, 1.45);
   const warmLampGlow = glowStyle(0xffd699, 1.65);
 
@@ -68,20 +68,7 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   ctx.solid(-35.2, plazaTop + 0.14, -10.8, 1.6, 0.28, 74.4, { tag: 'ground' });
   ctx.solid(0, plazaTop + 0.14, 27.2, 72, 0.28, 1.6, { tag: 'ground' });
   structure.box(0, plazaTop + 0.14, 27.2, 72, 0.28, 1.6, plazaTrim);
-  // Illuminated radial walkway leading from Hall of Armor (z = 16) toward Arc Spire (z = -24)
-  for (const sx of [-3.4, 3.4]) {
-    structure.box(sx, plazaTop + 0.02, -4, 0.28, 0.04, 34, cyanStrip);
-  }
-  structure.box(0, plazaTop + 0.015, 16, 13.5, 0.03, 13.5, matStyle(0x47455b, 'stone', 0.88));
-  // Concentric brass plaza trim rings
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const bx = Math.cos(a) * 14.5;
-    const bz = 16 + Math.sin(a) * 14.5;
-    if (bz > -2 && bz < 26) {
-      structure.box(bx, plazaTop + 0.25, bz, 0.7, 0.5, 0.7, goldInlay, a);
-    }
-  }
+  inlayCourt(structure, neon, plazaTop, cyanStrip);
 
   // Ceremonial Approach Stairs on West/South/North sides (step 0.17m <= autoStep 0.42m)
   for (const s of [0, 1]) {
@@ -101,11 +88,26 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   for (const sx of [-2.4, 2.4]) {
     structure.solidPart(ctx, () => structure.beam([sx, plazaTop + 0.8, nexusZ], [sx * 0.68, 15.8, nexusZ], 0.95, 1.25, nexusColMat));
     structure.solidPart(ctx, () => structure.beam([sx * 0.74, 1.2, nexusZ], [sx * 0.62, 15.6, nexusZ], 0.36, 0.42, nexusGoldMat));
-    neon.box(sx * 0.7, 8.6, nexusZ + 0.66, 0.16, 13.0, 0.1, cyanStrip);
+    for (const face of [-0.63, 0.63]) {
+      const z = nexusZ + face;
+      neon.beam([sx,1.25,z], [sx*0.68,15.6,z], 0.13, 0.06, cyanStrip);
+      for (const dx of [-0.36,0.36]) {
+        structure.beam([sx+dx,1.25,z], [sx*0.68+dx,15.6,z], 0.09, 0.09, nexusGoldMat);
+      }
+    }
   }
+  // Recessed induction coil between the uprights.
+  band(structure,0.04,1.36,1.262,nexusGoldMat,0,TAU,32,nexusZ);
+  for (const r of [0.45,0.82,1.14]) band(neon,r,r+0.085,1.28,cyanStrip,0,TAU,32,nexusZ);
   // Upper cradle collar right under floating energy core at y = 19.5
   structure.box(0, 15.6, nexusZ, 4.8, 1.0, 4.4, nexusGoldMat);
-  neon.box(0, 16.15, nexusZ, 4.2, 0.18, 3.8, cyanStrip);
+  structure.rod([0,15.94,nexusZ], [0,16.25,nexusZ], 2.75, nexusColMat, 12, 2.48);
+  neon.rod([0,16.25,nexusZ], [0,16.33,nexusZ], 2.46, cyanStrip, 12);
+  structure.rod([0,16.33,nexusZ], [0,16.48,nexusZ], 2.46, nexusGoldMat, 12, 2.17);
+  for (const y of [1.04, 15.45]) {
+    const width = y < 2 ? 7.61 : 4.81, depth = y < 2 ? 7.61 : 4.41;
+    neon.box(0,y,nexusZ,width,0.085,depth,warmLampGlow);
+  }
   ctx.solid(0, 15.6, nexusZ, 4.8, 1, 4.4, { tag: 'building', grip: true, roof: true });
   ctx.light(0, 16.8, nexusZ, 26, 0x38bdf8, 1.15);
 
@@ -184,4 +186,39 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   structure.solidPart(ctx, () => structure.rod([spireX, 152, spireZ - 2], [spireX, 158, spireZ - 2], 0.35, bronzeFin, 6, 0.08));
   neon.solidPart(ctx, () => neon.sphere(spireX, 158.2, spireZ - 2, 0.75, 0.75, 0.75, glowStyle(0xff6b6b, 2.2), 8, 6));
   ctx.light(spireX, 116, spireZ + 6, 32, 0x38bdf8, 0.9);
+}
+
+// A compass rose encircles the pad. Its north axis continues along the
+// open aisle to the core. All layers are flush decoration on the plaza slab.
+function inlayCourt(stone, lights, top, cyan) {
+  const blue = matStyle(0x202d46), silver = matStyle(0x94a4b5, 'iron');
+  const gold = matStyle(0xe2ac64, 'iron'), amber = glowStyle(0xffbd67,1.2);
+  const z = 16;
+  band(stone,4.4,9.8,top+0.008,blue,0,TAU,96,z);
+  for (const r of [4.95,5.54,7.55,9.35,9.65]) {
+    band(stone,r,r+0.075,top+0.021,gold,0,TAU,96,z);
+  }
+  for (let i = 0; i < 32; i++) {
+    const a = i*TAU/32, b = a+TAU/32;
+    band(stone,5.7,9.22,top+0.014,matStyle(i%2 ? 0x374768 : 0x303d58),
+      a+0.006,b-0.006,4,z);
+    band(lights,5.13,5.23,top+0.02,cyan,a,b-0.05,4,z);
+    band(lights,9.45,9.55,top+0.024,amber,a,b-0.1,2,z);
+    if (i%2) continue;
+    const tip = radial(i%4 ? 7.2 : 9.13,a,top+0.028,z);
+    const root = radial(5.73,a,top+0.028,z);
+    stone.tri(root,tip,radial(6.4,a-0.09,top+0.028,z),gold);
+    stone.tri(root,radial(6.4,a+0.09,top+0.028,z),tip,silver);
+  }
+  for (const side of [-1,1]) {
+    stone.box(side*1.84,top+0.009,-1.06,3.64,0.018,14.1,blue);
+    stone.box(side*1.98,top+0.015,-1.06,0.1,0.03,14.1,gold);
+    for (let k = 0; k < 8; k++) {
+      const p = 5.16 - k*1.76;
+      stone.box(side*0.95,top+0.013,p,1.82,0.026,1.7,matStyle(0x475572));
+      stone.box(side*2.82,top+0.013,p,1.42,0.026,1.7,matStyle(0x313f57));
+      lights.box(side*1.77,top+0.02,p,0.055,0.04,1.52,cyan);
+      lights.box(side*3.29,top+0.02,p,0.22,0.04,0.18,amber);
+    }
+  }
 }

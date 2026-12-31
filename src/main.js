@@ -503,7 +503,7 @@ function setStatePlaying(startFresh = false) {
     multiverse?.reset();
     styleFeedEl?.replaceChildren();
     destructibles?.rebuildAll();
-    player.reset(city.spawnPad);
+    player.reset(hallOfArmor.launchPoint);
     waves.reset(city.spireCenter);
     hasActiveRun = true;
     savedFlightPos = null;
@@ -1441,7 +1441,7 @@ function animate() {
 
 
   city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
-  hallOfArmor.update(simDt, elapsed, selectedId);
+  hallOfArmor.update(simDt, elapsed, selectedId, camera);
   multiverse?.update(simDt, elapsed, gameState === 'playing' ? player.position : null, camera, (theme) => {
     player.triggerMultiversePose();
     pushStylePopup(`PORTAL SHIFT: ${theme.label}`, theme.curtainColor);

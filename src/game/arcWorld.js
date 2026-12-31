@@ -1,3 +1,4 @@
+import { createNexus } from '../arcCity/nexus.js';
 import * as THREE from 'three';
 import { MULTIVERSE_THEMES } from './multiverse.js';
 import { createCitySurfaces } from '../arcCity/surfaces.js';
@@ -66,34 +67,7 @@ export async function createArcWorld(canvas, onProgress) {
   // Defended Arc Spire Core cradled atop Arc Plaza Nexus Pylon at (0, 19.5, -12)
   const spireCenter = new THREE.Vector3(0.0, 19.5, -12.0);
 
-  const coreGroup = new THREE.Group();
-  coreGroup.position.copy(spireCenter);
-  const coreOrbMat = new THREE.MeshStandardMaterial({
-    color: '#5ce1ff',
-    emissive: '#38bdf8',
-    emissiveIntensity: 3.0,
-    roughness: 0.12,
-    metalness: 0.2,
-  });
-  const coreOrb = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 1), coreOrbMat);
-  const coreHaloMat = new THREE.MeshBasicMaterial({
-    color: '#7dd3fc',
-    wireframe: true,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-  });
-  const coreHalo = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.14, 10, 40), coreHaloMat);
-  coreHalo.rotation.x = Math.PI / 2;
-  const spireLight = new THREE.PointLight('#5ce1ff', 4.5, 45, 1.5);
-  coreGroup.add(coreOrb, coreHalo, spireLight);
-  scene.add(coreGroup);
+  const nexus = createNexus(scene, spireCenter);
 
   const spawnPad = new THREE.Vector3(0, 0.35, 16.0);
 
@@ -105,25 +79,12 @@ export async function createArcWorld(canvas, onProgress) {
   // Legacy fallback list (actual collisions built from stage.shapes via PhysicsWorld)
   const colliders = [];
 
-  const healthyTint = new THREE.Color('#5ce1ff');
-  const criticalTint = new THREE.Color('#ff3b3b');
-  const workingTint = new THREE.Color();
-
   function update(dt, elapsed, coreHpRatio = 1) {
     const weights = stage.u.themeWeights.value;
     scene.fog.color.lerpColors(dayMist, nightMist, weights.y).lerp(canyonMist, weights.z);
     stage.u.mist.value.copy(scene.fog.color);
     scene.environmentIntensity = 1.14 + 0.38 * weights.y - 0.18 * weights.z;
-    coreOrb.rotation.y += dt * 1.1;
-    coreOrb.rotation.x = Math.sin(elapsed * 1.4) * 0.22;
-    coreHalo.rotation.x = Math.PI / 2 + Math.sin(elapsed * 0.9) * 0.35;
-    coreHalo.rotation.y += dt * 1.6;
-
-    workingTint.copy(criticalTint).lerp(healthyTint, Math.max(0, Math.min(1, coreHpRatio)));
-    coreOrbMat.color.copy(workingTint);
-    coreOrbMat.emissive.copy(workingTint);
-    coreHaloMat.color.copy(workingTint);
-    spireLight.color.copy(workingTint);
+    nexus.update(dt, elapsed, coreHpRatio, activePreset.key, camera.position);
   }
 
   return {
