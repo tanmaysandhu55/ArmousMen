@@ -1,3 +1,4 @@
+import { FlightFlow } from './flightFlow.js';
 import * as T from 'three';
 import { CombatBatch, STREAK, PLUME, SMOKE, FIRE, WAVE, CHIP, BOLT } from './combatBatch.js';
 
@@ -14,6 +15,7 @@ const goldenAngle = 2.399963;
 export class CombatEffects {
   constructor(parent) {
     // Reserve extra space for live jets, projectiles, and orbital filaments.
+    this.flow = new FlightFlow();
     this.batch = new CombatBatch(parent, capacity + 192);
     this.slots = Array.from({ length: capacity }, () => ({
       life: 0,
@@ -226,7 +228,10 @@ export class CombatEffects {
     }
   }
   present(player, combat, vfx, dt) {
-    if (player?.armor) this.pilot(player);
+    if (player?.armor) {
+      this.pilot(player);
+      this.flow.draw(player, this);
+    }
     else this.mode = null;
     for (const s of vfx.singularities) this.orbit(s);
     for (const e of combat.enemies) {

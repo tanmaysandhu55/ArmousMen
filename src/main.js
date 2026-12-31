@@ -1,3 +1,4 @@
+import { boostPulse } from './game/flightFlow.js';
 import { finisherTarget } from './game/botFinisher.js';
 import { resolveAirStrike } from './game/aerialCombo.js';
 import { meleeInput } from './game/melee.js';
@@ -1499,7 +1500,9 @@ function animate() {
 
     const speed = player.velocity.length();
     const speedFovRatio = Math.min(1, speed / CHARACTER_PHYSICS_CONFIG.cameraFovSpeedRef);
-    const boostBonus = player.boosting ? 10.5 : 0;
+    const surge = boostPulse(player.boostAge);
+    const boostBonus = (player.boosting ? 7.5 : 0) + surge * 5.5;
+    const braking = player.jetFlight ? THREE.MathUtils.smoothstep(-player.accelAlongVel, 30, 125) : 0;
     const dashBonus = player.dashFovPulse * 6.5;
     const diveBonus = !player.grounded && player.velocity.y < -18 ? Math.min(5.0, (-player.velocity.y - 18) * 0.14) : 0;
     const targetUltCam = player.unibeamAnimTimer > 0 || player.meteor.phase === 'lock' ? 1 : 0;
@@ -1507,13 +1510,15 @@ function animate() {
 
     const targetFov = Math.min(
       CHARACTER_PHYSICS_CONFIG.cameraFovMax + 4,
-      THREE.MathUtils.lerp(58, 68, speedFovRatio) + boostBonus + dashBonus + diveBonus + ultCamWeight * 3.5
+      THREE.MathUtils.lerp(58, 68, speedFovRatio) + boostBonus - 2.4 * braking + dashBonus + diveBonus + ultCamWeight * 3.5
     );
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-8.5 * dt));
     camera.updateProjectionMatrix();
 
     // Drive Arc City radial screen-edge speed lines smoothly during supersonic boost, dives & dashes
-    const wantsSpeedLines = player.boosting ? 0.96 : player.dashFovPulse > 0.25 ? 0.72 : speed > 58 ? 0.42 : 0.0;
+    const rush = THREE.MathUtils.smoothstep(speed, 32, 109);
+    const wantsSpeedLines = Math.max(0.72 * player.dashFovPulse, surge,
+      rush * (player.boosting ? 0.96 : 0.57));
     boostDashWeight = THREE.MathUtils.lerp(
       boostDashWeight,
       wantsSpeedLines,

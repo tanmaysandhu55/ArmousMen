@@ -1,3 +1,4 @@
+import { boostPulse } from './flightFlow.js';
 import { Box3, Euler, MathUtils, Vector3 } from 'three';
 import { CHARACTER_PHYSICS_CONFIG as cfg } from './physics.js';
 
@@ -36,12 +37,17 @@ export function frameFlight(camera, player, physics, lag, dt, elapsed, ultCamWei
   const lift = target ? MathUtils.clamp(target.mesh.position.y - focus.y - 1, 0, 10) : 0;
   const slam = player.meteor.cameraWeight;
   const pitch = MathUtils.lerp(player.pitch + player.skyDomePitchKick, player.meteor.cameraPitch, slam);
+  // Let the camera trail the launch, then ease it closer once cruising.
+  // Keep collision checks and the aim ray independent of the lean.
+  const cruise = MathUtils.smoothstep(player.velocity.length(), 24, 104);
+  const bank = MathUtils.clamp(player.cameraBankRoll || 0, -0.14, 0.14);
+  const surge = boostPulse(player.boostAge ?? 1);
   const reach = Math.max(
     clearance,
-    cfg.cameraDistFlight + 1.05 + lift * 0.52 + 3.5 * slam + 1.85 * ultCamWeight + player.dashFovPulse * 0.75,
+    cfg.cameraDistFlight + 1.05 + 0.86 * surge - 0.56 * cruise + lift * 0.52 + 3.5 * slam + 1.85 * ultCamWeight + player.dashFovPulse * 0.75,
   );
   angles.set(pitch, player.yaw, 0);
-  offset.set(0.66 * Math.min(1, camera.aspect), 0.72, reach).applyEuler(angles);
+  offset.set((0.66 - bank * 2.2) * Math.min(1, camera.aspect), 0.72 - 0.24 * cruise, reach).applyEuler(angles);
   motion.copy(player.velocity).multiplyScalar(-0.012).clampLength(0, 1.12);
   lag.lerp(motion, 1 - Math.exp(-10.5 * dt));
   desired.copy(focus).add(offset).add(lag);
@@ -72,6 +78,6 @@ export function frameFlight(camera, player, physics, lag, dt, elapsed, ultCamWei
   camera.lookAt(focus);
   camera.rotateX(Math.atan(0.16 * Math.tan(halfAngle)));
   camera.rotateY(-Math.atan(0.095 * Math.tan(Math.min(halfAngle, halfWidth))));
-  camera.rotateZ(player.cameraBankRoll);
+  camera.rotateZ(bank);
   camera.updateMatrixWorld();
 }

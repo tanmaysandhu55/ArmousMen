@@ -1,3 +1,4 @@
+import { carve } from './flightFlow.js';
 import { SamuraiWeapons } from './samuraiWeapons.js';
 import { ShogunBlade } from './shogunBlade.js';
 import { BattleDamage } from './battleDamage.js';
@@ -100,6 +101,7 @@ export class IronManPlayer {
     this.prevPhysicsPos = new THREE.Vector3();
     this.currPhysicsPos = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
+    this.flightVectors = Array.from({ length: 8 }, () => new THREE.Vector3());
     this.spawnPos = new THREE.Vector3();
 
     this.yaw = 0; // Camera / aim yaw
@@ -210,6 +212,7 @@ export class IronManPlayer {
     this.microJetSparkTimer = 0;
     this.prevMoveX = this.microJetHold = this.brakeHold = 0;
     this.cameraBankRoll = 0;
+    this.boostAge = 1;
     this.boostChainTimer = 0;
     this.airTime = 0;
   }
@@ -387,6 +390,7 @@ export class IronManPlayer {
     this.mediumLandingMode = 'none';
     this.mediumLandingTimer = 0;
     this.cameraBankRoll = 0;
+    this.boostAge = 1;
     this.boostChainTimer = 0;
     this.microJetDirX = this.microJetHold = this.brakeHold = this.prevMoveX = 0;
     this.airTime = 0;
@@ -424,6 +428,7 @@ export class IronManPlayer {
     this.weaponWheelOpen = false;
     this.multiversePoseTimer = 0;
     this.cameraBankRoll = 0;
+    this.boostAge = 1;
     this.cameraShake = Math.max(this.cameraShake, 0.75);
     this.hurtFlash = 0.35;
   }
@@ -868,7 +873,9 @@ export class IronManPlayer {
     // Airborne Shift engages supersonic jet boost; grounded Shift sprints
     const wantsAirBoost =
       activeInput && !this.aerialSlamActive && !this.guard.active && !this.grounded && input.boost && this.energy > 6 && (moveZ > 0 || this.jetFlight);
+    this.boostAge = Math.min(1, this.boostAge + dt);
     if (wantsAirBoost && !this.boosting) {
+      this.boostAge = 0;
       cancelAir(this);
       this.vfx.spawnRing(
         this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.4, 0)),
@@ -909,7 +916,7 @@ export class IronManPlayer {
     } else if (steerAir(this, dt)) {
       braking = false;
     } else if (this.jetFlight && !this.takeoffPendingLift) {
-      const wishDir = new THREE.Vector3();
+      const wishDir = this.flightVectors[0].set(0, 0, 0);
       wishDir.addScaledVector(fullAimDir, moveZ);
       wishDir.addScaledVector(camRight, moveX);
       wishDir.y += moveY * 0.85;
@@ -925,6 +932,7 @@ export class IronManPlayer {
 
       if (wishDir.lengthSq() > 0.001) {
         wishDir.normalize();
+        if (moveZ > 0 && !braking) carve(this.velocity, wishDir, this.boosting, dt);
         const accel = this.boosting
           ? cfg.flightBoostAccel
           : cfg.flightAccel * (this.armor.stats.speed / 62);
@@ -939,12 +947,12 @@ export class IronManPlayer {
         const diveSin = -this.velocity.y / curSpeed; // +1 diving straight down, -1 climbing straight up
         if (diveSin > 0.08) {
           this.velocity.addScaledVector(
-            this.velocity.clone().normalize(),
+            this.flightVectors[0].copy(this.velocity).normalize(),
             diveSin * cfg.flightDiveAccel * dt
           );
         } else if (diveSin < -0.1 && !this.boosting) {
           this.velocity.addScaledVector(
-            this.velocity.clone().normalize(),
+            this.flightVectors[0].copy(this.velocity).normalize(),
             diveSin * cfg.flightClimbDrag * dt
           );
         }
@@ -1402,11 +1410,11 @@ export class IronManPlayer {
       const interval = this.boosting || this.dodgeTimer > 0 ? 0.016 : speed > 12 ? 0.032 : 0.06;
       if (this.trailTimer >= interval) {
         this.trailTimer = 0;
-        const pL = new THREE.Vector3();
-        const pR = new THREE.Vector3();
+        const [, pL, pR, velDir, hL, hR, burstPos, reverse] = this.flightVectors;
         this.parts.legL.bootFlame.getWorldPosition(pL);
         this.parts.legR.bootFlame.getWorldPosition(pR);
-        const velDir = speed > 0.5 ? this.velocity.clone().normalize() : new THREE.Vector3(0, 1, 0);
+        if (speed > 0.5) velDir.copy(this.velocity).normalize();
+        else velDir.set(0, 1, 0);
         const trailSize = this.boosting || this.dodgeTimer > 0 ? 0.36 : speed > 12 ? 0.2 : 0.12;
         const ribbonCol = this.vfxProfile?.ribbonColor || this.armor.colors.glow;
         const palmSecCol = this.vfxProfile?.secondaryColor || this.armor.colors.secondary || '#ffd166';
@@ -1415,8 +1423,6 @@ export class IronManPlayer {
 
         // Emit short ribbons from both palms during hover, ascent & flight when not aiming
         if (this.aimArmTimer <= 0) {
-          const hL = new THREE.Vector3();
-          const hR = new THREE.Vector3();
           this.parts.armL.palmGlow.getWorldPosition(hL);
           this.parts.armR.palmGlow.getWorldPosition(hR);
           this.vfx.spawnTrail(hL, palmSecCol, trailSize * 0.72, velDir, true);
@@ -1424,8 +1430,9 @@ export class IronManPlayer {
         }
 
         if (this.boosting || this.dodgeTimer > 0) {
-          const burstPos = this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.4, 0));
-          this.vfx.spawnDiamondShards(burstPos, this.vfxProfile?.blastColor || this.armor.colors.glow, 2, velDir.clone().negate(), 0.75);
+          burstPos.copy(this.currPhysicsPos);
+          burstPos.y += 1.4;
+          this.vfx.spawnDiamondShards(burstPos, this.vfxProfile?.blastColor || this.armor.colors.glow, 2, reverse.copy(velDir).negate(), 0.75);
           if (Math.random() < 0.45) {
             this.vfx.spawnInkSmoke(burstPos, 1, 0.55, velDir, this.vfxProfile?.smokeTint || null);
           }
@@ -1434,9 +1441,11 @@ export class IronManPlayer {
         if (speed > cfg.streakMinSpeed || this.boosting) {
           const streakInt = (Math.max(0, speed - cfg.streakMinSpeed) / 55) + (this.boosting ? 0.75 : 0);
           const count = this.boosting ? 2 : 1;
+          burstPos.copy(this.currPhysicsPos);
+          burstPos.y += 1.8;
           for (let sIdx = 0; sIdx < count; sIdx++) {
             this.vfx.spawnSpeedStreak(
-              this.currPhysicsPos.clone().add(new THREE.Vector3(0, 1.8, 0)),
+              burstPos,
               velDir,
               this.boosting ? '#fff4e0' : this.armor.colors.glow,
               streakInt
