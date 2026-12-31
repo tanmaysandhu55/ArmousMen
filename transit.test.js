@@ -91,6 +91,11 @@ test('GLBs, animation channels, realistic instancing workload', async () => {
         tri = 0;
       for (const obj of scene.children) {
         assert.ok(obj.count <= obj.instanceMatrix.count);
+        if (obj.visible) {
+          for (const attr of [obj.instanceMatrix, obj.instanceColor]) {
+            if (attr) assert.deepEqual(attr.updateRanges, [{ start: 0, count: obj.count * attr.itemSize }]);
+          }
+        }
         if (!obj.visible) continue;
         calls++;
         tri += (obj.count * (obj.geometry.index?.count ?? obj.geometry.attributes.position.count)) / 3;

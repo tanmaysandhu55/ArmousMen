@@ -3,9 +3,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { distantFinish, distantGeometry } from './distantFleet.js';
-import { fleet } from './mobility.js';
+import { coach, fleet } from './mobility.js';
 
-// Collapse GLB material slots into vertex colours, retaining only articulated parts.
+function uploadInstances(attribute, count) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
 export function batch(scene, geometry, material, capacity) {
   const mesh = new T.InstancedMesh(geometry, material, capacity);
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -22,8 +26,9 @@ export function batch(scene, geometry, material, capacity) {
     },
     finish() {
       mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (!mesh.visible) return;
+      uploadInstances(mesh.instanceMatrix, mesh.count);
+      if (mesh.instanceColor) uploadInstances(mesh.instanceColor, mesh.count);
     },
   };
 }
@@ -46,6 +51,7 @@ const hot = new T.Color(3, 0.035, 0.016),
 const pose = new T.Object3D(),
   local = new T.Object3D(),
   transform = new T.Matrix4();
+// Collapse GLB material slots into vertex colours, retaining only articulated parts.
 function compile(scene, model, all) {
   const bins = new Map(),
     wheels = [],
@@ -200,12 +206,18 @@ export async function loadFleet(scene, camera, models) {
       );
     },
     add(c, index) {
-      const train = c.kind === 7;
-      pose.position.set(c.x, train ? 10.42 : 0.034, c.z);
+      const train = c.kind === coach.kind;
+      pose.position.set(c.x, train ? coach.railHeight : 0.034, c.z);
       const distance = pose.position.distanceTo(camera.position);
       sphere.center.copy(pose.position);
       sphere.radius = train ? 8 : 6;
-      if (distance > (train ? 395 : 265) || !frustum.intersectsSphere(sphere)) return;
+      if (!frustum.intersectsSphere(sphere)) return;
+      const limit = train ? 395 : 265;
+      if (distance > limit + (c.inRange ? 18 : 0)) {
+        c.inRange = false;
+        return;
+      }
+      c.inRange = true;
       pose.rotation.set(0, -c.heading, 0);
       pose.scale.setScalar(1);
       pose.updateMatrix();

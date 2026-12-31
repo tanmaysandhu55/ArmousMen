@@ -112,13 +112,14 @@ export function harbour(scene, camera, bulb) {
       }
     }
   }
+  const detailed = new Uint8Array(boats.length);
   return function update(time, visible) {
     for (const pool of pools) pool.mesh.count = 0;
     for (let i = 0; i < boats.length; i++) {
       const boat = boats[i];
       const { x, z, heading, bank } = sampleBoat(boat, time, 0, position);
       if (!visible(x, river.level, z, 26)) continue;
-      const d2 = (camera.position.x - x) ** 2 + (camera.position.z - z) ** 2 + camera.position.y ** 2;
+      const d2 = (camera.position.x - x) ** 2 + (camera.position.z - z) ** 2 + (camera.position.y - river.level) ** 2;
       if (d2 > 480 ** 2) continue;
       const phase = time * 1.68 + i * 2.29;
       pose.position.set(x, river.level + 0.066 * Math.sin(phase), z);
@@ -130,8 +131,9 @@ export function harbour(scene, camera, bulb) {
       );
       pose.scale.setScalar(1);
       pose.updateMatrix();
-      models.get(boat.kind)[d2 < 145 ** 2 ? 1 : 0].put(pose.matrix);
-      if (d2 < 145 ** 2) {
+      detailed[i] = d2 < (detailed[i] ? 153 : 145) ** 2 ? 1 : 0;
+      models.get(boat.kind)[detailed[i]].put(pose.matrix);
+      if (detailed[i]) {
         const mount = lightMounts[boat.kind];
         for (let s = -1; s <= 1; s += 2) {
           lamp.position.set(mount[0], mount[1], s * mount[2]).applyMatrix4(pose.matrix);
