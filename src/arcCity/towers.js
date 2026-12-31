@@ -49,7 +49,7 @@ function addParapetAndPad(ctx, batches, cx, yTop, cz, w, d, wallColor, isHelipad
 
   // Roof membrane cap slab
   const deckMat = matStyle(ROOF_TONES[0], 'tar', 0.94);
-  structure.box(cx, yTop - 0.15, cz, w - 0.2, 0.3, d - 0.2, deckMat);
+  structure.box(cx, yTop - 0.15, cz, w + 0.04, 0.3, d + 0.04, deckMat);
 
   if (isHelipad) addHelipad(roads, cx, yTop, cz, w, d);
 
@@ -83,16 +83,16 @@ export function addWaterTower(ctx, batches, x, y, z) {
   batches.models?.tank(x, y, z);
   const legH = 2.6;
   for (const [lx, lz] of [[-1.05, -1.05], [1.05, -1.05], [-1.05, 1.05], [1.05, 1.05]]) {
-    structure.beam([x + lx, y, z + lz], [x + lx * 0.65, y + legH, z + lz * 0.65], 0.16, 0.16, ironMat);
+    structure.solidPart(ctx, () => structure.beam([x + lx, y, z + lz], [x + lx * 0.65, y + legH, z + lz * 0.65], 0.16, 0.16, ironMat));
   }
   structure.box(x, y + legH, z, 2.5, 0.22, 2.5, ironMat);
   // Slatted cylinder drum + hoops + conical zinc roof
-  structure.rod([x, y + legH + 0.1, z], [x, y + legH + 3.2, z], 1.28, woodMat, 10, 1.26);
+  structure.solidPart(ctx, () => structure.rod([x, y + legH + 0.1, z], [x, y + legH + 3.2, z], 1.28, woodMat, 10, 1.26));
   structure.rod([x, y + legH + 0.9, z], [x, y + legH + 1.02, z], 1.31, hoopMat, 10, 1.31, false);
   structure.rod([x, y + legH + 2.2, z], [x, y + legH + 2.32, z], 1.31, hoopMat, 10, 1.31, false);
-  structure.rod([x, y + legH + 3.2, z], [x, y + legH + 4.35, z], 1.44, zincMat, 10, 0.08);
+  structure.solidPart(ctx, () => structure.rod([x, y + legH + 3.2, z], [x, y + legH + 4.35, z], 1.44, zincMat, 10, 0.08));
   ctx.contact(x, y + 0.03, z, 1.9, 1.9, 0.42);
-  ctx.solid(x, y + 3.475, z, 2.6, 6.95, 2.6, { tag: 'building', grip: true, roof: true });
+  ctx.solid(x, y + legH, z, 2.5, 0.22, 2.5, { tag: 'building', grip: true, roof: true });
 }
 
 /**
@@ -176,6 +176,10 @@ function addStorefrontTrim(ctx, batches, cx, cz, w, d, rand) {
   // Protruding 3D shop awnings on front & back facades
   const awCol = pick(AWNING_COLORS, rand);
   const awMat = matStyle(awCol, 'cloth', 0.96);
+  // Shop fronts face the street. Opposing 1.65 m awnings intersect in the
+  // narrow service alleys between the north and south buildings of a lot.
+  const block = DOWNTOWN_BLOCKS.find(b => cx >= b.minX && cx <= b.maxX &&
+    cz >= b.minZ && cz <= b.maxZ);
   const bayCount = Math.max(1, Math.floor(w / 9));
   const baySpan = (w - 2) / bayCount;
   for (let i = 0; i < bayCount; i++) {
@@ -183,6 +187,8 @@ function addStorefrontTrim(ctx, batches, cx, cz, w, d, rand) {
     const bx = cx - (w - 2) * 0.5 + (i + 0.5) * baySpan;
     const awW = baySpan * 0.76;
     for (const side of [-1, 1]) {
+      const edge = side > 0 ? block.maxZ : block.minZ;
+      if (Math.abs(edge - cz) - d / 2 > 5) continue;
       const fz = cz + side * (d * 0.5 + 0.85);
       // Sloped awning wedge (drawn cleanly as angled quad + end caps)
       const zIn = cz + side * d * 0.5;
@@ -204,6 +210,9 @@ function addStorefrontTrim(ctx, batches, cx, cz, w, d, rand) {
     const signTint = pick(NEON_COLORS, rand);
     const sx = cx + (rand() > 0.5 ? 1 : -1) * (w * 0.5 + 0.65);
     const sz = cz + d * 0.5 + 0.15;
+    for (const y of [6.1, 9.1]) {
+      structure.box(sx - Math.sign(sx - cx) * 0.4, y, sz - 0.3, 0.94, 0.1, 0.11, matStyle(STEEL_TONES[2], 'iron'));
+    }
     structure.box(sx, 7.6, sz, 0.24, 4.2, 1.0, matStyle(STEEL_TONES[2], 'iron', 0.92));
     neon.box(sx, 7.6, sz, 0.3, 3.8, 0.78, glowStyle(signTint, 1.65));
     ctx.light(sx, 7.4, sz + 0.8, 16, signTint, 0.72);
@@ -256,8 +265,10 @@ function buildDecoZiggurat(ctx, batches, cx, cz, w, d, totalH, rand) {
   // Corner limestone pilasters
   for (const [px, pz] of [[-w * 0.5, -d * 0.5], [w * 0.5, -d * 0.5], [-w * 0.5, d * 0.5], [w * 0.5, d * 0.5]]) {
     structure.box(cx + px * 0.98, h1 * 0.5, cz + pz * 0.98, 1.35, h1, 1.35, stone);
+    ctx.solid(cx + px * 0.98, h1 * 0.5, cz + pz * 0.98, 1.35, h1, 1.35, { tag: 'prop' });
   }
   structure.box(cx, h1 + 0.3, cz, w + 0.9, 0.7, d + 0.9, trim);
+  ctx.solid(cx, h1 + 0.3, cz, w + 0.9, 0.7, d + 0.9, { tag: 'building', roof: true });
   ctx.solid(cx, h1 * 0.5, cz, w, h1, d, { tag: 'building', grip: true, roof: true });
 
   // Tier 2 Setback
@@ -266,6 +277,7 @@ function buildDecoZiggurat(ctx, batches, cx, cz, w, d, totalH, rand) {
   batches.models?.facade(cx, h1, cz, w2, h2, d2);
   emitTexturedWallBelt(facade, cx, h1, cz, w2, h2, d2, FACADE_TILE.STONE_DECO, glass, 12, 22);
   structure.box(cx, h1 + h2 + 0.3, cz, w2 + 0.8, 0.65, d2 + 0.8, trim);
+  ctx.solid(cx, h1 + h2 + 0.3, cz, w2 + 0.8, 0.65, d2 + 0.8, { tag: 'building', roof: true });
   ctx.solid(cx, h1 + h2 * 0.5, cz, w2, h2, d2, { tag: 'building', grip: true, roof: true });
 
   // Tier 3 Crown + Stepped Lantern
@@ -280,10 +292,9 @@ function buildDecoZiggurat(ctx, batches, cx, cz, w, d, totalH, rand) {
   const lanternW = Math.max(4.5, w3 * 0.48);
   structure.box(cx, yTop + 2.5, cz, lanternW, 5.0, lanternW, stone);
   ctx.solid(cx, yTop + 2.5, cz, lanternW, 5, lanternW, { tag: 'building' });
-  ctx.solid(cx, yTop + 10, cz, 1, 10, 1, { tag: 'prop' });
   neon.box(cx, yTop + 3.0, cz, lanternW * 0.82, 3.6, lanternW * 0.82, glowStyle(0xffd28a, 1.5));
-  structure.rod([cx, yTop + 5.0, cz], [cx, yTop + 14.5, cz], 0.9, trim, 6, 0.14);
-  neon.sphere(cx, yTop + 14.7, cz, 0.55, 0.55, 0.55, glowStyle(0xff5a6e, 2.0), 8, 5);
+  structure.solidPart(ctx, () => structure.rod([cx, yTop + 5.0, cz], [cx, yTop + 14.5, cz], 0.9, trim, 6, 0.14));
+  neon.solidPart(ctx, () => neon.sphere(cx, yTop + 14.7, cz, 0.55, 0.55, 0.55, glowStyle(0xff5a6e, 2.0), 8, 5));
   dressRooftop(ctx, batches, cx, yTop, cz, w3, d3, rand, { waterTower: false, allowBillboard: true });
 }
 
@@ -304,8 +315,11 @@ function buildGlassBlade(ctx, batches, cx, cz, w, d, totalH, rand) {
 
   // Exterior steel mullions & horizontal skyband glow trims
   for (const sx of [-w * 0.5, 0, w * 0.5]) {
-    structure.box(cx + sx, hMain * 0.5, cz + d * 0.5 + 0.18, 0.65, hMain, 0.42, steel);
-    structure.box(cx + sx, hMain * 0.5, cz - d * 0.5 - 0.18, 0.65, hMain, 0.42, steel);
+    for (const side of [-1, 1]) {
+      const z = cz + side * (d * 0.5 + 0.18);
+      structure.box(cx + sx, hMain * 0.5, z, 0.65, hMain, 0.42, steel);
+      ctx.solid(cx + sx, hMain * 0.5, z, 0.65, hMain, 0.42, { tag: 'prop' });
+    }
   }
   for (let by = 18; by < hMain - 4; by += 18) {
     structure.box(cx, by, cz, w + 0.45, 0.55, d + 0.45, steel);
@@ -430,11 +444,11 @@ function buildRotundaTower(ctx, batches, cx, cz, w, d, totalH, rand) {
   // Octagonal Drum + Copper Ribbed Dome
   const rad = Math.min(w, d) * 0.36;
   const drumH = Math.max(12, totalH - podiumH - rad * 0.8);
-  structure.rod([cx, podiumH, cz], [cx, podiumH + drumH, cz], rad, stone, 8, rad * 0.95);
+  structure.solidPart(ctx, () => structure.rod([cx, podiumH, cz], [cx, podiumH + drumH, cz], rad, stone, 8, rad * 0.95));
   neon.rod([cx, podiumH + drumH - 0.5, cz], [cx, podiumH + drumH + 0.1, cz], rad * 0.98, glowStyle(0xffc978, 1.45), 8);
-  structure.sphere(cx, podiumH + drumH, cz, rad * 0.92, rad * 0.85, rad * 0.92, patina, 10, 6);
-  structure.rod([cx, podiumH + drumH + rad * 0.82, cz], [cx, podiumH + drumH + rad * 0.82 + 8.5, cz], 0.48, stone, 6, 0.1);
-  ctx.solid(cx, podiumH + drumH * 0.5, cz, rad * 1.8, drumH + rad * 0.7, rad * 1.8, { tag: 'building', grip: true, roof: true });
+  structure.solidPart(ctx, () => structure.sphere(cx, podiumH + drumH, cz, rad * 0.92, rad * 0.85, rad * 0.92, patina, 10, 6));
+  structure.solidPart(ctx, () => structure.rod([cx, podiumH + drumH + rad * 0.82, cz], [cx, podiumH + drumH + rad * 0.82 + 8.5, cz], 0.48, stone, 6, 0.1));
+  ctx.solid(cx, podiumH + 0.3, cz, w + 0.9, 0.75, d + 0.9, { tag: 'building', grip: true, roof: true });
 }
 
 /**
@@ -467,7 +481,9 @@ function buildTwinSkybridge(ctx, batches, minX, maxX, minZ, maxZ, rand) {
   structure.box(cx, bridgeH + deckH + 0.25, cz, bridgeW, 0.5, 6.8, steelMat);
   neon.box(cx, bridgeH - 0.65, cz + 2.6, bridgeW - 1.0, 0.22, 0.22, glowStyle(0x5ce1ff, 1.55));
   neon.box(cx, bridgeH - 0.65, cz - 2.6, bridgeW - 1.0, 0.22, 0.22, glowStyle(0x5ce1ff, 1.55));
-  ctx.solid(cx, bridgeH + deckH * 0.5, cz, bridgeW, deckH + 0.8, 6.6, { tag: 'building', grip: true, roof: true });
+  ctx.solid(cx, bridgeH - 0.3, cz, bridgeW, 0.65, 6.8, { tag: 'building' });
+  ctx.solid(cx, bridgeH + deckH + 0.25, cz, bridgeW, 0.5, 6.8, { tag: 'building', roof: true });
+  ctx.solid(cx, bridgeH + deckH * 0.5, cz, bridgeW, deckH, 6.2, { tag: 'building', grip: true, roof: true });
 }
 
 /**

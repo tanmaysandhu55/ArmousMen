@@ -39,7 +39,8 @@ export function streetLife(scene, camera) {
   const people = DOWNTOWN_BLOCKS.flatMap((b, k) =>
     [0, 1, 2, 3].map((i) => ({
       x: b.minX + 3 + ((i * 0.279 + k * 0.317) % 1) * (b.maxX - b.minX - 6),
-      z: i % 2 ? b.minZ - 1.51 : b.maxZ + 1.46,
+      // Leave space for pilasters, mullions and a walking arm swing.
+      z: i % 2 ? b.minZ - 2.14 : b.maxZ + 2.14,
       left: b.minX + 1,
       right: b.maxX - 1,
       dir: i < 2 ? 1 : -1,
@@ -156,15 +157,28 @@ export function streetLife(scene, camera) {
         p.x = T.MathUtils.clamp(p.x, p.left, p.right);
       }
       const { x, z, dir } = p;
-      if (
-        !visible(x, (p.deck ?? 0.22) + 1, z, 1.4) ||
-        (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 + camera.position.y ** 2 > 123 ** 2
-      )
-        continue;
+      const height = (p.deck ?? 0.22) + 1;
+      const d2 = (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 +
+        (height - camera.position.y) ** 2;
+      p.inRange = d2 < (p.inRange ? 158 : 145) ** 2;
+      if (!p.inRange || !visible(x, height, z, 1.4)) continue;
+      p.detailed = d2 < (p.detailed ? 68 : 58) ** 2;
       const y = (p.deck ?? 0.22) + 0.039 * p.walk * Math.abs(Math.sin(p.phase)),
         coat = coats[i % 6];
       put(limb, x, y + 1.128, z, 0.222, 0.616, 0.244, coat, 0, 0, -dir * (p.panic ? 0.25 : 0.05));
       put(ball, x + 0.057 * dir, y + 1.579, z, 0.145, 0.185, 0.142, skin[i % 3]);
+      // At street-block distance preserve the stride and silhouette. Reuse
+      // the same two batches, without knees, elbows, hair or separate shoes.
+      if (!p.detailed) {
+        for (const side of [-1, 1]) {
+          const stride = side * p.walk * Math.sin(p.phase) * dir * (p.panic ? 0.57 : 0.31);
+          put(limb, x + 0.4 * Math.sin(stride), y + 0.43, z + side * 0.092,
+            0.09, 0.86, 0.085, navy, 0, 0, stride);
+          put(limb, x - 0.29 * Math.sin(stride), y + 1.08, z + side * 0.222,
+            0.078, 0.59, 0.078, coat, 0, 0, -stride);
+        }
+        continue;
+      }
       put(ball, x + 0.03 * dir, y + 1.676, z, 0.157, 0.112, 0.154, navy);
       for (const side of [-1, 1]) {
         const swing = side * p.walk * Math.sin(p.phase) * dir * (p.panic ? 0.82 : 0.41);

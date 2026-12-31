@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
+import { streetLife } from './src/arcCity/streetLife.js';
 import { traffic } from './src/arcCity/mobility.js';
 import { Batch } from './src/arcCity/geometry.js';
 import { buildArcSpireAndPlaza } from './src/arcCity/spire.js';
@@ -389,5 +390,61 @@ test('the suit automatically hovers off the bank and cannot walk or slam on the 
     assert.ok(p.grounded && !p.jetFlight && p.currPhysicsPos.z < 175);
   } finally {
     world.free();
+  }
+});
+
+test('the plaza arch is clear and the rendered spire, domes and station roofs are solid', async () => {
+  await R.init();
+  const world = new R.World({ x: 0, y: -9.81, z: 0 });
+  try {
+    const pw = new PhysicsWorld(world, scene, fx, fx);
+    pw._buildCityShapes(shapes);
+    world.step();
+    const cast = (x, y, z, dx, dy, dz, reach) =>
+      world.castRay(new R.Ray({ x, y, z }, { x: dx, y: dy, z: dz }), reach, true);
+    assert.equal(cast(0, 7, -8, 0, 0, -1, 8), null);
+    assert.ok(cast(2.1, 7, -8, 0, 0, -1, 8));
+    assert.ok(cast(0, 7, -30, 0, -1, 0, 2));
+    assert.ok(cast(0, 144, -43, 0, 0, -1, 6));
+    assert.equal(cast(1.8, 144, -43, 0, 0, -1, 6), null);
+    for (const side of [-1, 1]) {
+      assert.ok(cast(5.5 * side, 131, -48, 0, -1, 0, 2));
+      const x = side * 131;
+      const roof = cast(x, 16, -65, 0, -1, 0, 2);
+      assert.ok(Math.abs(roof.timeOfImpact - 1.16) < 0.01);
+      assert.equal(cast(x, 12, -65.5, 0, 1, 0, 2.5), null);
+      assert.ok(cast(x, 10.4, -66.9, 0, 0, 1, 1));
+    }
+    const drums = shapes.filter(s => s.hull && s.w > 5 && s.h >= 12 && s.d > 5);
+    assert.ok(drums.length);
+    for (const s of drums) {
+      const r = s.w / 2;
+      assert.ok(cast(s.x, s.y, s.z + r + 1, 0, 0, -1, 2));
+      assert.equal(cast(s.x + 0.84 * r, s.y, s.z + 0.84 * r, 0, 1, 0, 0.5), null);
+    }
+  } finally {
+    world.free();
+  }
+});
+
+test('the street tree batch retains the five linear RGB tints', () => {
+  const leaves = batches.leaves;
+  const colors = new Set();
+  for (let i = 0; i < leaves.count; i += 4)
+    colors.add(leaves.data.color.subarray(3 * i, 3 * i + 3).join(','));
+  assert.equal(colors.size, 5);
+});
+
+test('walkers clear storefront columns, platform posts and kiosks along their entire path', () => {
+  const { people } = streetLife(new T.Scene(), new T.PerspectiveCamera());
+  assert.ok(people.length >= 160);
+  const obstacles = shapes.filter(s => s.tag === 'building' || s.tag === 'prop');
+  for (const p of people) {
+    const floor = p.deck ?? 0.22;
+    const hit = obstacles.find(s =>
+      s.y + s.h / 2 > floor + 0.02 && s.y - s.h / 2 < floor + 1.8 &&
+      Math.abs(s.z - p.z) < s.d / 2 + 0.30 &&
+      s.x + s.w / 2 > p.left - 0.32 && s.x - s.w / 2 < p.right + 0.32);
+    assert.ok(!hit, `Path z=${p.z} intersects ${hit?.x}, ${hit?.z}`);
   }
 });

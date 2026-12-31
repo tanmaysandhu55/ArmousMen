@@ -33,7 +33,9 @@ export class Batch {
     }
   }
   style(m) {
-    color.set(m?.color ?? m);
+    const tint = m?.color ?? m;
+    if (Array.isArray(tint)) color.fromArray(tint);
+    else color.set(tint);
     this.type = types[m?.kind] ?? 0;
     this.glow = m?.glow ?? 0;
     this.shade = m?.ao ?? 1;
@@ -104,6 +106,23 @@ export class Batch {
     if (!primitives.has(key)) primitives.set(key,new T.SphereGeometry(1,n,k));
     transform.makeScale(w,h,d).setPosition(x,y,z);
     this.append(primitives.get(key),m);
+  }
+  // Capture a single convex part at build time. Keep its bounds for city
+  // queries and use the same vertices for the camera and suit in Rapier.
+  solidPart(ctx, draw, tag = 'building') {
+    const start = this.count;
+    draw();
+    const hull = this.data.position.slice(start * 3, this.count * 3);
+    const bounds = new T.Box3().setFromArray(hull);
+    const center = bounds.getCenter(new T.Vector3());
+    const size = bounds.getSize(new T.Vector3());
+    for (let i = 0; i < hull.length; i += 3) {
+      hull[i] -= center.x;
+      hull[i+1] -= center.y;
+      hull[i+2] -= center.z;
+    }
+    ctx.solid(center.x, center.y, center.z, size.x, size.y, size.z,
+      { tag, grip: true, roof: true, hull });
   }
   geometry() {
     const geo = new T.BufferGeometry();

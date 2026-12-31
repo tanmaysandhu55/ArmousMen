@@ -1,4 +1,4 @@
-import {sizes,widths,roofs} from '../arcCity/mobility.js';
+import {coach,sizes,widths,roofs} from '../arcCity/mobility.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 
@@ -153,16 +153,22 @@ export class PhysicsWorld {
         body=this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
           .setTranslation(car.x,0,car.z).setRotation(rotation));
         this.trafficBodies.set(car,body);
-        const k=car.kind, half=sizes[k]/2, width=widths[k]/2;
+        const k=car.kind;
         const part=(x,from,to,hx,hz)=>{
           const desc=RAPIER.ColliderDesc.cuboid(hx,(to-from)/2,hz)
             .setTranslation(x,(to+from)/2,0).setCollisionGroups(WORLD_BOTH_GROUP);
           this.world.createCollider(desc,body);
         };
-        if(k===3||k>=5) part(0,.035,roofs[k],half,width);
-        else {
-          part(0,.035,.94,half,width);
-          part(k===2?-.46:-.2,.94,roofs[k],k===2?1.82:1.49,width-.065);
+        if (k === coach.kind) {
+          const { railHeight, undercarriage, height, halfLength, halfWidth } = coach;
+          part(0, railHeight + undercarriage, railHeight + height, halfLength, halfWidth);
+        } else {
+          const half=sizes[k]/2, width=widths[k]/2;
+          if(k===3||k>=5) part(0,.035,roofs[k],half,width);
+          else {
+            part(0,.035,.94,half,width);
+            part(k===2?-.46:-.2,.94,roofs[k],k===2?1.82:1.49,width-.065);
+          }
         }
       }
       body.setNextKinematicTranslation(position);
@@ -228,6 +234,13 @@ export class PhysicsWorld {
 
       const h = s.h || 0;
       if (h <= 0.005 || !Number.isFinite(s.x + s.y + s.z + h)) continue;
+
+      if (s.hull) {
+        const hull = RAPIER.ColliderDesc.convexHull(s.hull);
+        if (!hull) throw new Error(`Invalid city hull at ${s.x}, ${s.y}, ${s.z}`);
+        attach(hull, s.x, s.y, s.z, null, groupMask);
+        continue;
+      }
 
       if (s.r > 0) {
         attach(

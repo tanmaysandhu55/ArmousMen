@@ -66,7 +66,9 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   ctx.solid(0, plazaY, -10, 72, plazaH, 76, { tag: 'ground', grip: true, roof: true });
 
   // Carved stone border balustrade / low plaza coping along South, West, and East edges (open at East Blvd for debug area)
-  structure.box(-35.2, plazaTop + 0.14, -10, 1.6, 0.28, 76, plazaTrim);
+  structure.box(-35.2, plazaTop + 0.14, -10.8, 1.6, 0.28, 74.4, plazaTrim);
+  ctx.solid(-35.2, plazaTop + 0.14, -10.8, 1.6, 0.28, 74.4, { tag: 'ground' });
+  ctx.solid(0, plazaTop + 0.14, 27.2, 72, 0.28, 1.6, { tag: 'ground' });
   structure.box(0, plazaTop + 0.14, 27.2, 72, 0.28, 1.6, plazaTrim);
   // Illuminated radial walkway leading from Hall of Armor (z = 16) toward Arc Spire (z = -24)
   for (const sx of [-3.4, 3.4]) {
@@ -99,14 +101,14 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   structure.box(0, plazaTop + 0.45, nexusZ, 7.6, 0.9, 7.6, nexusColMat);
   ctx.solid(0, plazaTop + 0.45, nexusZ, 7.6, 0.9, 7.6, { tag: 'building', grip: true, roof: true });
   for (const sx of [-2.4, 2.4]) {
-    structure.beam([sx, plazaTop + 0.8, nexusZ], [sx * 0.68, 15.8, nexusZ], 0.95, 1.25, nexusColMat);
-    structure.beam([sx * 0.74, 1.2, nexusZ], [sx * 0.62, 15.6, nexusZ], 0.36, 0.42, nexusGoldMat);
+    structure.solidPart(ctx, () => structure.beam([sx, plazaTop + 0.8, nexusZ], [sx * 0.68, 15.8, nexusZ], 0.95, 1.25, nexusColMat));
+    structure.solidPart(ctx, () => structure.beam([sx * 0.74, 1.2, nexusZ], [sx * 0.62, 15.6, nexusZ], 0.36, 0.42, nexusGoldMat));
     neon.box(sx * 0.7, 8.6, nexusZ + 0.66, 0.16, 13.0, 0.1, cyanStrip);
   }
   // Upper cradle collar right under floating energy core at y = 19.5
   structure.box(0, 15.6, nexusZ, 4.8, 1.0, 4.4, nexusGoldMat);
   neon.box(0, 16.15, nexusZ, 4.2, 0.18, 3.8, cyanStrip);
-  ctx.solid(0, 8.4, nexusZ, 5.2, 15.2, 4.6, { tag: 'building', grip: true, roof: true });
+  ctx.solid(0, 15.6, nexusZ, 4.8, 1, 4.4, { tag: 'building', grip: true, roof: true });
   ctx.light(0, 16.8, nexusZ, 26, 0x38bdf8, 1.15);
 
   // 3) Flagship Hero Skyscraper: ARC SPIRE (x = 0, z = -46, towering to y = 158m)
@@ -124,30 +126,37 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   for (const sx of [-14.8, -7.4, 7.4, 14.8]) {
     structure.box(spireX + sx, 17.5, spireZ + 12.6, 1.6, 35, 1.4, stoneFrame);
     structure.box(spireX + sx, 17.5, spireZ - 12.6, 1.6, 35, 1.4, stoneFrame);
+    for (const side of [-1, 1]) {
+      ctx.solid(spireX + sx, 17.5, spireZ + side * 12.6, 1.6, 35, 1.4, { tag: 'building' });
+    }
     neon.box(spireX + sx, 18.0, spireZ + 13.35, 0.28, 30, 0.14, cyanStrip);
   }
-  for (const sz of [-12.6, 0, 12.6]) {
-    structure.box(spireX - 14.6, 17.5, spireZ + sz, 1.4, 35, 1.6, stoneFrame);
-    structure.box(spireX + 14.6, 17.5, spireZ + sz, 1.4, 35, 1.6, stoneFrame);
+  for (const side of [-1, 1]) {
+    structure.box(spireX + side * 14.6, 17.5, spireZ, 1.4, 35, 1.6, stoneFrame);
+    ctx.solid(spireX + side * 14.6, 17.5, spireZ, 1.4, 35, 1.6, { tag: 'building' });
   }
   // Entrance canopy marquee facing Hall of Armor (+Z)
   structure.box(spireX, 5.2, spireZ + 14.6, 16, 1.2, 5.2, bronzeFin);
   neon.box(spireX, 5.85, spireZ + 17.1, 15.6, 0.28, 0.35, warmLampGlow);
   ctx.light(spireX, 6.0, spireZ + 15.5, 22, 0xffe0a3, 1.1);
+  ctx.solid(spireX, 5.2, spireZ + 14.6, 16, 1.2, 5.2, { tag: 'building', roof: true });
   // Tier 1 Cornice & Observation Balcony Parapet (y = 34m)
   structure.box(spireX, 34.4, spireZ, 30.8, 1.4, 26.8, darkMetal);
-  ctx.solid(spireX, 17.55, spireZ, 29.8, 35.1, 25.8, { tag: 'building', grip: true, roof: true });
+  ctx.solid(spireX, 17, spireZ, 28.6, 34, 24.6, { tag: 'building', grip: true });
+  ctx.solid(spireX, 34.4, spireZ, 30.8, 1.4, 26.8, { tag: 'building', grip: true, roof: true });
 
   // Tier 2: Tapered Main Shaft (34 -> 86m), 22x19m setback tower
   emitTexturedWallBelt(facade, spireX, 34.5, spireZ, 21.4, 51.5, 18.4, FACADE_TILE.OBSIDIAN_EXEC, glassTintExec, 12, 22);
   for (const [fx, fz] of [[-11, 9.5], [11, 9.5], [-11, -9.5], [11, -9.5]]) {
     structure.box(spireX + fx, 60.5, spireZ + fz, 1.8, 52, 1.8, stoneFrame);
+    ctx.solid(spireX + fx, 60.5, spireZ + fz, 1.8, 52, 1.8, { tag: 'building' });
     neon.box(spireX + fx * 1.03, 61, spireZ + fz * 1.03, 0.24, 48, 0.24, cyanStrip);
   }
   for (const bandY of [48, 62, 76]) {
+    ctx.solid(spireX, bandY, spireZ, 22.8, 0.9, 19.8, { tag: 'building' });
     structure.box(spireX, bandY, spireZ, 22.8, 0.9, 19.8, darkMetal);
   }
-  ctx.solid(spireX, 60.5, spireZ, 22.0, 52.0, 19.0, { tag: 'building', grip: true, roof: true });
+  ctx.solid(spireX, 60.25, spireZ, 21.4, 51.5, 18.4, { tag: 'building', grip: true, roof: true });
 
   // Tier 3: Open-Air Executive Combat Terrace & Cantilevered Arc Hangar Deck (y = 86m)
   structure.box(spireX, 86.6, spireZ, 25.2, 1.4, 22.2, darkMetal);
@@ -161,17 +170,20 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   emitTexturedWallBelt(facade, spireX, 87, spireZ - 2, 13.6, 37, 12.6, FACADE_TILE.CURTAIN_HOLO, glassTintHolo, 12, 20);
   // Twin soaring aero wing fins flanking Reactor Core Halo
   for (const sx of [-7.6, 7.6]) {
-    structure.beam([spireX + sx, 87, spireZ - 2], [spireX + sx * 0.72, 130, spireZ - 2], 1.6, 4.4, stoneFrame);
-    neon.box(spireX + sx * 0.85, 109, spireZ - 2 + 2.3, 0.26, 40, 0.22, cyanStrip);
+    structure.solidPart(ctx, () => structure.beam([spireX + sx, 87, spireZ - 2], [spireX + sx * 0.72, 130, spireZ - 2], 1.6, 4.4, stoneFrame), 'prop');
+    neon.beam([spireX + sx * 0.987, 89, spireZ + 0.29],
+      [spireX + sx * 0.727, 129, spireZ + 0.29], 0.26, 0.22, cyanStrip);
   }
   // Crown Reactor Ring & Beacon (y = 114m)
   structure.box(spireX, 114, spireZ + 3.2, 7.4, 7.4, 1.8, bronzeFin);
   neon.sphere(spireX, 114, spireZ + 3.4, 2.3, 2.3, 1.2, glowStyle(0x60e4ff, 2.1), 12, 8);
-  ctx.solid(spireX, 105.5, spireZ - 2, 14.8, 37, 13.2, { tag: 'building', grip: true, roof: true });
+  ctx.solid(spireX, 105.5, spireZ - 2, 13.6, 37, 12.6, { tag: 'building', grip: true, roof: true });
 
+  // Close the open facade belt at the walkable height of the crown.
+  structure.box(spireX, 123.81, spireZ - 2, 13.66, 0.38, 12.66, darkMetal);
   // Tier 5: Spire Needle Mast (124 -> 158m)
-  structure.rod([spireX, 124, spireZ - 2], [spireX, 152, spireZ - 2], 2.2, darkMetal, 8, 0.45);
-  structure.rod([spireX, 152, spireZ - 2], [spireX, 158, spireZ - 2], 0.35, bronzeFin, 6, 0.08);
-  neon.sphere(spireX, 158.2, spireZ - 2, 0.75, 0.75, 0.75, glowStyle(0xff6b6b, 2.2), 8, 6);
+  structure.solidPart(ctx, () => structure.rod([spireX, 124, spireZ - 2], [spireX, 152, spireZ - 2], 2.2, darkMetal, 8, 0.45));
+  structure.solidPart(ctx, () => structure.rod([spireX, 152, spireZ - 2], [spireX, 158, spireZ - 2], 0.35, bronzeFin, 6, 0.08));
+  neon.solidPart(ctx, () => neon.sphere(spireX, 158.2, spireZ - 2, 0.75, 0.75, 0.75, glowStyle(0xff6b6b, 2.2), 8, 6));
   ctx.light(spireX, 116, spireZ + 6, 32, 0x38bdf8, 0.9);
 }

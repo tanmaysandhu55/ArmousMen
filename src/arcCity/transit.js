@@ -1,4 +1,4 @@
-import { curbParking, traffic, drive, railZ, service, trainStep } from './mobility.js';
+import { coach, curbParking, traffic, drive, railZ, service, trainStep } from './mobility.js';
 import { loadFleet } from './fleet.js';
 import { streetLife } from './streetLife.js';
 
@@ -58,16 +58,25 @@ export async function createTransit(scene, camera, sound, models) {
   const life = streetLife(scene, camera),
     metro = service(),
     play = trainAudio(sound);
-  const coaches = Array.from({ length: 4 }, () => ({ kind: 7 }));
-  let cars = traffic(1),
-    clock = 0;
+  const coaches = Array.from({ length: 4 }, () => ({ kind: coach.kind }));
+  let cars = traffic(1);
+  let depart = false;
+  function positionCoaches() {
+    for (const [i, c] of coaches.entries()) {
+      c.x = metro.x + (i - 1.5) * coach.spacing;
+      c.z = railZ(c.x);
+      c.heading = Math.atan2(railZ(c.x + 4) - railZ(c.x - 4), 8);
+      c.door = metro.door;
+    }
+  }
+  positionCoaches();
   const parked = curbParking();
-  let obstacles = cars.concat(parked);
+  let obstacles = cars.concat(parked, coaches);
   let roadTime = 0;
   function setDensity(n, protectedPos) {
     for (const c of cars) c.retired = true;
     cars = traffic(n);
-    obstacles = cars.concat(parked);
+    obstacles = cars.concat(parked, coaches);
     // Never spawn a replacement on top of the position saved by the armory.
     if (protectedPos)
       for (const c of cars) {
@@ -86,30 +95,29 @@ export async function createTransit(scene, camera, sound, models) {
   function roadStep(dt, feet, physics) {
     roadTime += dt;
     drive(cars, dt, roadTime, feet, physics?.capsuleRadius);
+    trainStep(metro, dt);
+    depart ||= metro.depart;
+    positionCoaches();
     physics?.syncTraffic(obstacles, feet);
   }
   function update(dt, listener, fixedRoads = false, speed = 0) {
-    let depart = false;
-    for (let remaining = dt; remaining > 0; ) {
-      const step = Math.min(1 / 60, remaining);
-      clock += step;
-      if (!fixedRoads) roadStep(step, listener);
-      trainStep(metro, step);
-      depart ||= metro.depart;
-      remaining -= step;
+    if (!fixedRoads) {
+      for (let remaining = dt; remaining > 0; ) {
+        const step = Math.min(1 / 60, remaining);
+        roadStep(step, listener);
+        remaining -= step;
+      }
     }
     pool.begin();
-    obstacles.forEach((c, i) => pool.add(c, i));
+    const roadCount = obstacles.length - coaches.length;
+    for (let i = 0; i < roadCount; i++) pool.add(obstacles[i], i);
     let distance = Infinity;
-    for (const [i, c] of coaches.entries()) {
-      c.x = metro.x + (i - 1.5) * 12.6;
-      c.z = railZ(c.x);
-      c.heading = Math.atan2(railZ(c.x + 4) - railZ(c.x - 4), 8);
-      c.door = metro.door;
-      pool.add(c, i);
+    for (const [index, c] of coaches.entries()) {
+      pool.add(c, index);
       distance = Math.min(distance, Math.hypot(c.x - listener.x, 12 - listener.y, c.z - listener.z));
     }
     metro.depart = depart;
+    depart = false;
     play(distance, metro);
     pool.end();
     life.update(roadTime, dt, listener, metro, speed);

@@ -135,6 +135,9 @@ export function drive(cars, dt, t, feet, radius = 0.56) {
     c.path.sample(c.d, c);
   }
 }
+// Measured in the coach GLB's local coordinates, in metres.
+export const coach = { kind: 7, railHeight: 10.42, spacing: 12.6, halfLength: 5.85,
+  halfWidth: 1.65, undercarriage: 0.22, height: 3.566 };
 export function railZ(x) {
   const q = Math.min(1, Math.abs(x) / 90);
   return -68 + 1.35 * Math.sin(Math.PI * q) ** 2;

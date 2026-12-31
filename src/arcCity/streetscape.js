@@ -77,8 +77,8 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     structure.box(scx, 0.11, scz, sw, 0.22, sd, walkMat);
     ctx.solid(scx, 0.11, scz, sw, 0.22, sd, { tag: 'ground', grip: true, roof: false });
   }
-  structure.box(0, 0.11, 137, 380, 0.22, 10, matStyle(0x6f677d, 'stone', 0.96));
-  ctx.solid(0, 0.11, 137, 380, 0.22, 10, { tag: 'ground', grip: true, roof: false });
+  structure.box(0, 0.11, 138.5, 380, 0.22, 7, matStyle(0x6f677d, 'stone', 0.96));
+  ctx.solid(0, 0.11, 138.5, 380, 0.22, 7, { tag: 'ground', grip: true, roof: false });
 
   // 4) Streetlamps + Traffic Signal Masts + Curbside Hydrants, Mailboxes & Benches
   const poleMat = matStyle(STEEL_TONES[2], 'iron', 0.94);
@@ -103,6 +103,9 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   }
   for (const bz of [-22, -2, 10]) {
     for (const bx of [-31, 31]) {
+      for (const offset of [-0.82, 0.82]) {
+        structure.box(bx, PLAZA_BOUNDS.topY + 0.1, bz + offset, 0.56, 0.2, 0.09, poleMat);
+      }
       structure.box(bx, PLAZA_BOUNDS.topY + 0.25, bz, 0.75, 0.12, 2.2, benchWood);
       structure.box(bx - Math.sign(bx) * 0.3, PLAZA_BOUNDS.topY + 0.55, bz, 0.1, 0.55, 2.2, benchWood);
       ctx.contact(bx, PLAZA_BOUNDS.topY + 0.02, bz, 0.9, 2.2, 0.32);
@@ -137,12 +140,14 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   const viaTrim = matStyle(STEEL_TONES[3], 'iron', 0.98);
   // Deck bottom floor + upper flange chords + open diagonal Warren truss lattice
   structure.box(0, viaY - 0.5, viaZ, 390, 0.55, 8.2, viaSteel);
-  structure.box(0, viaY + 1.85, viaZ + 3.95, 390, 0.36, 0.38, viaTrim);
-  structure.box(0, viaY + 1.85, viaZ - 3.95, 390, 0.36, 0.38, viaTrim);
-  for (let x = -180; x < 180; x += 10) {
+  for (const side of [-1, 1]) {
+    structure.box(0, viaY + 1.85, viaZ + side * 3.95, 390, 0.36, 0.38, viaTrim);
+    ctx.solid(0, viaY + 1.85, viaZ + side * 3.95, 390, 0.36, 0.38, { tag: 'building' });
+  }
+  for (let x = -195; x < 195; x += 10) {
     for (const tz of [viaZ - 3.95, viaZ + 3.95]) {
-      structure.beam([x, viaY - 0.3, tz], [x + 5, viaY + 1.85, tz], 0.22, 0.24, viaTrim);
-      structure.beam([x + 5, viaY + 1.85, tz], [x + 10, viaY - 0.3, tz], 0.22, 0.24, viaTrim);
+      structure.solidPart(ctx, () => structure.beam([x, viaY - 0.3, tz], [x + 5, viaY + 1.85, tz], 0.22, 0.24, viaTrim));
+      structure.solidPart(ctx, () => structure.beam([x + 5, viaY + 1.85, tz], [x + 10, viaY - 0.3, tz], 0.22, 0.24, viaTrim));
     }
   }
   neon.box(0, viaY - 0.85, viaZ + 2.8, 360, 0.18, 0.18, cyanLamp);
@@ -153,12 +158,13 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     for (const pz of [viaZ - 6.9, viaZ + 6.9]) {
       structure.box(px, (viaY - 1) * 0.5, pz, 1.25, viaY - 1, 1.25, viaSteel);
       // Angled cross-brace gusset struts under viaduct deck
-      structure.beam([px, viaY - 3.4, pz], [px + 3.2, viaY - 0.6, pz], 0.26, 0.28, viaTrim);
-      structure.beam([px, viaY - 3.4, pz], [px - 3.2, viaY - 0.6, pz], 0.26, 0.28, viaTrim);
+      structure.solidPart(ctx, () => structure.beam([px, viaY - 3.4, pz], [px + 3.2, viaY - 0.6, pz], 0.26, 0.28, viaTrim));
+      structure.solidPart(ctx, () => structure.beam([px, viaY - 3.4, pz], [px - 3.2, viaY - 0.6, pz], 0.26, 0.28, viaTrim));
       ctx.solid(px, (viaY - 1) * 0.5, pz, 1.25, viaY - 1, 1.25, { tag: 'building', grip: true, roof: false });
       ctx.contact(px, 0.02, pz, 1.8, 1.8, 0.45);
     }
     structure.box(px, viaY - 1.15, viaZ, 1.5, 0.9, 15.2, viaTrim);
+    ctx.solid(px, viaY - 1.15, viaZ, 1.5, 0.9, 15.2, { tag: 'building' });
   }
 
 
@@ -166,14 +172,22 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     structure.box(x,10.244,railZ(x),.31,.133,3.31,benchWood)
     for(const offset of [-1,1])structure.beam([x,10.36,railZ(x)+offset],[x+2,10.36,railZ(x+2)+offset],.136,.12,viaTrim)
   }
-  for(const x of [-131,131]){
-    const z=viaZ+2.72
-    structure.box(x,11.03,z,53,.84,1.94,viaTrim)
-    ctx.solid(x,11.03,z,53,.84,1.94,{tag:'building',grip:true,roof:true})
-    neon.box(x,11.46,z-.89,53,.032,.121,amberLamp)
-    for(let j=-24;j<=24;j+=6)structure.rod([x+j,11.4,z+.76],[x+j,14.71,z+.76],.098,viaSteel,8)
-    structure.box(x,14.75,z,53,.18,2.73,viaSteel)
-    neon.box(x,14.632,z,52,.054,.11,cyanLamp)
+  const deckTop = viaY - 0.5 + 0.55 / 2;
+  const platformTop = 11.45;
+  const height = platformTop - deckTop;
+  for (const x of [-131, 131]) {
+    const z = viaZ + 2.72;
+    const y = deckTop + height / 2;
+    structure.box(x, y, z, 53, height, 1.94, viaTrim);
+    ctx.solid(x, y, z, 53, height, 1.94, { tag: 'building', grip: true, roof: true });
+    neon.box(x, platformTop + 0.01, z - 0.89, 53, 0.032, 0.121, amberLamp);
+    for (let j = -24; j <= 24; j += 6) {
+      structure.rod([x + j, 11.4, z + 0.76], [x + j, 14.71, z + 0.76], 0.098, viaSteel, 8);
+      ctx.solid(x + j, 13.055, z + 0.76, 0.196, 3.31, 0.196, { tag: 'prop', r: 0.098 });
+    }
+    structure.box(x, 14.75, z, 53, 0.18, 2.73, viaSteel);
+    ctx.solid(x, 14.75, z, 53, 0.18, 2.73, { tag: 'building', grip: true, roof: true });
+    neon.box(x, 14.632, z, 52, 0.054, 0.11, cyanLamp);
   }
   for(const x of SIGNAL_AVENUES)for(const {z,roadW} of SIGNAL_STREETS){
     for(const sign of [-1,1]){

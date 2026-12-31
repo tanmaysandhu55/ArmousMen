@@ -6,7 +6,7 @@ import { PhysicsWorld } from './src/game/physics.js';
 import { drive, traffic, sizes, roofs } from './src/arcCity/mobility.js';
 import { Batch } from './src/arcCity/geometry.js';
 import { buildDowntownStreetscape } from './src/arcCity/streetscape.js';
-import { curbParking } from './src/arcCity/mobility.js';
+import { coach, curbParking } from './src/arcCity/mobility.js';
 await R.init();
 function setup(car, pos) {
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
@@ -129,6 +129,27 @@ test('parked vehicles use the same collision layer', () => {
       pw.world.step();
     }
     assert.ok(pw.getPlayerFeetPosition().z > car.z + 2);
+  } finally {
+    pw.world.free();
+  }
+});
+
+test('a moving coach blocks the suit at rail height and leaves the street clear', () => {
+  const train = { kind: coach.kind, x: 0, z: 0, heading: 0 };
+  const pos = new Vector3(0, 11.45, -4);
+  const pw = setup(train, pos);
+  try {
+    const ray = y => new R.Ray({ x: 0, y, z: -4 }, { x: 0, y: 0, z: 1 });
+    assert.equal(pw.world.castRay(ray(2), 8, true), null);
+    for (let i = 0; i < 5; i++) {
+      pw.moveCharacter(new Vector3(0, 0, 1.6), false);
+      pw.world.step();
+    }
+    assert.ok(pw.getPlayerFeetPosition().z < -coach.halfWidth);
+    train.x = 15;
+    pw.syncTraffic([train], pos);
+    pw.world.step();
+    assert.equal(pw.world.castRay(ray(13.9), 8, true), null);
   } finally {
     pw.world.free();
   }
