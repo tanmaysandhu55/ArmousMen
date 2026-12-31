@@ -4,7 +4,7 @@ import R from '@dimforge/rapier3d-compat';
 import { Scene, Vector3 } from 'three';
 import { PhysicsWorld } from './src/game/physics.js';
 import { drive, traffic, sizes, roofs } from './src/arcCity/mobility.js';
-import { Batch } from './src/swingverse/world/batch.js';
+import { Batch } from './src/arcCity/geometry.js';
 import { buildDowntownStreetscape } from './src/arcCity/streetscape.js';
 import { curbParking } from './src/arcCity/mobility.js';
 await R.init();

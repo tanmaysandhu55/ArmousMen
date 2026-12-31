@@ -195,7 +195,7 @@ export class PhysicsWorld {
     return { body, collider };
   }
 
-  _buildSwingverseShapes(shapes) {
+  _buildCityShapes(shapes) {
     const staticBody = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const minDim = 0.015;
     let built = 0;
@@ -218,15 +218,6 @@ export class PhysicsWorld {
       return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
     };
 
-    // Exact stair flight slope from Swingverse geometry.js: DROP=2.55, START=16.75, END=21.25
-    const stairStartX = 16.75;
-    const stairEndX = 21.25;
-    const stairDrop = 2.55;
-    const stairLen = Math.hypot(stairEndX - stairStartX, stairDrop);
-    const stairSlopeAngle = -Math.atan2(stairDrop, stairEndX - stairStartX);
-    const stairQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, stairSlopeAngle));
-    const stairRot = { x: stairQ.x, y: stairQ.y, z: stairQ.z, w: stairQ.w };
-
     for (const s of shapes) {
       const forPlayer = s.player !== false;
       const forCamera = s.camera !== false;
@@ -237,24 +228,6 @@ export class PhysicsWorld {
 
       const h = s.h || 0;
       if (h <= 0.005 || !Number.isFinite(s.x + s.y + s.z + h)) continue;
-
-      if (s.tag === 'stairs') {
-        const hz = Math.max(minDim, (s.d || 3) * 0.5);
-        const slabHy = 0.14;
-        // Main sloped ramp surface going from (16.75, 0) down to (21.25, -2.55)
-        attach(
-          RAPIER.ColliderDesc.cuboid(stairLen * 0.5, slabHy, hz),
-          (stairStartX + stairEndX) * 0.5,
-          -stairDrop * 0.5 - slabHy,
-          s.z,
-          stairRot,
-          groupMask
-        );
-        // Upper and lower landing aprons (16..16.75 and 21.25..22)
-        attach(RAPIER.ColliderDesc.cuboid(0.375, slabHy, hz), 16.375, -slabHy, s.z, null, groupMask);
-        attach(RAPIER.ColliderDesc.cuboid(0.375, slabHy, hz), 21.625, -stairDrop - slabHy, s.z, null, groupMask);
-        continue;
-      }
 
       if (s.r > 0) {
         attach(
@@ -276,7 +249,7 @@ export class PhysicsWorld {
       const rot = yawQuat(s.yaw || 0);
 
       if (s.slope) {
-        // Sheared ramp/cable/skylight along local +Z matching Swingverse geometry.js top/bottom
+        // Sheared ramp/cable/skylight along local +Z
         const hw = Math.max(0.02, w * 0.5);
         const hh = Math.max(0.02, h * 0.5);
         const hd = Math.max(0.02, d * 0.5);
@@ -325,9 +298,9 @@ export class PhysicsWorld {
   }
 
   _buildCityColliders(city) {
-    if (city.isSwingverse) {
+    if (city.isArcCity) {
       if (Array.isArray(city.shapes) && city.shapes.length > 0) {
-        this._buildSwingverseShapes(city.shapes);
+        this._buildCityShapes(city.shapes);
         city.shapes.length = 0;
       } else {
         this._addFixedBox(0, -20.2, 0, 2400, 1.0, 2400);
@@ -520,7 +493,7 @@ export class PhysicsWorld {
     const stripGeo = new THREE.BoxGeometry(1.34, 0.22, 1.34);
     const stripMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
 
-    const spots = city.isSwingverse
+    const spots = city.isArcCity
       ? [
           { x: -10, y: city.spawnPad.y + 0.5, z: city.spawnPad.z - 2 },
           { x: -12, y: city.spawnPad.y + 0.5, z: city.spawnPad.z },

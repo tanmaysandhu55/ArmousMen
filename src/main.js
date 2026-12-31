@@ -21,7 +21,7 @@ import {
   loadSelectedArmorId,
   saveSelectedArmorId,
 } from './game/armors.js';
-import { createSwingverseWorld } from './game/swingverseWorld.js';
+import { createArcWorld } from './game/arcWorld.js';
 import {
   QUALITY_PRESETS,
   QUALITY_ORDER,
@@ -114,7 +114,7 @@ const goScore = document.getElementById('go-score');
 const goWave = document.getElementById('go-wave');
 const goKills = document.getElementById('go-kills');
 
-// Swingverse Stage, Scene, Camera & Game Systems (initialized async in boot())
+// Arc City Stage, Scene, Camera & Game Systems (initialized async in boot())
 let renderer = null;
 let scene = null;
 let camera = null;
@@ -263,9 +263,7 @@ function closeWeaponWheel(relock = true) {
   }
 }
 
-const swingActorFeet = [new THREE.Vector3(), new THREE.Vector3()];
-const swingActorAction = { mode: 'ground' };
-const swingActor = { root: null, feet: swingActorFeet, action: swingActorAction };
+
 
 let bannerTimer = 0;
 function showBanner(kicker, title) {
@@ -1155,7 +1153,7 @@ function drawRadar() {
     return [r + rx * clamped, r + ry * clamped];
   };
 
-  // Sunset bearing tick toward Swingverse sun direction (.26, -.94)
+  // Sunset bearing tick toward Arc City sun direction (.26, -.94)
   const sunDir = city.stage.u.sun.value;
   const srx = sunDir.x * cos - sunDir.z * sin;
   const sry = sunDir.x * sin + sunDir.z * cos;
@@ -1331,7 +1329,7 @@ window.addEventListener('resize', () => {
   city.resize(window.innerWidth, window.innerHeight);
 });
 
-// Initialize Swingverse City, Physics & Armory, then start Fixed-Timestep Loop
+// Initialize Arc City, Physics & Armory, then start Fixed-Timestep Loop
 const clock = new THREE.Clock();
 let elapsed = 0;
 let accumulator = 0;
@@ -1353,7 +1351,7 @@ function renderRivalScene(dt) {
     city.stage.cut?.();
     sceneOverlay.dataset.kind = scenes.kind;
     // These screen-space passes are driven again on the first gameplay frame.
-    if (city.stage.u.extra) city.stage.u.extra.value.x = 0;
+    city.stage.u.wind.value = 0;
     city.stage.u.curtainFx?.value.set(0.5, 0.5, 0, 0);
     savedCurtain = multiverse.curtainShell.visible;
     multiverse.curtainShell.visible = false;
@@ -1380,13 +1378,11 @@ function renderRivalScene(dt) {
     const left = THREE.MathUtils.clamp((SCENES.tapEnd-time)/(SCENES.tapEnd-SCENES.tapStart), 0, 1);
     clashClock.style.transform = `scaleX(${left})`;
   }
-  swingActor.root = player.rig;
-  swingActorAction.mode = 'air';
   vfx.effects.batch.mesh.visible = false;
   city.stage.holdImpact = false;
   combat.wrecks.group.visible = false;
   combat.palmLaser.group.visible = false;
-  city.render(elapsed, 0, scenes.shot.focus, swingActor);
+  city.render(elapsed, 0, scenes.shot.focus, player.rig);
   return true;
 }
 
@@ -1516,17 +1512,14 @@ function animate() {
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-8.5 * dt));
     camera.updateProjectionMatrix();
 
-    // Drive Swingverse radial screen-edge speed lines smoothly during supersonic boost, dives & dashes
+    // Drive Arc City radial screen-edge speed lines smoothly during supersonic boost, dives & dashes
     const wantsSpeedLines = player.boosting ? 0.96 : player.dashFovPulse > 0.25 ? 0.72 : speed > 58 ? 0.42 : 0.0;
     boostDashWeight = THREE.MathUtils.lerp(
       boostDashWeight,
       wantsSpeedLines,
       1 - Math.exp(-10 * dt)
     );
-    if (city.stage?.u?.extra && city.stage?.u?.dash) {
-      city.stage.u.extra.value.x = boostDashWeight > 0.02 ? 1.0 : 0.0;
-      city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
-    }
+    city.stage.u.wind.value = boostDashWeight;
 
     // Smooth velocity-based camera lag
     if (!player.grounded || player.jetFlight || player.meteor.phase || player.airCombo) {
@@ -1599,10 +1592,7 @@ function animate() {
       }
     }
     boostDashWeight = THREE.MathUtils.lerp(boostDashWeight, 0, 1 - Math.exp(-10 * dt));
-    if (city.stage?.u?.extra && city.stage?.u?.dash) {
-      city.stage.u.dash.value.set(0.5, 0.5, 1.0, boostDashWeight);
-      if (boostDashWeight <= 0.02) city.stage.u.extra.value.x = 0.0;
-    }
+    city.stage.u.wind.value = boostDashWeight;
     if (gameState === 'menu') {
       hangar.update(dt);
     } else {
@@ -1616,14 +1606,6 @@ function animate() {
     }
   }
 
-  const rigYaw = player.rig.rotation.y;
-  const footDx = Math.cos(rigYaw) * 0.18;
-  const footDz = -Math.sin(rigYaw) * 0.18;
-  swingActorFeet[0].set(player.position.x - footDx, player.position.y, player.position.z - footDz);
-  swingActorFeet[1].set(player.position.x + footDx, player.position.y, player.position.z + footDz);
-  swingActorAction.mode = player.grounded || gameState !== 'playing' ? 'ground' : 'air';
-  swingActor.root = player.rig;
-
   city.transit.update(simDt, player.position, gameState === 'playing' || hasActiveRun, player.velocity.length());
   const slam = player.meteor;
   const showLock = gameState === 'playing' && (slam.phase === 'lock' || slam.phase === 'dive');
@@ -1634,7 +1616,7 @@ function animate() {
   if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
   else if (gameState !== 'menu') vfx.effects.batch.mesh.visible = false;
   city.stage.holdImpact = vfx.effects.holdFrame(rawDt) && gameState === 'playing';
-  city.render(elapsed, dt, player.position, swingActor);
+  city.render(elapsed, dt, player.position, player.rig);
 }
 
 let vanguard;
@@ -1642,9 +1624,9 @@ let vanguard;
 async function boot() {
   btnLaunch.disabled = true;
   btnLaunch.textContent = 'LOADING CITY...';
-  showBanner('LOADING SUNSET CITY', 'BUILDING SWINGVERSE WORLD');
+  showBanner('LOADING SUNSET CITY', 'BUILDING ARC CITY');
   [city, vanguard] = await Promise.all([
-    createSwingverseWorld(canvas, (frac) => {
+    createArcWorld(canvas, (frac) => {
       waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
     }),
     loadVanguard(null, Object.fromEntries(SAMURAI_PRESETS.map(({ frame }) => [
@@ -1706,5 +1688,5 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  console.error('Failed to boot Swingverse stage:', err);
+  console.error('Failed to boot Arc City stage:', err);
 });

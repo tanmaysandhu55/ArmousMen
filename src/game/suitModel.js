@@ -105,7 +105,6 @@ export function createSuitMaterials(colors) {
   addSuitRimShader(secondary, '#fff0cc', 0.28);
   addSuitRimShader(accent, '#d8e4ff', 0.22);
 
-  // Preserve hdr.a = 1.0 so Swingverse's finish.frag does not apply edgeActor dark outlines to thruster cones
   const flame = new THREE.MeshBasicMaterial({
     color: colors.glow,
     alphaMap: jetEmission(),

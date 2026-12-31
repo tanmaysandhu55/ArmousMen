@@ -1,5 +1,3 @@
-import { createQuality } from '../swingverse/quality.js';
-
 export const QUALITY_PRESETS = {
   high: {
     key: 'high',
@@ -8,11 +6,7 @@ export const QUALITY_PRESETS = {
     renderScale: 0.95,
     msaaSamples: 0,
     bloomLevels: 5,
-    surfaceDetail: 2,
-    scatterEnabled: true,
-    shaftDivisor: 3,
-    shadowInterval: 1,
-    swingverseLevel: 0,
+    shadowInterval: 2,
     farClip: 4200,
     fallbackNext: 'medium',
     fallbackMinFps: 48,
@@ -24,11 +18,7 @@ export const QUALITY_PRESETS = {
     renderScale: 0.9,
     msaaSamples: 0,
     bloomLevels: 4,
-    surfaceDetail: 1,
-    scatterEnabled: true,
-    shaftDivisor: 5,
-    shadowInterval: 2,
-    swingverseLevel: 2,
+    shadowInterval: 4,
     farClip: 3200,
     fallbackNext: 'low',
     fallbackMinFps: 40,
@@ -40,11 +30,7 @@ export const QUALITY_PRESETS = {
     renderScale: 0.75,
     msaaSamples: 0,
     bloomLevels: 3,
-    surfaceDetail: 0,
-    scatterEnabled: false,
-    shaftDivisor: 6,
     shadowInterval: 4,
-    swingverseLevel: 3,
     farClip: 2200,
     fallbackNext: null,
     fallbackMinFps: 0,
@@ -54,11 +40,15 @@ export const QUALITY_PRESETS = {
 export const QUALITY_ORDER = ['high', 'medium', 'low'];
 
 export function createCityQuality(preset) {
-  // A measurement pin would freeze the shadow filter at the startup preset.
-  // The game applies its own sample count after each quality change.
-  const quality = createQuality({ tier: 'high', mode: 'auto', limit: { samples: 0 } });
-  quality.setLevel(preset.swingverseLevel);
-  return quality;
+  return {
+    key: preset.key,
+    get name() { return {high:'full',medium:'lean',low:'bare'}[this.key]; },
+    get softShadows() { return this.key === 'high'; },
+    get samples() { return QUALITY_PRESETS[this.key].msaaSamples; },
+    setLevel(name) {
+      if (Object.hasOwn(QUALITY_PRESETS, name)) this.key = name;
+    },
+  };
 }
 
 const STORAGE_KEY = 'ironmen_quality_preset_v1';

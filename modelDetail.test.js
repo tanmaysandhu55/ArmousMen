@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { cityModels } from './src/arcCity/modelDetail.js';
 import { loadFleet } from './src/arcCity/fleet.js';
 import { fleet } from './src/arcCity/mobility.js';
-import { Batch } from './src/swingverse/world/batch.js';
+import { Batch } from './src/arcCity/geometry.js';
 
 test('city LOD keeps permanent decks and restores original trim when returning to a roof', () => {
   const models = cityModels(), batch = new Batch();

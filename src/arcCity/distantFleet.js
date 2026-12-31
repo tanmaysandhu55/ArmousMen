@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Batch } from '../swingverse/world/batch.js';
+import { Batch } from './geometry.js';
 
 // At traffic distance only the silhouette, wheel discs, livery and lamps
 // remain readable. All dimensions share the +X forward axes of the GLBs.

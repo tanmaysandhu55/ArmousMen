@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Batch } from '../swingverse/world/batch.js';
+import { Batch } from './geometry.js';
 import { matStyle } from './palette.js';
 
 const steel = matStyle(0x8793a3, 'zinc');

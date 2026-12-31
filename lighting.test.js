@@ -9,11 +9,11 @@ import { VFXManager } from './src/game/vfx.js';
 test('graphics presets change shadow filtering even when starting on Low', () => {
   for (const preset of Object.values(QUALITY_PRESETS)) {
     const quality = createCityQuality(preset);
-    assert.equal(quality.level, preset.swingverseLevel);
+    assert.equal(quality.key, preset.key);
     for (const key of ['high', 'medium', 'low', 'high']) {
       const next = QUALITY_PRESETS[key];
-      quality.setLevel(next.swingverseLevel);
-      assert.equal(quality.level, next.swingverseLevel);
+      quality.setLevel(next.key);
+      assert.equal(quality.key, next.key);
       assert.equal(quality.softShadows, key === 'high');
       assert.equal(quality.samples, next.msaaSamples);
     }

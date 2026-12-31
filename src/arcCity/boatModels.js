@@ -1,5 +1,4 @@
-import { Color } from 'three';
-import { Batch } from '../swingverse/world/batch.js';
+import { Batch } from './geometry.js';
 
 const ivory = 0xfff2d9,
   navy = 0x132539,
@@ -183,13 +182,6 @@ export function boatGeometry(kind, detail) {
   const build = { cruiser, tug, runabout };
   build[kind](b, detail);
   const geo = b.geometry(true);
-  // Batch stores painterly sRGB values. Transit uses Three's linear materials.
-  const color = geo.attributes.color,
-    tint = new Color();
-  for (let i = 0; i < color.count; i++) {
-    tint.fromBufferAttribute(color, i).convertSRGBToLinear();
-    color.setXYZ(i, tint.r, tint.g, tint.b);
-  }
   geo.deleteAttribute('surface');
   geo.deleteAttribute('uv');
   return geo;

@@ -9,7 +9,7 @@ import {
   RGFormat,
   ShaderMaterial,
 } from 'three';
-import { aerial } from '../swingverse/render/aerial.js';
+import { skyGLSL } from './sky.js';
 import { makeRng } from './palette.js';
 
 export const river = { north: 142, south: 232, mouth: 226, bridgeX: -214, level: 0.098 };
@@ -104,7 +104,7 @@ export function buildWater(ctx) {
   const { time, sun, night, mist } = ctx.u;
   const material = new ShaderMaterial({
     name: 'HarbourWater',
-    uniforms: { time, sun, night, mist, waves: { value: normals }, banks: { value: banks } },
+    uniforms: { ...ctx.skies, time, sun, night, mist, waves: { value: normals }, banks: { value: banks } },
     defines: { ARC_CITY: 1 },
     vertexShader: `
       varying vec3 surface;
@@ -117,7 +117,8 @@ export function buildWater(ctx) {
       uniform vec3 sun;
       uniform sampler2D waves,banks;
       varying vec3 surface;
-      ${aerial}
+      uniform vec3 mist;
+      ${skyGLSL}
 
       void main(){
         vec2 p=surface.xz;
@@ -150,11 +151,7 @@ export function buildWater(ctx) {
         skyline*=1.-smoothstep(475.,512.,abs(x));
 
         float sunward=max(0.,dot(ray,sun));
-        vec3 sky=mix(vec3(.64,.48,.56),vec3(.15,.41,.68),smoothstep(.0,.7,ray.y));
-        sky=mix(vec3(.075,.10,.29),sky,daylight);
-        #ifdef ENVMAP_TYPE_CUBE_UV
-          sky=mix(sky,skyPaint(bilinearCubeUV(skyMap,ray,4.)),.66);
-        #endif
+        vec3 sky=radiance(ray);
         vec3 deep=mix(vec3(.015,.053,.125),vec3(.026,.215,.29),daylight);
         vec3 color=mix(deep,sky,.28+.55*grazing*grazing);
         color+=vec3(.08,.16,.21)*tilt.y;
@@ -176,10 +173,11 @@ export function buildWater(ctx) {
         color*=.68+.32*smoothstep(0.,5.,edge);
         float foam=1.-smoothstep(.02,.62,edge+.24*tilt.y);
         color+=vec3(.36,.72,.78)*foam*(.42+.52*daylight);
-        gl_FragColor=vec4(linearPaint(air(max(color,vec3(.001)),surface)),1.);
+        float fade=smoothstep(90.,850.,distance(surface,cameraPosition));
+        gl_FragColor=vec4(mix(color,mist,fade),1.);
       }`,
   });
-  ctx.skyLighting?.bind(material);
+
   material.addEventListener('dispose', () => {
     normals.dispose();
     banks.dispose();

@@ -1,4 +1,3 @@
-// Cohesive Swingverse-inspired painterly twilight palette & material helpers for Arc City.
 
 export function makeRng(seed) {
   let s = seed | 0;

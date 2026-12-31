@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { traffic } from './src/arcCity/mobility.js';
-import { Batch } from './src/swingverse/world/batch.js';
+import { Batch } from './src/arcCity/geometry.js';
 import { buildArcSpireAndPlaza } from './src/arcCity/spire.js';
 import { buildDowntownTowers } from './src/arcCity/towers.js';
 import { buildWater, river } from './src/arcCity/water.js';
@@ -146,7 +146,7 @@ test('camera rays see terrain, water or the deck throughout the playable area', 
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   try {
     const pw = new PhysicsWorld(world, scene, fx, fx);
-    pw._buildSwingverseShapes(shapes);
+    pw._buildCityShapes(shapes);
     world.step();
     const down = (x, z) => {
       const ray = new R.Ray({ x, y: 265, z }, { x: 0, y: -1, z: 0 });
@@ -274,7 +274,7 @@ test('open water cannot support walking, but piers, the bridge and quays still s
   const world = new R.World({ x: 0, y: -32, z: 0 });
   try {
     const pw = new PhysicsWorld(world, scene, fx, fx);
-    pw._buildSwingverseShapes(shapes);
+    pw._buildCityShapes(shapes);
     pw.createPlayerController(new T.Vector3(0, 1, 180), 2.58, 1);
     const step = (x, z) => {
       pw.setPlayerFeetPosition(new T.Vector3(x, 1.5, z));
@@ -316,7 +316,7 @@ test('the suit automatically hovers off the bank and cannot walk or slam on the 
   const world = new R.World({ x: 0, y: -32, z: 0 });
   try {
     const pw = new PhysicsWorld(world, scene, fx, fx);
-    pw._buildSwingverseShapes(shapes);
+    pw._buildCityShapes(shapes);
     const p = new IronManPlayer(scene, fx, fx);
     const cam = new T.PerspectiveCamera();
     p.applyArmor(ARMOR_PRESETS[0]);

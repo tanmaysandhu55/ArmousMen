@@ -510,45 +510,6 @@ function buildLeafTexture() {
   return tex;
 }
 
-function buildRainPuddleTexture() {
-  const size = 256;
-  const data = new Uint8Array(size * size * 4);
-  const rand = makeRng(19305);
-  const blobs = Array.from({ length: 28 }, () => ({
-    x: rand(),
-    y: rand(),
-    r: 0.08 + rand() * 0.14,
-  }));
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      const u = i / size;
-      const v = j / size;
-      let val = 0.24 + (rand() - 0.5) * 0.14;
-      for (const b of blobs) {
-        let dx = Math.abs(u - b.x);
-        let dy = Math.abs(v - b.y);
-        if (dx > 0.5) dx = 1 - dx;
-        if (dy > 0.5) dy = 1 - dy;
-        const d = Math.hypot(dx, dy) / b.r;
-        if (d < 1) val += (1 - d * d) * 0.58;
-      }
-      const byte = Math.max(0, Math.min(255, Math.round(val * 255)));
-      const idx = (j * size + i) * 4;
-      data[idx] = byte;
-      data[idx + 1] = byte;
-      data[idx + 2] = 255;
-      data[idx + 3] = 255;
-    }
-  }
-  const tex = new DataTexture(data, size, size);
-  tex.wrapS = RepeatWrapping;
-  tex.wrapT = RepeatWrapping;
-  tex.magFilter = LinearFilter;
-  tex.minFilter = LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 export function buildArcAtlases(maxAnisotropy = 1) {
   const finish = facadeMask(512, 'Facade roughness');
   const emission = facadeMask(1024, 'Window emission');
@@ -562,7 +523,6 @@ export function buildArcAtlases(maxAnisotropy = 1) {
     roadTex: buildRoadTexture(),
     signTex: buildSignTexture(),
     leafTex: buildLeafTexture(),
-    rainTex: buildRainPuddleTexture(),
   };
   atlases.facadeTex.addEventListener('dispose', () => {
     finish.map.dispose();

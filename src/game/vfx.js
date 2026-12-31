@@ -6,8 +6,7 @@ import { COMBAT } from './combatConfig.js';
 export class VFXManager {
   constructor(scene) {
     this.scene = scene;
-    // Isolate dynamic VFX inside a dedicated container so particle updates never
-    // trigger Swingverse's scene childadded/childremoved static-batch filter rebuild.
+    // Keep pooled effects under one scene node.
     this.group = new THREE.Group();
     this.group.name = 'VFXContainer';
     this.scene.add(this.group);

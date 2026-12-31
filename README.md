@@ -4,7 +4,7 @@ An open-city 3D aerial flight & combat game built with Three.js and Rapier3D phy
 
 ## Credits & Attribution
 
-- **City, Sky, Shaders & Post-Processing**: Ported from **[Swingverse](https://github.com/earthtojake/swingverse)** by Thompson Labs LLC, licensed under the MIT License (see [SWINGVERSE_LICENSE.txt](./SWINGVERSE_LICENSE.txt)).
+- Arc City uses custom geometry batches, seeded cloud panoramas and a linear HDR pipeline built on Three.js. Water and sky sample the same three local panoramas. Reflection lighting uses Three.js PMREM.
 - **Player Rig, Physics, Flight, Combat, Waves, Audio & Armory UI**: Original ArmousMen / IronMen Game systems using Three.js and `@dimforge/rapier3d-compat`.
 
 ## Vanguard armour — Vector
@@ -27,10 +27,9 @@ the packed asset, socket positions, quality levels and suit switching.
 ## City textures
 
 The city shares one KTX2 array across concrete, brick, glass, metal and asphalt.
-Its source is the project's Swingverse material swatches, copyright 2026
-Thompson Labs LLC, used under the [MIT license](./SWINGVERSE_LICENSE.txt).
+A seed, layered noise and mathematical tile patterns generate all ten layers.
 Run `npm run bake:surfaces` to regenerate `src/arcCity/surfaces.ktx2` after
-editing the swatches or bake settings. Commit the generated file with any changes.
+editing the material functions or bake settings. Commit the generated file with any changes.
 
 The array packs linear color and metalness into one layer per material. A second
 layer stores normal XY, roughness and ambient occlusion. Zlib compresses the

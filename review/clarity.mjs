@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { Script } from 'node:vm';
 import { createHintTimer } from '../src/game/controls.js';
 
-// Layer each version's real HUD over the corresponding software-rendered scene.
+// Layer each version's real HUD over the same colour gradient.
 const checkpoint = 'b837aa0';
 function snapshot(version) {
   const read = (file) =>
@@ -17,11 +17,10 @@ function snapshot(version) {
   const doc = `<!doctype html><meta charset="utf-8"><style>${read('src/style.css')}
     body { background-size:cover } #hud-quality-btn {pointer-events:none}
     </style><div id="app" style="background:none">${markup}</div>`;
-  const scenes = [1, 2].map(
-    (id) =>
-      'data:image/png;base64,' +
-      fs.readFileSync('review/phase4-' + version + '-' + id + '.png', 'base64'),
-  );
+  const scenes = [
+    'linear-gradient(132deg,#254778 15%,#cf8c65 50%,#412e56 95%)',
+    'linear-gradient(163deg,#78a5c7 10%,#302a58 56%,#58445a 90%)',
+  ];
   return { doc, scenes };
 }
 const data = [snapshot('before'), snapshot('after')];
@@ -46,7 +45,7 @@ function select(i) {
  frames.forEach((frame,j)=>{
   const doc=frame.contentDocument;
   if(!doc?.getElementById('hud')) return;
-  doc.body.style.backgroundImage='url('+data[j].scenes[i]+')';
+  doc.body.style.backgroundImage=data[j].scenes[i];
   doc.getElementById('reticle-mode-tag').textContent=i?'REPULSOR':'UNIBEAM';
   doc.getElementById('hud-flight-mode').textContent=i?'SUPERSONIC':'JET FLIGHT';
   doc.getElementById('hud-speed-val').textContent=i?'54.0':'16.9';
@@ -101,7 +100,7 @@ iframe{border:none;transform-origin:top left;width:1280px;height:720px}
 @media(max-width:1100px){main{grid-template-columns:1fr}}
 </style>
 <h1>Iron Men &nbsp; / &nbsp; Screen clarity</h1>
-<p>Matching software renders with the game HUD and sample stats. Press H to show the updated controls for 10 seconds.</p>
+<p>Matching contrast samples with the game HUD and sample stats. Press H to show the updated controls for 10 seconds.</p>
 <nav><button data-shot aria-pressed="true">Unibeam</button><button data-shot>Boost flight</button><button id="help">H &nbsp; Show controls</button></nav>
 <main><section><h2>Before</h2><div><iframe title="Before"></iframe></div></section>
 <section><h2>Phase 4</h2><div><iframe title="After"></iframe></div></section></main>

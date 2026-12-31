@@ -5,7 +5,7 @@ import { boats, sampleBoat } from './src/arcCity/boats.js';
 import { streetLife } from './src/arcCity/streetLife.js';
 import { river } from './src/arcCity/water.js';
 import { buildDistricts } from './src/arcCity/districts.js';
-import { Batch } from './src/swingverse/world/batch.js';
+import { Batch } from './src/arcCity/geometry.js';
 
 test('each launch follows the water around a continuous loop with clearance for the entire hull', () => {
   const obstacles = [];

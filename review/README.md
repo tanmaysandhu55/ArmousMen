@@ -9,6 +9,6 @@ The optional rail playback hooks expect src/arcCity/sounds/rumble.wav and src/ar
 
 ## World lighting review
 
-Run `node review/city-compare.mjs world` from the project root with revision `a0d3dca` available in Git. Open `out/CityDusk.html` in a WebGL 2 browser and keep the tab visible. The page renders three camera positions in all three worlds against the checkpoint and offers individual PNG exports. The 120-frame High sample includes transit and excludes wave AI, player physics and combat.
+Run `node review/city-compare.mjs world` from the project root. Open `out/CityDusk.html` in a WebGL 2 browser and keep the tab visible. The page renders three camera positions in all three worlds on Low and High and offers individual PNG exports. The 120-frame sample includes transit and excludes wave AI, player physics and combat.
 
 The world update uses existing project art and locally generated geometry, window details and lighting. No third-party assets were added.
