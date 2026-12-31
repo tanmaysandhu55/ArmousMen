@@ -302,6 +302,35 @@ test('Shogun grips a rigid katana and the arc follows the actual tapered tip unt
   assert.equal(p.rig.getObjectByName('Lacquered saya'), saya);
 });
 
+test('grounded suits transfer weight without skating their boots during the action', () => {
+  const p = player(), pose = createHangarPose(p);
+  for (const suit of suits) {
+    const key = sequenceKey(suit);
+    if (key === 'interceptor' || key === 'starburst' || key === 'Oni') continue;
+    p.applyArmor(suit);
+    p.reset(new T.Vector3());
+    pose.start();
+    const boots = [p.parts.legL.foot, p.parts.legR.foot];
+    const fixed = [];
+    const hips = [];
+    for (let i = 1; i <= 84; i++) {
+      pose.restore();
+      p.stepArmoryIdle(p.assemblyDuration / 100);
+      pose.apply(i / 100);
+      if (i < 46) continue;
+      hips.push(p.parts.pelvisPivot.position.x);
+      boots.forEach((boot, j) => {
+        const at = p.rig.worldToLocal(boot.getWorldPosition(new T.Vector3()));
+        fixed[j] ??= at;
+        assert.ok(at.distanceTo(fixed[j]) < 0.001, key + ' boot drift at ' + i);
+      });
+    }
+    assert.ok(Math.max(...hips) - Math.min(...hips) > 0.07, key + ' weight transfer');
+    assert.ok(Math.abs(fixed[0].z - fixed[1].z) > 0.24, key + ' stagger');
+    pose.restore();
+  }
+});
+
 test('Oni plants both boots and strikes the deck with both fists on the shockwave cue', () => {
   const p = player(), pose = createHangarPose(p);
   p.applyArmor(SAMURAI_PRESETS[1]);

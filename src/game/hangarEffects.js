@@ -1,4 +1,4 @@
-import { drawWeapons, drumBeats } from './hangarWeapons.js';
+import { drawWeapons, craneCuts, drumBeats } from './hangarWeapons.js';
 import { Color, MathUtils, Vector3 } from 'three';
 import { STREAK, PLUME, FIRE, FLARE, WAVE, SMOKE } from './combatBatch.js';
 import { bladePoint, CUT_START, CUT_END } from './katanaDraw.js';
@@ -89,27 +89,36 @@ export function drawSuitUp(player, key, t) {
       break;
     case 'titan':
       impact(0.65, 1.12);
-      impact(0.81, 0.87);
       break;
     case 'nighthawk':
-      for (let i = 0; i < fx.budget(24); i++) {
+      for (let i = 0; i < fx.budget(14); i++) {
         const theta = 13 * t + i * 2.4;
         a.set(0.75 * cos(theta), (i * 0.51 + t * 3.4) % 2.12, 0.48 * sin(theta)).applyMatrix4(matrix);
         batch.add(SMOKE, a, a, 0.29, smoke, 1 - power, theta);
         segment(0.75 * cos(theta), 1.18 + sin(i), 0.36 * sin(theta),
-          0.75 * cos(theta - 0.68), 1.31 + sin(i), 0.36 * sin(theta - 0.68), 0.022, power * 0.52, PLUME);
+          0.75 * cos(theta - 0.68), 1.31 + sin(i), 0.36 * sin(theta - 0.68), 0.022, power * 0.32, PLUME);
       }
       break;
     case 'starburst': {
-      const n = fx.budget(32);
+      // Jets track both palms. A broken corona blooms behind the shoulders.
+      const burst = pulse(t, 0.5, 0.67, 0.74, 0.89);
+      for (const arm of [parts.armL, parts.armR]) {
+        arm.hand.updateWorldMatrix(true, false);
+        a.set(0, -0.12, 0).applyMatrix4(arm.hand.matrixWorld);
+        b.set(0, -0.22 - power * 0.49, 0).applyMatrix4(arm.hand.matrixWorld);
+        batch.add(PLUME, a, b, 0.099, tint, 1 - power, 31 * t);
+        batch.add(FLARE, a, a, 0.39, amber, 1 - power, 0);
+      }
+      const n = fx.budget(40);
+      const r = 0.45 + 0.64 * burst;
       for (let i = 0; i < n; i++) {
-        const angle = i * tau / n + t * 1.6;
-        const r = (i % 2 ? 1.12 : 1.43) * power;
-        segment(0, 1.6, -0.32, r * cos(angle), 1.6 + r * sin(angle), -0.45, 0.048, power * 0.69, PLUME);
+        const u = i / n, theta = -0.47 + u * 4.08, next = theta + 4.08 / n;
+        segment(r * cos(theta), 1.59 + r * sin(theta), -0.42,
+          r * cos(next), 1.59 + r * sin(next), -0.42, 0.029, burst * sin(PI * u) * 0.71);
       }
       parts.chest.updateWorldMatrix(true, false);
       a.set(0, 0.14, 0.27).applyMatrix4(parts.chest.matrixWorld);
-      batch.add(FLARE, a, a, 1.4, tint, 1 - power, 0);
+      batch.add(FLARE, a, a, 0.82, tint, 1 - burst, 0);
       break;
     }
     case 'sentinel': {
@@ -118,11 +127,11 @@ export function drawSuitUp(player, key, t) {
       for (let i = 0; i < 6; i++) {
         const angle = i * PI / 3 + t * 0.7;
         for (let j = 0; j < (fx.low ? 1 : 2); j++) {
-          const r = (0.43 - j * 0.09) * power;
+          const r = (0.51 - j * 0.083) * power;
           a.copy(center); b.copy(center);
           a.x += r * cos(angle); a.y += r * sin(angle);
           b.x += r * cos(angle + PI / 3); b.y += r * sin(angle + PI / 3);
-          batch.add(STREAK, a, b, 0.024, tint, 1 - power * 0.74, 0);
+          batch.add(STREAK, a, b, j ? 0.01 : 0.026, tint, 1 - power * (j ? 0.37 : 0.82), 0);
         }
       }
       break;
@@ -138,10 +147,12 @@ export function drawSuitUp(player, key, t) {
           const u = i / n;
           bladePoint(tail + (turn - tail) * u, 1, a).applyMatrix4(matrix);
           bladePoint(tail + (turn - tail) * (u + 1 / n), 1, b).applyMatrix4(matrix);
-          batch.add(STREAK, a, b, 0.016 + 0.036 * u, tint, 1 - slash * u * 0.78, 0);
+          batch.add(STREAK, a, b, 0.008 + 0.042 * u, tint, 1 - slash * u * 0.78, 0);
           if (!fx.low) {
-            bladePoint(tail + (turn - tail) * u, 0.62, b).applyMatrix4(matrix);
-            batch.add(PLUME, a, b, 0.085, amber, 1 - slash * u * 0.16, i);
+            const edge = 0.78 + 0.2 * u;
+            bladePoint(tail + (turn - tail) * u, edge, a).applyMatrix4(matrix);
+            bladePoint(tail + (turn - tail) * (u + 1 / n), edge + 0.2 / n, b).applyMatrix4(matrix);
+            batch.add(STREAK, a, b, 0.018, amber, 1 - slash * u * 0.43, 0);
           }
         }
       }
@@ -201,12 +212,18 @@ export function drawSuitUp(player, key, t) {
       break;
     }
     case 'Tsuru': {
-      const count = fx.budget(20);
-      for (let i = 0; i < count; i++) {
-        const side = i % 2 ? -1 : 1, u = Math.floor(i / 2) * 2 / count;
-        const x = side * (0.31 + power * (1.08 - 0.64 * u * u));
-        const y = 1.54 - u * 1.54 + power * 0.92;
-        segment(x, y, -0.3, x - (0.68 - u * 0.48) * side, y - 0.52 + 0.14 * u, -0.23, 0.065, power * 0.79, PLUME);
+      // A pair of tapered arcs sweeps behind the two blades in sequence.
+      const n = fx.budget(16);
+      for (let i = 0; i < 2; i++) {
+        const side = i ? -1 : 1, beat = craneCuts[i];
+        const sweep = MathUtils.smoothstep(t, beat - 0.055, beat + 0.047);
+        const light = pulse(t, beat - 0.055, beat, beat + 0.046, beat + 0.124);
+        for (let j = 0; j < n && light > 0; j++) {
+          const u = j / n, theta = 1.33 - 1.87 * sweep * u, next = theta - 1.87 * sweep / n;
+          segment(side * 1.52 * cos(theta), 1.28 + side * 1.11 * sin(theta), -0.29,
+            side * 1.52 * cos(next), 1.28 + side * 1.11 * sin(next), -0.29,
+            0.013 + 0.044 * u, light * u * 0.81);
+        }
       }
       break;
     }
@@ -227,9 +244,9 @@ export function drawSuitUp(player, key, t) {
           const n = fx.budget(10);
           for (let j = 1; j <= n; j++) {
             b.copy(center);
-            b.x += 0.105 * sin(2.56 * j + Math.floor(t * 36)) + side * 0.41 * j / n;
-            b.y += 0.94 * j / n;
-            batch.add(STREAK, a, b, 0.032, tint, 1 - energy, 0);
+            b.x += side * (0.88 * j / n + 0.065 * sin(3.9 * j + Math.floor(t * 35)));
+            b.y += (i === 2 ? -1.42 : 0.34) * j / n;
+            batch.add(STREAK, a, b, 0.021, tint, 1 - energy * (1 - 0.68 * j / n), 0);
             a.copy(b);
           }
         }

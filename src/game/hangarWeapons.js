@@ -4,10 +4,11 @@ import { STREAK, FLARE } from './combatBatch.js';
 
 const ease = MathUtils.smoothstep;
 export const drumBeats = [0.60, 0.73, 0.86];
+export const craneCuts = [0.625, 0.727, 0.83];
 const cues = {
   Shogun: [(CUT_START + CUT_END) / 2, 0.965],
   Oni: [0.434],
-  Tsuru: [0.625, 0.727, 0.83],
+  Tsuru: craneCuts,
   Raijin: drumBeats,
 };
 const grip = new Vector3(), axis = new Vector3();
@@ -35,37 +36,43 @@ export function createWeaponShow(player) {
     if (key === 'Shogun') return;
 
     const club = key === 'Oni';
-    const start = club ? 0.22 : key === 'Tsuru' ? 0.54 : 0.50;
-    const end = club ? 0.64 : 0.982;
+    const start = club ? 0.22 : key === 'Tsuru' ? 0.448 : 0.435;
+    const end = club ? 0.64 : 0.953;
     if (t <= start || t >= end) return;
     const weight = ease(t, start, start + 0.063) * (1 - ease(t, end - 0.073, end));
-    const scale = ease(t, start, start + 0.088) * (1 - ease(t, end - 0.068, end));
+    const scale = ease(t, start, start + 0.054) * (1 - ease(t, end - 0.047, end));
     const { group, tip } = weapons.show(player, key);
     for (let i = 0; i < group.children.length; i++) {
       const side = i ? -1 : 1;
       if (club) {
-        // Sweep across the chest and carry the momentum up into the double slam.
-        const sweep = ease(t, beats[0] - 0.078, beats[0] + 0.078);
-        const lift = ease(t, 0.46, 0.594);
-        grip.set(0.11 + 0.27 * (2 * sweep - 1), 1.29 + 0.23 * sweep + 0.42 * lift, 0.54 - 0.23 * lift);
-        axis.set(-0.78 + 1.82 * sweep - 0.52 * lift, -0.09 + 0.38 * sweep + lift,
-          0.16 + 0.73 * Math.sin(Math.PI * sweep)).normalize();
+        // Wind up beside the shoulder, sweep horizontally and carry the club
+        // upright. The off hand stays on the near side of the grip.
+        const sweep = ease(t, beats[0] - 0.088, beats[0] + 0.061);
+        const lift = ease(t, 0.48, 0.605);
+        grip.set(-0.13 + 0.48 * sweep - 0.19 * lift, 1.35 - 0.19 * sweep + 0.69 * lift,
+          0.49 + 0.19 * Math.sin(Math.PI * sweep) - 0.09 * lift);
+        axis.set(-0.56 + 1.53 * sweep - 0.65 * lift, 0.81 - 0.77 * sweep + lift,
+          0.25 + 0.91 * Math.sin(Math.PI * sweep)).normalize();
       } else if (key === 'Tsuru') {
-        // Open from crossed wrists one blade at a time, then fold both into guard.
-        const open = ease(t, beats[i] - 0.052, beats[i] + 0.052);
-        const fold = ease(t, beats[2] - 0.04, beats[2] + 0.062);
-        const span = open * (1 - fold);
-        grip.set(side * (0.09 + 0.59 * span), 1.43 + side * (0.11 - 0.21 * span),
-          0.52 - 0.26 * span + side * 0.09);
-        axis.set(side * (-0.76 + 1.59 * span), 0.89 - 0.61 * span,
-          0.23 + 0.85 * Math.sin(Math.PI * span));
+        // Stagger a descending cut and a rising cut, then settle in low guard.
+        const cut = ease(t, beats[i] - 0.055, beats[i] + 0.047);
+        const guard = ease(t, beats[2] - 0.042, beats[2] + 0.055);
+        const reach = Math.sin(Math.PI * cut);
+        grip.set(side * (0.15 + 0.53 * cut - 0.31 * guard),
+          1.28 + side * (0.18 - 0.37 * cut + 0.14 * guard) - 0.19 * guard,
+          0.52 - 0.24 * cut + 0.16 * reach + 0.12 * guard + side * 0.07);
+        axis.set(side * (-0.55 + 1.39 * cut - 0.27 * guard),
+          side * (0.8 - 1.15 * cut + 0.35 * guard) - 0.66 * guard,
+          0.32 + 0.71 * reach + 0.15 * guard);
       } else {
-        // Left, right, then both. Bounce back between each drum strike.
-        const beat = beats[1 - i];
-        const hit = ease(t, beat - 0.06, beat) - ease(t, beat, beat + 0.081)
-          + ease(t, beats[2] - 0.055, beats[2]) - ease(t, beats[2], beats[2] + 0.08);
-        grip.set(side * (0.48 - 0.18 * hit), 1.68 - 0.29 * hit, 0.27 + 0.31 * hit);
-        axis.set(side * (0.39 - 0.56 * hit), 1 - 1.43 * hit, 0.15 + 0.81 * hit);
+        // Charge the two conductors in succession. Hold the first in place
+        // while the second catches up, then drive both down and out.
+        const charge = ease(t, beats[1 - i] - 0.095, beats[1 - i]);
+        const release = ease(t, beats[2] - 0.086, beats[2]);
+        grip.set(side * (0.58 - 0.31 * charge + 0.38 * release),
+          1.04 + 0.27 * charge - 0.39 * release, 0.22 + 0.39 * charge - 0.23 * release);
+        axis.set(side * (0.77 - 0.72 * charge + 0.77 * release),
+          0.68 - 0.71 * charge - 0.61 * release, 0.16 + 0.87 * charge - 0.78 * release);
       }
       weapons.bind(player, i, grip, axis, weight, scale, tip);
     }
@@ -90,15 +97,15 @@ export function drawWeapons(player, key, t, tint) {
     batch.add(STREAK, a, end, key === 'Oni' ? 0.082 : 0.035, tint, 1 - 0.6 * glow, 0);
     if (!low) batch.add(FLARE, end, end, 0.31, tint, 1 - 0.74 * glow, 0);
   }
-  if (key !== 'Raijin') return;
+  if (key !== 'Raijin' || t < drumBeats[0] || t > 0.91) return;
   // Bridge the two conductors with a short, stepped arc.
   const [right, left] = weapons.tips;
   const count = vfx.effects.budget(12);
   a.copy(right);
   for (let i = 1; i <= count; i++) {
     b.lerpVectors(right, left, i / count);
-    if (i !== count) b.y += 0.079 * Math.sin(8 * i + Math.floor(t * 47));
-    batch.add(STREAK, a, b, 0.021, tint, 1 - 0.82 * group.children[0].scale.x, 0);
+    if (i !== count) b.y += 0.05 * Math.sin(4.5 * i + Math.floor(t * 47));
+    batch.add(STREAK, a, b, 0.019, tint, 1 - 0.85 * (1 - ease(t, 0.855, 0.91)), 0);
     a.copy(b);
   }
 }

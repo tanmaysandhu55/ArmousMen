@@ -26,9 +26,9 @@ export function powerDetails(armor) {
 // Frame the turntable in the open space between the panels, including on
 // portrait screens. Keep the camera on-axis so the gantry arms stay clear.
 export function frameHangar(camera, position, width, height, rect, remaining, bulk, suit) {
-  // Keep room for the returning katana and Oni's outstretched arms on narrow screens.
+  // Keep room for the extended weapons on narrow screens.
   const spread = MathUtils.smoothstep(remaining, 0, 0.23);
-  const horizontal = suit === 'Shogun' || suit === 'Oni'
+  const horizontal = suit === 'Shogun' || suit === 'Oni' || suit === 'Tsuru' || suit === 'Raijin'
     ? MathUtils.smoothstep(remaining, 0, 0.12) : spread;
   const extra = Math.max(0, bulk - 1);
   const span = Math.max((2.9 + extra * 1.5 + spread * 1.06) / rect.height,
