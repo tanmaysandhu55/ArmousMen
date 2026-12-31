@@ -214,7 +214,7 @@ window.${before ? 'renderBase' : 'renderPhase'}=capture
     format: 'iife',
     minify: true,
     target: 'es2022',
-    loader: { '.ktx2': 'dataurl', '.webp': 'dataurl', '.frag': 'text', '.vert': 'text', '.glsl': 'text' },
+    loader: { '.ktx2': 'dataurl' },
   });
   return result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 }

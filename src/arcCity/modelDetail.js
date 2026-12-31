@@ -178,10 +178,10 @@ export function cityModels() {
       const previous = new T.Vector3();
       let level, updateTrim;
       ctx.tick((t, dt, camera) => {
-        if (level === ctx.quality.name && previous.distanceToSquared(camera.position) < 16) return;
-        level = ctx.quality.name;
+        if (level === ctx.quality.key && previous.distanceToSquared(camera.position) < 16) return;
+        level = ctx.quality.key;
         previous.copy(camera.position);
-        const low = level === 'bare', high = level === 'full' || level === 'trim';
+        const low = level === 'low', high = level === 'high';
         updateTrim ??= compact(structure.geometry, spans);
         updateTrim(previous, low ? 95 : high ? 178 : 132);
         for (const update of layers) update(previous, low ? 26 : high ? 66 : 44);

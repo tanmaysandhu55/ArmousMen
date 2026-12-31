@@ -63,6 +63,8 @@ function groundLayer(scene, additive) {
 }
 
 export function createStage(renderer,quality){
+  // Count the city, shadow atlas and every screen pass as a single frame.
+  renderer.info.autoReset=false;
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(58,1,.09,4200);
   const u={
@@ -94,6 +96,7 @@ export function createStage(renderer,quality){
       held=false;
     },
     render(t,dt,focus,actor){
+      renderer.info.reset();
       u.time.value=t;
       for(const tick of ticks) tick(t,dt,camera);
       stage.shadows(focus,actor);

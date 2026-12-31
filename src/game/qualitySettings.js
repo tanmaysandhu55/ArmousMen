@@ -42,7 +42,6 @@ export const QUALITY_ORDER = ['high', 'medium', 'low'];
 export function createCityQuality(preset) {
   return {
     key: preset.key,
-    get name() { return {high:'full',medium:'lean',low:'bare'}[this.key]; },
     get softShadows() { return this.key === 'high'; },
     get samples() { return QUALITY_PRESETS[this.key].msaaSamples; },
     setLevel(name) {

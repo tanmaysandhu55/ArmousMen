@@ -35,8 +35,9 @@ export async function buildArcDowntown(ctx, onProgress) {
 
   batches.horizon.build(ctx, { name: 'ArcCityHorizon', shadow: false });
   const structure = batches.structure.build(ctx, { name: 'ArcCityStructure', shadow: true, uniforms: surfaces });
+  // Cast once from the underlying walls, skipping coincident window panels.
   batches.facade.build(ctx, {
-    name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: true,
+    name: 'ArcCityFacades', map: atlases.facadeTex, alphaTest: 0, shadow: false,
     uniforms: {
       ...surfaces,
       facadeRoughness: { value: atlases.facadeRoughness },

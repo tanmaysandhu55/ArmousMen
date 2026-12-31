@@ -2,6 +2,24 @@
 
 An open-city 3D aerial flight & combat game built with Three.js and Rapier3D physics.
 
+## Run locally
+
+Install dependencies with `npm ci`, then run `npm run dev`. Use `node --test`
+for the regression suite and `npm run build` for a release in `dist/`.
+
+## Exploring Arc City
+
+Follow the two avenues at x = ±110 or the harbour to spot commuter shuttles.
+People pause near a stopped train, wave at close hovers and scatter during
+fast low passes. Three flocks circle the waterfront. The aircraft and birds
+are ambient scenery with no combat targets or additional collisions.
+
+Hold forward while turning to carry momentum through the turn. Boost has a
+short camera pull and pressure cone. Flying low over the channel kicks up
+spray. These effects share the combat particle batch and use fewer segments
+on Low. Test the three skies with T. The local review tool
+`node review/city-compare.mjs world` produces a Low/High comparison page.
+
 ## Credits & Attribution
 
 - Arc City uses custom geometry batches, seeded cloud panoramas and a linear HDR pipeline built on Three.js. Water and sky sample the same three local panoramas. Reflection lighting uses Three.js PMREM.

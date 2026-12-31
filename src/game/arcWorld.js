@@ -35,7 +35,6 @@ export async function createArcWorld(canvas, onProgress) {
 
   applyQuality(activePreset.key);
 
-
   const builtArc = await buildArcDowntown(stage, onProgress);
   const { scene, camera } = stage;
   const sunDir = stage.u.sun.value.clone().normalize();
@@ -43,7 +42,6 @@ export async function createArcWorld(canvas, onProgress) {
   const nightMist = new THREE.Color(0x292e61);
   const canyonMist = new THREE.Color(0xd57953);
   scene.fog = new THREE.FogExp2(dayMist, 0.00255);
-
 
   const [day] = MULTIVERSE_THEMES;
   const sunLight = new THREE.DirectionalLight(day.sunColor, day.sunIntensity);

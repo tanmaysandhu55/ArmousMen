@@ -230,15 +230,15 @@ test('one pooled batch covers smoke, flashes, jets and sparks with tiered budget
 
 test('vent billboards change tier and time without resending transforms', () => {
   let update;
-  const ctx = { scene: new T.Scene(), quality: { name: 'full' }, tick(fn) { update = fn; } };
+  const ctx = { scene: new T.Scene(), quality: { key: 'high' }, tick(fn) { update = fn; } };
   const mesh = createVentSteam(ctx, Array(38).fill({ x: 1, y: 2, z: 3, scale: 1 }));
   const geo = mesh.geometry;
   assert.equal(geo.instanceCount, 84);
   const version = geo.attributes.steamSource.version;
-  ctx.quality.name = 'lean';
+  ctx.quality.key = 'medium';
   update(2);
   assert.equal(geo.instanceCount, 56);
-  ctx.quality.name = 'bare';
+  ctx.quality.key = 'low';
   update(3);
   assert.equal(geo.instanceCount, 28);
   assert.equal(geo.attributes.steamSource.version, version);

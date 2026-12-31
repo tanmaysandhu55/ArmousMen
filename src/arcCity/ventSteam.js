@@ -61,8 +61,8 @@ export function createVentSteam(ctx, anchors) {
   mesh.userData.dynamic = true;
   ctx.scene.add(mesh);
   const update = (elapsed) => {
-    const level = ctx.quality?.name;
-    geometry.instanceCount = vents.length * (level === 'bare' ? 1 : level === 'lean' ? 2 : 3);
+    const level = ctx.quality?.key;
+    geometry.instanceCount = vents.length * (level === 'low' ? 1 : level === 'medium' ? 2 : 3);
     material.uniforms.elapsed.value = elapsed;
   };
   update(0);

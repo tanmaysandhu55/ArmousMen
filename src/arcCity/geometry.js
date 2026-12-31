@@ -118,8 +118,7 @@ export class Batch {
   build(ctx, options) {
     const mesh = new T.Mesh(this.geometry(),ctx.material(options));
     mesh.name = options.name;
-    // The underlying structure casts for its coincident facade panels.
-    mesh.castShadow = !!options.shadow && options.name !== 'ArcCityFacades';
+    mesh.castShadow = !!options.shadow;
     mesh.receiveShadow = true;
     ctx.scene.add(mesh);
     return mesh;

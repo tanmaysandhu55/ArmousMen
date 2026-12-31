@@ -25,7 +25,7 @@ test('city LOD keeps permanent decks and restores original trim when returning t
   models.facade(0, 0, 0, 12, 90, 12);
   models.tank(500, 10, 0);
   const structure = new T.Mesh(batch.geometry(true));
-  const scene = new T.Scene(), quality = { name: 'full' };
+  const scene = new T.Scene(), quality = { key: 'high' };
   let tick;
   models.attach({ scene, quality, material: () => new T.MeshBasicMaterial(), tick(fn) { tick = fn; } }, structure);
   const geometry = structure.geometry;
@@ -50,7 +50,7 @@ test('city LOD keeps permanent decks and restores original trim when returning t
   assert.deepEqual(update(2), near);
   update(52);
   assert.equal(scene.getObjectByName('Ventilation').count, 1);
-  quality.name = 'bare';
+  quality.key = 'low';
   update(52);
   assert.equal(scene.getObjectByName('Ventilation').count, 0);
 });
