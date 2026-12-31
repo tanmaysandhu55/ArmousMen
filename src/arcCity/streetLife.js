@@ -1,3 +1,4 @@
+import { skyTraffic } from './skyTraffic.js';
 import * as T from 'three';
 import { harbour } from './boats.js';
 import { batch } from './fleet.js';
@@ -16,6 +17,8 @@ export function streetLife(scene, camera) {
   const ball = batch(scene, new T.SphereGeometry(1, 8, 5), solid, 850);
   const limb = batch(scene, new T.CylinderGeometry(0.84, 1, 1, 6), solid, 1600);
   const bulb = batch(scene, new T.SphereGeometry(0.143, 8, 5), new T.MeshBasicMaterial(), 450);
+  const fly = skyTraffic(scene, camera, bulb);
+  const flocks = new Float32Array(3);
   const updateBoats = harbour(scene, camera, bulb);
   const pose = new T.Object3D();
   const view = new T.Frustum(),
@@ -75,6 +78,7 @@ export function streetLife(scene, camera) {
   for (const station of [-131, 131])
     for (let i = 0; i < 6; i++) {
       people.push({
+        station,
         x: station - 21 + 7 * i,
         z: -65.1,
         left: station - 24,
@@ -92,7 +96,7 @@ export function streetLife(scene, camera) {
         p.panic = 3.5;
       }
   }
-  function update(t, dt) {
+  function update(t, dt, pilot, metro, speed = 0) {
     view.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
@@ -131,9 +135,22 @@ export function streetLife(scene, camera) {
       }
     for (const [i, p] of people.entries()) {
       p.panic = Math.max(0, p.panic - dt);
-      const speed = p.panic ? 4.4 : 1.07 + (i % 4) * 0.13;
-      p.x += p.dir * speed * dt;
-      p.phase += speed * dt * (p.panic ? 2.95 : 4.75);
+      const nearby = pilot && Math.abs(pilot.y - (p.deck ?? 0.22) - 2) < 9 &&
+        (p.x - pilot.x) ** 2 + (p.z - pilot.z) ** 2 < 11 ** 2;
+      if (nearby && speed > 34 && !p.panic) {
+        p.panic = 1.4;
+        p.dir = p.x < pilot.x ? -1 : 1;
+      }
+      // Platform crowds wait by the train. A close hover draws attention,
+      // while a blast or fast pass always takes priority over watching.
+      const watching = !p.panic && nearby && speed < 12 && i % 3 !== 0;
+      const waiting = !p.panic && p.station && metro && Math.abs(metro.x - p.station) < 4;
+      if (watching) p.dir = pilot.x < p.x ? -1 : 1;
+      const pace = p.panic ? 4.4 : watching || waiting ? 0 : 1.07 + (i % 4) * 0.13;
+      p.x += p.dir * pace * dt;
+      p.phase += pace * dt * (p.panic ? 2.95 : 4.75);
+      p.walk = T.MathUtils.damp(p.walk ?? 1, pace ? 1 : 0, 10, dt);
+      p.wave = T.MathUtils.damp(p.wave ?? 0, watching ? 1 : 0, 7, dt);
       if (p.x > p.right || p.x < p.left) {
         p.dir *= -1;
         p.x = T.MathUtils.clamp(p.x, p.left, p.right);
@@ -144,13 +161,13 @@ export function streetLife(scene, camera) {
         (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 + camera.position.y ** 2 > 123 ** 2
       )
         continue;
-      const y = (p.deck ?? 0.22) + 0.039 * Math.abs(Math.sin(p.phase)),
+      const y = (p.deck ?? 0.22) + 0.039 * p.walk * Math.abs(Math.sin(p.phase)),
         coat = coats[i % 6];
       put(limb, x, y + 1.128, z, 0.222, 0.616, 0.244, coat, 0, 0, -dir * (p.panic ? 0.25 : 0.05));
       put(ball, x + 0.057 * dir, y + 1.579, z, 0.145, 0.185, 0.142, skin[i % 3]);
       put(ball, x + 0.03 * dir, y + 1.676, z, 0.157, 0.112, 0.154, navy);
       for (const side of [-1, 1]) {
-        const swing = side * Math.sin(p.phase) * dir * (p.panic ? 0.82 : 0.41);
+        const swing = side * p.walk * Math.sin(p.phase) * dir * (p.panic ? 0.82 : 0.41);
         const kneeX = x + Math.sin(swing) * 0.41,
           kneeY = y + 0.84 - Math.cos(swing) * 0.41;
         const bend =
@@ -192,9 +209,11 @@ export function streetLife(scene, camera) {
           0.077,
           navy,
         );
-        const elbow = x - 0.32 * Math.sin(swing),
-          ey = y + 1.366 - 0.32 * Math.cos(swing),
-          arm = -swing + dir * (p.panic ? 1.08 : 0.27);
+        const wave = side === 1 ? p.wave : 0;
+        const upper = -swing + dir * wave * 2.23;
+        const elbow = x + 0.32 * Math.sin(upper),
+          ey = y + 1.366 - 0.32 * Math.cos(upper),
+          arm = upper + dir * (p.panic ? 1.08 : 0.27 + wave * (0.58 + 0.4 * Math.sin(t * 8)));
         put(
           limb,
           (x + elbow) / 2,
@@ -206,7 +225,7 @@ export function streetLife(scene, camera) {
           coat,
           0,
           0,
-          -swing,
+          upper,
         );
         put(
           limb,
@@ -224,15 +243,23 @@ export function streetLife(scene, camera) {
       }
     }
     updateBoats(t, visible);
+    fly(t, visible);
+    for (let j = 0; j < flocks.length; j++) {
+      const a = t * 0.26 + j * 2.09;
+      const near = pilot && (pilot.x - 41 * Math.cos(a) - j * 18 + 24) ** 2 +
+        (pilot.z - 163 - 20 * Math.sin(a)) ** 2 + (pilot.y - 22) ** 2 < 29 ** 2;
+      flocks[j] = T.MathUtils.damp(flocks[j], near ? 1 : 0, near ? 4 : 0.56, dt);
+    }
     for (let i = 0; i < 23; i++) {
-      const a = t * 0.26 + i * 0.091,
-        x = 41 * Math.cos(a) + i * 1.7 - 24,
-        z = 154 + 27 * Math.sin(a) + (i % 5),
-        y = 28 + (i % 6) + 2 * Math.sin(t + i);
+      const j = i % 3, scatter = flocks[j];
+      const a = t * 0.26 + j * 2.09 + (i % 7) * 0.037 + scatter * Math.sin(i) * 0.53,
+        x = 41 * Math.cos(a) + j * 18 + (i % 5) - 24,
+        z = 163 + 20 * Math.sin(a) + (i % 5),
+        y = 22 + scatter * (9 + i % 6) + (i % 6) + 2 * Math.sin(t + i);
       if (!visible(x, y, z, 1.5)) continue;
       put(ball, x, y, z, 0.162, 0.135, 0.437, navy, -a);
       for (const s of [-1, 1]) {
-        const flap = 0.61 * Math.sin(t * 6 + i);
+        const flap = (0.51 + scatter * 0.34) * Math.sin(t * 6 + i);
         put(
           ball,
           x + s * 0.52 * Math.cos(a),

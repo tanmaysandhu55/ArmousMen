@@ -1624,7 +1624,7 @@ function animate() {
   swingActorAction.mode = player.grounded || gameState !== 'playing' ? 'ground' : 'air';
   swingActor.root = player.rig;
 
-  city.transit.update(simDt, player.position, gameState === 'playing' || hasActiveRun);
+  city.transit.update(simDt, player.position, gameState === 'playing' || hasActiveRun, player.velocity.length());
   const slam = player.meteor;
   const showLock = gameState === 'playing' && (slam.phase === 'lock' || slam.phase === 'dive');
   vfx.showSlamTarget(showLock ? slam.target : null, player.armor.colors.glow,

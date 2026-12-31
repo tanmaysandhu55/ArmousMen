@@ -88,7 +88,7 @@ export async function createTransit(scene, camera, sound, models) {
     drive(cars, dt, roadTime, feet, physics?.capsuleRadius);
     physics?.syncTraffic(obstacles, feet);
   }
-  function update(dt, listener, fixedRoads = false) {
+  function update(dt, listener, fixedRoads = false, speed = 0) {
     let depart = false;
     for (let remaining = dt; remaining > 0; ) {
       const step = Math.min(1 / 60, remaining);
@@ -112,7 +112,7 @@ export async function createTransit(scene, camera, sound, models) {
     metro.depart = depart;
     play(distance, metro);
     pool.end();
-    life.update(roadTime, dt);
+    life.update(roadTime, dt, listener, metro, speed);
   }
   return {
     update,
