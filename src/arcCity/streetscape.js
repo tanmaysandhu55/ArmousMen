@@ -1,3 +1,4 @@
+import { bench, treeGrate } from './terrace.js';
 import {buildPromenade} from './promenade.js';
 import {railZ} from './mobility.js';
 import { createVentSteam } from './ventSteam.js';
@@ -93,7 +94,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
     structure.beam([x, y + 6.2, z], [x + armDx, y + 6.5, z + armDz], 0.12, 0.12, poleMat);
     const lens = streetLamp(x, z, isCyan);
     neon.box(x + armDx, y + 6.32, z + armDz, 0.72, 0.18, 0.34, lens);
-    ctx.light(x + armDx, y + 5.8, z + armDz, 18, isCyan ? 0x6de6ff : 0xffbe76, 0.78);
+    ctx.light(x + armDx, y + 5.8, z + armDz, 18, isCyan ? 0x6de6ff : 0xffbe76, 0.78, y === PLAZA_BOUNDS.topY ? y + 0.016 : undefined);
     ctx.contact(x, y + 0.02, z, 0.65, 0.65, 0.35);
   };
 
@@ -103,12 +104,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   }
   for (const bz of [-22, -2, 10]) {
     for (const bx of [-31, 31]) {
-      for (const offset of [-0.82, 0.82]) {
-        structure.box(bx, PLAZA_BOUNDS.topY + 0.1, bz + offset, 0.56, 0.2, 0.09, poleMat);
-      }
-      structure.box(bx, PLAZA_BOUNDS.topY + 0.25, bz, 0.75, 0.12, 2.2, benchWood);
-      structure.box(bx - Math.sign(bx) * 0.3, PLAZA_BOUNDS.topY + 0.55, bz, 0.1, 0.55, 2.2, benchWood);
-      ctx.contact(bx, PLAZA_BOUNDS.topY + 0.02, bz, 0.9, 2.2, 0.32);
+      bench(ctx, structure, bx, bz);
     }
   }
 
@@ -241,6 +237,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
   const fullUV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
   for (const [tx, ty, tz] of treeSpots) {
+    if (ty === PLAZA_BOUNDS.topY) treeGrate(structure, tx, ty, tz);
     const h = 8.4 + rand() * 4.6;
     const crownY = ty + h * 0.56;
     structure.rod([tx, ty, tz], [tx + (rand() - 0.5) * 0.45, crownY, tz], 0.3, barkMat, 6, 0.14);

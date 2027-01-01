@@ -1,3 +1,4 @@
+import { paveCourt, spireEntry } from './court.js';
 import { TAU, band, radial } from './metalwork.js';
 import { facadeUV, FACADE_TILE, wallGrid } from './atlas.js';
 import { matStyle, glassStyle, glowStyle, STONE_TONES, STEEL_TONES, PATINA_TONES } from './palette.js';
@@ -56,11 +57,10 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
   const plazaH = 0.7;
   const plazaY = plazaTop - plazaH * 0.5;
   const plazaTrim = matStyle(0x6b677f, 'stone', 0.92);
-  const plazaSurface = matStyle(0x444e68, 'stone', 0.98);
   const cyanStrip = glowStyle(0x38bdf8, 1.45);
   const warmLampGlow = glowStyle(0xffd699, 1.65);
 
-  structure.box(0, plazaY, -10, 72, plazaH, 76, plazaSurface);
+  paveCourt(structure, plazaTop);
   ctx.solid(0, plazaY, -10, 72, plazaH, 76, { tag: 'ground', grip: true, roof: true });
 
   // Carved stone border balustrade / low plaza coping along South, West, and East edges (open at East Blvd for debug area)
@@ -129,16 +129,15 @@ export function buildArcSpireAndPlaza(ctx, batches, rooftops) {
     for (const side of [-1, 1]) {
       ctx.solid(spireX + sx, 17.5, spireZ + side * 12.6, 1.6, 35, 1.4, { tag: 'building' });
     }
-    neon.box(spireX + sx, 18.0, spireZ + 13.35, 0.28, 30, 0.14, cyanStrip);
+    const bottom = Math.abs(sx) < 8 ? 5.8 : 3;
+    neon.box(spireX + sx, (33+bottom)/2, spireZ + 13.35, 0.28, 33-bottom, 0.14, cyanStrip);
   }
   for (const side of [-1, 1]) {
     structure.box(spireX + side * 14.6, 17.5, spireZ, 1.4, 35, 1.6, stoneFrame);
     ctx.solid(spireX + side * 14.6, 17.5, spireZ, 1.4, 35, 1.6, { tag: 'building' });
   }
   // Entrance canopy marquee facing Hall of Armor (+Z)
-  structure.box(spireX, 5.2, spireZ + 14.6, 16, 1.2, 5.2, bronzeFin);
-  neon.box(spireX, 5.85, spireZ + 17.1, 15.6, 0.28, 0.35, warmLampGlow);
-  ctx.light(spireX, 6.0, spireZ + 15.5, 22, 0xffe0a3, 1.1);
+  spireEntry(ctx, batches, spireZ + 12.3);
   ctx.solid(spireX, 5.2, spireZ + 14.6, 16, 1.2, 5.2, { tag: 'building', roof: true });
   // Tier 1 Cornice & Observation Balcony Parapet (y = 34m)
   structure.box(spireX, 34.4, spireZ, 30.8, 1.4, 26.8, darkMetal);

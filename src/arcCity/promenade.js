@@ -1,8 +1,10 @@
+import { cafe, planting } from './terrace.js';
 import { tileUV } from './atlas.js';
 import { matStyle, glowStyle } from './palette.js';
 
 // Use the same static batches and sign atlas as the surrounding buildings.
-export function buildPromenade(ctx, { structure, neon, signs }) {
+export function buildPromenade(ctx, batches) {
+  const { structure, neon, signs } = batches;
   const iron = matStyle(0x29344a, 'iron'),
     brass = matStyle(0xbd8950, 'iron');
   const oak = matStyle(0x9a5840, 'wood'),
@@ -42,9 +44,10 @@ export function buildPromenade(ctx, { structure, neon, signs }) {
     ctx.contact(x, y + 0.02, z, 3, 1.8, 0.47);
     ctx.light(x, y + 2, z + 1.32, 7, 0xffb068, 0.68);
   }
-  function lights(x, z, dx, dz, y) {
+  function lights(x, z, dx, dz, y, startPost = true) {
     const point = (t) => [x + t * dx, y + 5.55 - 1.13 * Math.sin(t * Math.PI), z + t * dz];
     for (const f of [0, 1]) {
+      if (!f && !startPost) continue;
       const p = point(f);
       structure.rod([p[0], y, p[2]], p, 0.089, iron, 6, 0.058);
       structure.rod([p[0], y, p[2]], [p[0], y + 0.42, p[2]], 0.176, brass, 8);
@@ -54,33 +57,20 @@ export function buildPromenade(ctx, { structure, neon, signs }) {
       structure.beam(point((i - 1) / 12), b, 0.029, 0.029, iron);
       if (i < 12) {
         structure.rod(b, [b[0], b[1] - 0.18, b[2]], 0.028, brass, 5);
-        neon.sphere(b[0], b[1] - 0.28, b[2], 0.115, 0.155, 0.115, i % 4 ? amber : jade, 6, 4);
+        if (dz) {
+          structure.rod([b[0], b[1]-0.15, b[2]], [b[0], b[1]-0.21, b[2]], 0.043, brass, 6, 0.085);
+          neon.sphere(b[0], b[1]-0.276, b[2], 0.074, 0.098, 0.074, glowStyle(0xffce86,1.1),6,4);
+        } else {
+          neon.sphere(b[0], b[1]-0.28, b[2], 0.115,0.155,0.115,i % 4 ? amber : jade,6,4);
+        }
       }
     }
   }
   for (const s of [-1, 1]) {
-    stall(s * 21, 0.35, -4, s > 0);
-    lights(s * 18, -17, 0, 21, 0.35);
-    lights(s * 18, 4.5, 0, 19, 0.35);
-    for (const z of [-14, 7, 21]) {
-      const x = s * 23;
-      structure.box(x, 0.69, z, 3.68, 0.68, 1.26, iron);
-      structure.box(x, 1.04, z, 3.79, 0.095, 1.34, brass);
-      neon.box(x, 0.593, z + 0.638, 3.62, 0.055, 0.045, amber);
-      for (let i = -3; i <= 3; i++)
-        structure.sphere(
-          x + i * 0.488,
-          1.22,
-          z,
-          0.439,
-          0.36 + 0.07 * Math.cos(i * 4),
-          0.51,
-          matStyle(i % 2 ? 0x30635e : 0x487661, 'stone'),
-          7,
-          4,
-        );
-      ctx.solid(x, 0.86, z, 3.76, 1.02, 1.3, { tag: 'building', grip: true, roof: true });
-    }
+    cafe(ctx, batches, s);
+    lights(s * 16, -17, 0, 21, 0.35);
+    lights(s * 16, 4, 0, 18, 0.35, false);
+    for (const z of [-14, 7, 21]) planting(ctx, batches, s * 23, z);
   }
   for (const x of [-140, -76, -12, 52, 116]) {
     stall(x, 0.22, 134.83, x % 3 === 0);

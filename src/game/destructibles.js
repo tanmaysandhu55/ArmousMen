@@ -1,3 +1,4 @@
+import { directory, plazaBeacon } from '../arcCity/wayfinding.js';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 
@@ -69,13 +70,14 @@ export class DestructibleManager {
     const anchors = [];
 
     // Perimeter kiosks & relay pylons framing Arc Plaza (keeps central spawn pad unobstructed)
+    const map = directory(), beacon = plazaBeacon();
     const plazaSpots = [
-      { pos: new THREE.Vector3(-25, 0.35, -30), kind: 'kiosk' },
-      { pos: new THREE.Vector3(25, 0.35, -30), kind: 'kiosk' },
-      { pos: new THREE.Vector3(-28, 0.35, 2), kind: 'relay' },
-      { pos: new THREE.Vector3(28, 0.35, 2), kind: 'relay' },
-      { pos: new THREE.Vector3(-19, 0.35, 24), kind: 'billboard' },
-      { pos: new THREE.Vector3(19, 0.35, 24), kind: 'billboard' },
+      { pos: new THREE.Vector3(-25, 0.35, -30), kind: 'kiosk', fixture: map },
+      { pos: new THREE.Vector3(25, 0.35, -30), kind: 'kiosk', fixture: map },
+      { pos: new THREE.Vector3(-28, 0.35, 2), kind: 'relay', fixture: beacon },
+      { pos: new THREE.Vector3(28, 0.35, 2), kind: 'relay', fixture: beacon },
+      { pos: new THREE.Vector3(-19.35, 0.35, 22.5), kind: 'billboard', fixture: map },
+      { pos: new THREE.Vector3(19.35, 0.35, 22.5), kind: 'billboard', fixture: map },
     ];
     for (const s of plazaSpots) anchors.push(s);
 
@@ -101,18 +103,21 @@ export class DestructibleManager {
 
     for (const pos of facadeAnchors) anchors.push({ pos, kind: 'facade' });
     for (let i = 0; i < anchors.length; i++) {
-      this._createProp(anchors[i].pos, anchors[i].kind, i);
+      this._createProp(anchors[i].pos, anchors[i].kind, i, anchors[i].fixture);
     }
   }
 
-  _createProp(basePos, kind, index) {
+  _createProp(basePos, kind, index, fixture) {
     const grp = new THREE.Group();
     grp.position.copy(basePos);
     let w = 2.6;
     let h = 2.2;
     let d = 2.2;
 
-    if (kind === 'facade') {
+    if (fixture) {
+      [w,h,d] = kind === 'relay' ? [1.6,4.6,1.6] : [3.4,3.2,1.2];
+      grp.add(fixture.clone());
+    } else if (kind === 'facade') {
       w = 7.2; h = 4; d = 0.34;
       const frame = new THREE.Mesh(this._geos.box, this._mats.trim);
       frame.scale.set(w, h, d);

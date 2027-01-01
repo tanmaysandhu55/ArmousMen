@@ -82,7 +82,7 @@ export function createStage(renderer,quality){
     renderer,scene,camera,u,quality,shapes:[],screen,
     solid(x,y,z,w,h,d,options){ stage.shapes.push({x,y,z,w,h,d,...options}); },
     contact(x,y,z,w,d,strength){shade.spot(x,y,z,w,d,strength,0xffffff);},
-    light(x,y,z,r,color,power){if(y<10) lights.spot(x,.052,z,r*.45,r*.45,power,color);},
+    light(x,y,z,r,color,power,floorY=.052){if(y<10) lights.spot(x,floorY,z,r*.45,r*.45,power,color);},
     material(options){return cityMaterial(stage,options);},
     finish(){shade.finish();lights.finish();},
     tick(callback){ ticks.push(callback); },

@@ -4,6 +4,8 @@ import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { streetLife } from './src/arcCity/streetLife.js';
 import { traffic } from './src/arcCity/mobility.js';
+import { paveCourt } from './src/arcCity/court.js';
+import { DestructibleManager } from './src/game/destructibles.js';
 import { Batch } from './src/arcCity/geometry.js';
 import { buildArcSpireAndPlaza } from './src/arcCity/spire.js';
 import { buildDowntownTowers } from './src/arcCity/towers.js';
@@ -23,7 +25,7 @@ const ctx = {
   scene,
   tick() {},
   contact() {},
-  light(x, y, z, radius, color) { lamps.push({x, y, z, radius, color}); },
+  light(x, y, z, radius, color, power, floorY) { lamps.push({x, y, z, radius, color, floorY}); },
   solid(x, y, z, w, h, d, options) {
     shapes.push({ x, y, z, w, h, d, ...options });
   },
@@ -446,5 +448,53 @@ test('walkers clear storefront columns, platform posts and kiosks along their en
       Math.abs(s.z - p.z) < s.d / 2 + 0.30 &&
       s.x + s.w / 2 > p.left - 0.32 && s.x - s.w / 2 < p.right + 0.32);
     assert.ok(!hit, `Path z=${p.z} intersects ${hit?.x}, ${hit?.z}`);
+  }
+});
+
+test('court paving covers the whole raised deck at the collision height', () => {
+  const deck = shapes.find(s => s.w === 72 && s.d === 76 && s.tag === 'ground');
+  const top = deck.y + deck.h/2;
+  const b = new Batch();
+  paveCourt(b,top);
+  const g = b.geometry(), p = g.attributes.position;
+  const a = new T.Vector3(), u = new T.Vector3(), v = new T.Vector3();
+  let area = 0;
+  for (let i=0; i<g.index.count; i+=3) {
+    a.fromBufferAttribute(p,g.index.getX(i));
+    u.fromBufferAttribute(p,g.index.getX(i+1)).sub(a);
+    v.fromBufferAttribute(p,g.index.getX(i+2)).sub(a);
+    const projected = u.cross(v).y/2;
+    if (!projected) continue;
+    assert.ok(projected > 0 && Math.abs(a.y-top) < 1e-6);
+    area += projected;
+  }
+  assert.ok(Math.abs(area - deck.w*deck.d) < 0.001);
+  const pools = lamps.filter(l => l.floorY > top && l.floorY < top+0.025);
+  assert.ok(pools.some(l => l.z < -30));
+  for (const x of [-21,21]) assert.ok(pools.some(l => l.x === x));
+  g.dispose();
+});
+
+test('both faces of the new directories clear passing pedestrians and rebuild together', () => {
+  const scene = new T.Scene();
+  const { people } = streetLife(scene, new T.PerspectiveCamera());
+  const mgr = new DestructibleManager(scene);
+  mgr.populateArcCity();
+  for (const p of people.filter(p => p.deck === 0.35)) {
+    for (const {pos,size} of mgr.props) {
+      assert.ok(pos.x + size.x/2 < p.left-0.32 || pos.x - size.x/2 > p.right+0.32 ||
+        Math.abs(pos.z-p.z) > size.z/2+0.32, 'blocked walk at z=' + p.z);
+    }
+  }
+  const maps = mgr.props.filter(p => p.kind !== 'relay');
+  assert.equal(maps.length,4);
+  for (const p of maps) {
+    const bounds = new T.Box3().setFromObject(p.mesh);
+    assert.ok(bounds.getSize(new T.Vector3()).distanceTo(p.size) < 0.01);
+    assert.equal(mgr.shatterAt(p.center, 1),1);
+    assert.equal(p.mesh.visible,false);
+    assert.equal(mgr.rebuildAll(),1);
+    mgr.update(1);
+    assert.ok(p.mesh.visible && p.mesh.scale.y === 1);
   }
 });
