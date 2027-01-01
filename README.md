@@ -10,10 +10,15 @@ for the regression suite and `npm run build` for a release in `dist/`.
 ## Portfolio routes
 
 The home page offers a quick portfolio and résumé without loading the 3D city.
-Choose Follow the suit (`?mode=tour`) to fly from Arc Plaza to the Experience
-and Projects galleries, across three rooftop demos, back to Skills and home
-to the contact links. Each gallery tab opens automatically with time to read.
-The tour waits at the final stop until you leave or replay.
+Choose Follow the suit (`?mode=tour`) for 17 stops. The flight visits the
+Experience gallery, Server Operations Centre, Projects gallery, three project
+rooftops, Skills gallery and University Campus. Each tab opens automatically.
+The tour waits at the Communication Tower until you leave or replay.
+
+During free flight, press E and use the City directory to preview, track or
+land at any of the six rooftop destinations. The server lab simulates three
+32-slot racks locally. The tower prepares a draft in the visitor’s email app.
+The site does not submit messages or save draft text to storage.
 
 Select a section or tab, use the left and right arrows to skip, or press P to
 pause. Adjusting a demo slider pauses the tour. Reduced motion starts paused

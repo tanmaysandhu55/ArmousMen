@@ -23,7 +23,7 @@ test('every HQ tab gets its own stop with the original text and tools',()=>{
 });
 
 test('all three rooftop previews use valid input steps and reach their endpoints',()=>{
-  const projects = stops.filter(s=>s.site!==undefined);
+  const projects = stops.filter(s=>s.site!==undefined && s.site<districts.length);
   assert.equal(projects.length,districts.length);
   for (const [i,{min,max}] of districts.entries()) {
     assert.equal(projects[i].site,i);
@@ -50,9 +50,9 @@ const launch = new Vector3(0,.715,16);
 const points = makeRoute(launch,sites);
 const route = stops.map((stop,i)=>({...stop,position:points[i]}));
 
-test('guided flights and chapter shortcuts clear the city and return to the launch deck',()=>{
+test('guided flights and chapter shortcuts clear the city including the new districts',()=>{
   assert.deepEqual(points[0],launch);
-  assert.deepEqual(points.at(-1),launch);
+  assert.equal(sites[stops.at(-1).site].name,'Communication Tower');
   const hull = buildings.map(box=>box.clone().expandByVector(new Vector3(.65,0,.65)));
   const p = new Vector3();
   for(const from of route) for(const to of route) {
@@ -103,3 +103,23 @@ for (const [fullWidth,fullHeight,left,top,width,height] of [
     }
   });
 }
+
+test('all landmark pages join the flight, with the contact tower last',()=>{
+  for(const [i,site] of sites.entries()) {
+    if (!site.pages) continue;
+    const visits=stops.filter(s=>s.site===i);
+    assert.deepEqual(visits.map(s=>s.label),site.pages.map(p=>p.label));
+    assert.ok(visits.every(s=>s.group===site.category));
+  }
+  assert.equal(stops.length,17);
+  assert.ok(stops.at(-1).contact);
+});
+
+test('email draft preserves punctuation, newlines and Unicode in the message body',async()=>{
+  const { mailDraft }=await import('./src/portfolio/contact.js');
+  const subject='Project #3 + R&D', body='Hi Tanmay,\nA test? &bcc=example@example.org — thanks';
+  const link=new URL(mailDraft('test@example.org',subject,body));
+  assert.equal(link.protocol,'mailto:');
+  assert.equal(link.pathname,'test@example.org');
+  assert.deepEqual([...link.searchParams],[['subject',subject],['body',body]]);
+});

@@ -39,7 +39,7 @@
   border:1px solid #ffffff40; padding:7px 14px; border-radius:5px; font-variant-numeric:tabular-nums;
 }
 #guided-tour footer {padding:12px 0 3vh}
-#guided-tour nav {display:grid;grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px}
+#guided-tour nav {display:grid;grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px}
 #guided-tour nav button {
   font-size:14px; padding:12px 0; text-align:left; color:#d1dce6;
   background:linear-gradient(to right,var(--tone) var(--played),#ffffff48 var(--played)) top / 100% 3px no-repeat;

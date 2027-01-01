@@ -1,3 +1,4 @@
+import { landmarks } from './landmarks.js';
 import * as T from 'three';
 import { Batch } from '../arcCity/geometry.js';
 import { band, TAU } from '../arcCity/metalwork.js';
@@ -32,11 +33,13 @@ export const districts = [
   },
 ];
 
+export const destinations = [...districts,...landmarks];
+
 export function locateSites(pads) {
-  return districts.map((district,index) => {
+  return destinations.map((district,index) => {
     const pad = pads.find(p => Math.hypot(p.x-district.x,p.z-district.z)<1);
     if (!pad) throw new Error('Missing landing pad at '+district.name);
-    return { ...district, project:exhibits[PROJECTS].items[index].label, pad, value:district.initial };
+    return { ...district, project:district.project ?? exhibits[PROJECTS].items[index].label, pad, value:district.initial };
   });
 }
 

@@ -1,3 +1,4 @@
+import { createContact } from './contact.js';
 import * as T from 'three';
 import { buildDistricts, inRange, scores } from './districts.js';
 import './tour.css';
@@ -11,7 +12,7 @@ export function createTour(city,player,guide,dialog) {
   guide.append(marker);
   const tracker = document.createElement('button');
   tracker.id = 'route-button';
-  tracker.title = 'Cycle project waypoints';
+  tracker.title = 'Cycle city destinations';
   guide.append(tracker);
   const flightHints = guide.querySelector('p');
   const controls = flightHints.textContent;
@@ -19,12 +20,21 @@ export function createTour(city,player,guide,dialog) {
   const panel = document.createElement('div');
   panel.id = 'roof-demo';
   panel.innerHTML = `
+    <div class="landmark-tabs" role="group"></div>
     <p></p>
+    <div class="landmark-tools"></div>
     <label for="demo-input"></label> <output for="demo-input"></output>
     <input id="demo-input" type="range" min="0" step="1">
     <div class="sample"></div>
     <div class="demo-travel"><button>Track in flight</button><button>Land here</button></div>`;
   dialog.querySelector('section a').before(panel);
+  const tabs = panel.querySelector('.landmark-tabs');
+  const tools = panel.querySelector('.landmark-tools');
+  const draft = createContact();
+  const more = document.createElement('a');
+  more.target='_blank';
+  more.rel='noopener';
+  panel.querySelector('.demo-travel').before(more,draft);
   const input = panel.querySelector('input');
   const [track,land] = panel.querySelectorAll('button');
   const output = panel.querySelector('output');
@@ -37,7 +47,7 @@ export function createTour(city,player,guide,dialog) {
   function setRoute(index) {
     route = index;
     marker.hidden = index < 0;
-    tracker.textContent = (index < 0 ? 'Project routes' : sites[index].project) + ' · M';
+    tracker.textContent = (index < 0 ? 'City routes' : sites[index].project) + ' · M';
     tracker.style.setProperty('--route',sites[index]?.color || '#ffcc89');
     lastDistance = undefined;
   }
@@ -68,12 +78,38 @@ export function createTour(city,player,guide,dialog) {
     dialog.classList.toggle('show-demo',!!active);
     if (!active) return;
     dialog.style.setProperty('--accent',active.color);
-    dialog.querySelector('h3').textContent = active.title;
-    panel.querySelector('p').textContent = active.description;
+    function selectPage(i) {
+      const page = active.pages?.[i];
+      dialog.querySelector('h3').textContent = page?.title ?? active.title;
+      panel.querySelector('p').textContent = page?.text ?? active.description;
+      tools.textContent = page?.tools.join(' · ') ?? '';
+      draft.hidden = !page?.contact;
+      more.hidden = !page?.link;
+      if (page?.link) {
+        more.href=page.link;
+        more.textContent=page.action+' ↗';
+      }
+      Array.from(tabs.children).forEach((button,k)=>button.setAttribute('aria-pressed',k===i));
+    }
+    tabs.replaceChildren();
+    tabs.hidden = !(active.pages?.length>1);
+    if (!tabs.hidden) {
+      tabs.setAttribute('aria-label',active.name);
+      active.pages.forEach((page,i)=>{
+        const button=document.createElement('button');
+        button.textContent=page.label;
+        button.onclick=()=>selectPage(i);
+        tabs.append(button);
+      });
+    }
+    selectPage(0);
+    panel.querySelector('label').hidden = output.hidden = input.hidden = !active.read;
     panel.querySelector('label').textContent = active.label;
-    input.min=active.min;
-    input.max=active.max;
-    input.value=active.value;
+    if (active.read) {
+      input.min=active.min;
+      input.max=active.max;
+      input.value=active.value;
+    }
     sample.replaceChildren();
     if (index===2) {
       for(const runs of scores) {
@@ -84,7 +120,7 @@ export function createTour(city,player,guide,dialog) {
     }
     track.disabled = index===nearby;
     track.textContent = track.disabled ? 'On site' : 'Track in flight';
-    change();
+    if (active.read) change();
   }
 
   function exit() {
@@ -117,7 +153,7 @@ export function createTour(city,player,guide,dialog) {
         nearby=i;
         if (!visited.has(i)) {
           visited.add(i);
-          flightHints.textContent = 'Rooftops visited ' + visited.size + '/3 · ' + controls;
+          flightHints.textContent = 'Rooftops visited ' + visited.size + '/' + sites.length + ' · ' + controls;
         }
         if (route===i) setRoute(-1);
       }

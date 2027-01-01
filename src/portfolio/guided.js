@@ -1,5 +1,7 @@
 import { groups, stops, makeRoute, flightPath, readingTime, sampleValue } from './itinerary.js';
 import { createPilot } from './pilot.js';
+import { createContact } from './contact.js';
+import { districts } from './districts.js';
 import { PROJECTS } from './exhibits.js';
 import './guided.css';
 
@@ -39,6 +41,8 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
   const play = find('.play'), next = find('.next'), prev = find('.prev'), tabs = find('.tabs');
   const flying = find('.enroute'), count = find('.count');
   const adjust = find('.adjust'), slider = adjust.querySelector('input');
+  const draft = createContact(()=>{if (!ended) setPaused(true);});
+  find('.reach').before(draft);
   const contact = document.querySelector('#profile .contacts');
   find('.fly').before(contact.querySelector('[download]').cloneNode(true));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -71,6 +75,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
     find('h1').textContent = stop.title;
     find('strong').textContent = stop.tools?.join(' · ') || '';
     find('p').textContent = stop.text;
+    draft.hidden = !stop.contact;
     const reach = find('.reach');
     reach.hidden = index!==route.length-1 && !stop.link;
     if (stop.link) {
@@ -80,7 +85,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
       link.target = '_blank';
       link.rel = 'noopener';
       reach.replaceChildren(link);
-    } else if (!reach.hidden) reach.replaceChildren(...Array.from(contact.children,el=>el.cloneNode(true)));
+    } else if (!reach.hidden) reach.replaceChildren(...Array.from(contact.querySelectorAll('a:not([href^="mailto:"])'),el=>el.cloneNode(true)));
     tabs.setAttribute('aria-label',stop.group);
     const items = route.filter(s=>s.group===stop.group);
     tabs.hidden = items.length===1;
@@ -97,9 +102,9 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
       step.style.setProperty('--played',i<group ? '100%' : '0%');
     });
     if (stop.bay===PROJECTS) headquarters.showProject(stop.tab);
-    if (stop.site!==undefined) headquarters.showProject(stop.site);
+    if (stop.site<districts.length) headquarters.showProject(stop.site);
     panel.scrollTop = 0;
-    reading.hidden = adjust.hidden = stop.site===undefined;
+    reading.hidden = adjust.hidden = !sites[stop.site]?.read;
     if (!adjust.hidden) {
       const site = sites[stop.site];
       adjust.querySelector('span').textContent = site.label;
@@ -172,6 +177,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
     if (e.target.closest('a')) setPaused(true);
   });
   dialog.addEventListener('keydown',e=>{
+    if (draft.contains(e.target)) return;
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
     if (e.target===slider && e.key.startsWith('Arrow')) return;
     if (e.key==='ArrowLeft') prev.click();
@@ -228,11 +234,11 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
     pose = pilot(motion,stop,stop.position,leg,bounds,reduced.matches);
     for (const [i,site] of sites.entries()) {
       site.group.visible = site.projection.visible = site.pad.distanceToSquared(player.position)<140**2;
-      const showing = !leg && i===stop.site;
+      const showing = !leg && i===stop.site && !!site.read;
       const value = showing ? override ?? sampleValue(i,reduced.matches ? .6 : progress) : site.value;
       if (site.group.visible) site.animate(motion,value);
       if (showing && lastValue!==value) {
-        reading.textContent = (i===2 ? value+' innings' : site.label)+' · '+site.read(value);
+        reading.textContent = site.pages ? site.read(value) : (i===2 ? value+' innings' : site.label)+' · '+site.read(value);
         slider.value = value;
         slider.setAttribute('aria-valuetext',reading.textContent);
         lastValue = value;

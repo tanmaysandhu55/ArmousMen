@@ -1,11 +1,17 @@
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 import { exhibits, PROJECTS, WALL } from './exhibits.js';
-import { districts } from './districts.js';
+import { districts, destinations } from './districts.js';
 
 const gallery = bay => exhibits[bay].items.map((item,tab) => ({
   group:exhibits[bay].name, bay, tab, ...item, accent:exhibits[bay].accent,
   location:exhibits[bay].title,
 }));
+
+function landmark(group) {
+  const site = destinations.findIndex(d=>d.category===group);
+  const place = destinations[site];
+  return place.pages.map(page=>({...page,group,site,location:place.name,accent:place.color}));
+}
 
 // Use the same labels, copy, links and order as the interactive gallery.
 export const stops = [
@@ -14,17 +20,13 @@ export const stops = [
     text:'I study computer applications at Jaypee Institute of Information Technology in Noida. Follow me to Arc Spire and the rooftops to see what I build.',
     tools:['BCA · Class of 2028'],
   },
-  ...gallery(0), ...gallery(PROJECTS),
+  ...gallery(0), ...landmark('Experience'), ...gallery(PROJECTS),
   ...districts.map((site,i) => ({
     group:'Rooftops', site:i, label:exhibits[PROJECTS].items[i].label,
     location:site.name, title:site.title, accent:site.color, text:site.description,
   })),
   ...gallery(2),
-  {
-    group:'Contact', location:'Arc Plaza', label:'Contact', title:'Get in touch',
-    text:'Have a project or role in mind? Email me or take a look at my work on GitHub.',
-    tools:['Tanmay Sandhu · BCA 2028'],
-  },
+  ...landmark('Education'), ...landmark('Contact'),
 ];
 export const groups = [...new Set(stops.map(s=>s.group))];
 
@@ -33,7 +35,7 @@ export function readingTime(stop) {
 }
 
 export function sampleValue(index,t) {
-  const {min,max} = districts[index];
+  const {min,max} = destinations[index];
   return Math.round(min+(max-min)*MathUtils.smoothstep(t,.05,.85));
 }
 
@@ -52,12 +54,15 @@ export function makeRoute(launch,sites) {
 // east avenue to the harbour. The tall waterfront tower sits east of the IPL pad.
 const corridors = {
   'Plaza/Experience': [[0,6,13],[-8,12,4],[-14,13,-11],[-14,10,-22]],
+  'Experience/Server Operations Centre': [[-23,18,-23],[-43,32,-6],[-52,39,22],[-70,37,48],[-81,32,54]],
+  'Server Operations Centre/Projects': [[-80,33,52],[-67,42,24],[-40,32,11],[-17,22,-8],[-9,13,-23]],
   'Experience/Projects': [[-7,8.7,-26]],
   'Projects/West Foundry': [[-10,12,-26],[-26,25,-21],[-46,40,-10],[-69,45,-7],[-82,42,-7]],
   'West Foundry/East Design Lab': [[-82,44,0],[-58,48,15],[0,34,15],[53,43,13],[78,40,3]],
   'East Design Lab/South Pavilion': [[80,39,4],[60,43,19],[52,34,49],[43,38,68],[0,48,69],[-24,48,83]],
   'South Pavilion/Skills': [[-34,48,91],[-48,44,66],[-41,41,34],[-15,39,14],[13,31,2],[16,18,-15],[12,11,-24]],
-  'Skills/Contact': [[12,11,-22],[13,14,-8],[8,10,5],[0,6,13]],
+  'Skills/University Campus': [[13,15,-20],[31,28,-7],[52,39,16],[66,37,42],[78,32,54]],
+  'University Campus/Communication Tower': [[78,32,55],[57,42,63],[20,46,65],[-15,40,62],[-24,34,55]],
 };
 
 const key = stop => stop.site===undefined ? stop.group : stop.location;

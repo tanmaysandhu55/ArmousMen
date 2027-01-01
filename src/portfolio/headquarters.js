@@ -36,6 +36,7 @@ export function createHeadquarters(city, player, suspendFlight) {
         <button class="demo-launch">View rooftop demo ↗</button>
         <a target="_blank" rel="noopener"></a>
       </section>
+      <label class="city-directory">City directory<select><option value="">Choose a destination</option></select></label>
       <footer><a href="./Tanmay-Sandhu-Resume.pdf" download>Résumé ↓</a>
         <a href="https://github.com/tanmaysandhu55" target="_blank" rel="noopener">GitHub ↗</a>
         <a href="mailto:tanmaysandhu55@gmail.com">Email ↗</a></footer>
@@ -53,17 +54,29 @@ export function createHeadquarters(city, player, suspendFlight) {
   const saved = camera.clone(false);
   const tour = createTour(city,player,guide,dialog);
   const demo = find('.demo-launch');
-  function startDemo() {
-    const index = selected[PROJECTS];
+  const directory = find('.city-directory select');
+  tour.sites.forEach((site,i)=>directory.add(new Option(site.name,String(i))));
+  directory.onchange = ()=>{
+    if (directory.value==='') return;
+    const index = Number(directory.value);
+    if (!tour.sites[index].pages) selected[PROJECTS]=index;
+    startDemo(index);
+  };
+  function startDemo(index = selected[PROJECTS]) {
+    const site = tour.sites[index];
+    directory.value=String(index);
     tour.show(index);
     find('.hq-caption').textContent = tour.sites[index].name;
     find('h2').textContent = tour.sites[index].project;
-    find('.hq-subtitle').textContent = 'Rooftop demo';
+    find('.hq-subtitle').textContent = site.category ? '' : 'Rooftop demo';
+    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',exhibits[i].name===(site.category ?? 'Projects')));
     find('article').scrollTop = 0;
     reframe();
-    find('#demo-input').focus({preventScroll:true});
+    const control = find('#demo-input:not([hidden])') ||
+      find('.landmark-tabs button') || find('.tower-message:not([hidden]) a') || directory;
+    control.focus({preventScroll:true});
   }
-  demo.addEventListener('click',startDemo);
+  demo.addEventListener('click',()=>startDemo());
 
   function pick(i) {
     demo.hidden = current !== PROJECTS;
@@ -77,7 +90,7 @@ export function createHeadquarters(city, player, suspendFlight) {
       li.textContent = label;
       return li;
     }));
-    const link = find('section a');
+    const link = find('section > a');
     link.hidden = !item.link;
     if (item.link) {
       link.href = item.link;
@@ -99,6 +112,7 @@ export function createHeadquarters(city, player, suspendFlight) {
     const bay = exhibits[i];
     initial ||= tour.active;
     tour.show(-1);
+    directory.value='';
     fromX = initial ? bay.x : camera.position.x;
     progress = initial || reducedMotion.matches ? 1 : 0;
     current = i;
@@ -121,9 +135,9 @@ export function createHeadquarters(city, player, suspendFlight) {
     guide.hidden = true;
     dialog.showModal();
     if (tour.nearby >= 0) {
-      selected[PROJECTS] = tour.nearby;
+      if (!tour.sites[tour.nearby].pages) selected[PROJECTS] = tour.nearby;
       selectBay(PROJECTS,true);
-      startDemo();
+      startDemo(tour.nearby);
     } else {
       selectBay(nearby === -1 ? current : nearby,true);
       tabs[current].focus();
@@ -133,7 +147,7 @@ export function createHeadquarters(city, player, suspendFlight) {
   }
   visit.addEventListener('click',open);
   dialog.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.target.type === 'range') return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input,textarea,select')) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       selectBay((current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
@@ -166,7 +180,7 @@ export function createHeadquarters(city, player, suspendFlight) {
       const next = nearbyExhibit(p);
       if (next === nearby && previous === tour.nearby) return;
       nearby = next;
-      prompt.textContent = tour.nearby >= 0 ? tour.sites[tour.nearby].project + ' demo'
+      prompt.textContent = tour.nearby >= 0 ? 'View ' + tour.sites[tour.nearby].project
         : nearby === -1 ? 'Visit Arc Spire' : 'View ' + exhibits[nearby].name;
     },
     render(dt, elapsed) {
