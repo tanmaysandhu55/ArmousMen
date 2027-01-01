@@ -311,6 +311,7 @@ const profile = document.getElementById('profile');
 const guide = document.getElementById('flight-guide');
 let exploring = false;
 let advanceOpening;
+let guidedTour;
 let headquarters;
 // Game State: 'opening' | 'menu' | 'playing' | 'gameover'
 let gameState = 'menu';
@@ -1432,6 +1433,10 @@ function animate() {
   if (!city || !player) return;
   const rawDt = clock.getDelta();
   if (profile.open) return;
+  if (guidedTour) {
+    guidedTour(rawDt);
+    return;
+  }
   if (headquarters?.active) {
     headquarters.render(rawDt,elapsed);
     return;
@@ -1678,7 +1683,7 @@ function animate() {
 let vanguard;
 
 export async function boot(mode, report) {
-  exploring = mode === 'explore';
+  exploring = mode === 'explore' || mode === 'tour';
   app.classList.toggle('exploring', exploring);
   app.hidden = false;
   menuOverlay.classList.toggle('hidden', exploring);
@@ -1759,7 +1764,22 @@ export async function boot(mode, report) {
       camera.position.copy(hallOfArmor.launchPoint).add(new THREE.Vector3(1.75,2.59,5.26));
       camera.lookAt(player.position.x,player.position.y+2.76,player.position.z-13.95);
     };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+    if (mode === 'tour') {
+      const { startGuidedTour } = await import('./portfolio/guided.js');
+      gameState = 'opening';
+      waveBanner.classList.add('hidden');
+      guidedTour = startGuidedTour({
+        city, player, hangar, hall: hallOfArmor, selectedId, sites: headquarters.sites,
+        finish() {
+          guidedTour = null;
+          const url = new URL(location.href);
+          url.searchParams.set('mode','explore');
+          history.replaceState(history.state,'',url);
+          document.title = 'Arc City — Free flight';
+          finish();
+        },
+      });
+    } else if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
     else {
       gameState = 'opening';
       advanceOpening = startOpening({camera,player,hall:hallOfArmor,hangar,finish});

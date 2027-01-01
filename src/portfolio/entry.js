@@ -5,11 +5,12 @@ const profile = document.querySelector('#profile');
 for (const button of document.querySelectorAll('#arrival [data-profile], #loading-city [data-profile]')) {
   button.addEventListener('click', () => profile.showModal());
 }
-if (mode === 'explore' || mode === 'combat') {
+if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
   const loading = document.querySelector('#loading-city');
   document.querySelector('#arrival').hidden = true;
   loading.hidden = false;
-  document.title = mode === 'combat' ? 'Iron Men — Dusk Skyline Defense' : 'Arc City — Free flight';
+  document.title = mode === 'combat' ? 'Iron Men — Dusk Skyline Defense'
+    : mode === 'tour' ? 'Tanmay Sandhu — Guided tour' : 'Arc City — Free flight';
   const progress = loading.querySelector('progress');
   const status = loading.querySelector('strong');
   const report = value => {
