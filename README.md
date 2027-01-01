@@ -27,6 +27,16 @@ suit’s current location without reloading the city. Press E for the gallery,
 M for rooftop routes and I for the quick portfolio. Direct links to free flight
 and combat use `?mode=explore` and `?mode=combat` respectively.
 
+### Ask AURA
+
+Select AURA or press `/` during the guided tour, free flight or a gallery visit.
+The city pauses while the guide is open. Ask "What did Tanmay build?", then
+"Show me FloorPlan3D" and "Can I try the demo?" Select a result to visit its
+tab or rooftop. Press Escape to return without changing destinations.
+
+AURA matches questions to the portfolio and its city directory locally.
+It uses no API key and stores no conversation history across page loads.
+
 ## Exploring Arc City
 
 Follow the two avenues at x = ±110 or the harbour to spot commuter shuttles.

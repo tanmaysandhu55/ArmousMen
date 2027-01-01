@@ -72,7 +72,7 @@ export function createTour(city,player,guide,dialog) {
     dialog.close();
   });
 
-  function show(index) {
+  function show(index,pageIndex=0) {
     active = sites[index];
     dialog.classList.toggle('show-demo',!!active);
     if (!active) return;
@@ -100,7 +100,7 @@ export function createTour(city,player,guide,dialog) {
         tabs.append(button);
       });
     }
-    selectPage(0);
+    selectPage(pageIndex);
     panel.querySelector('label').hidden = output.hidden = input.hidden = !active.read;
     panel.querySelector('label').textContent = active.label;
     if (active.read) {

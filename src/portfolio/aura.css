@@ -1,0 +1,86 @@
+:is(#flight-guide,#guided-tour,#spire-hq) button.ask-aura {
+  display:inline-flex;align-items:center;gap:7px;color:var(--gold);
+  font:700 14px/1 var(--sans);letter-spacing:.055em;min-height:40px;
+}
+:is(#flight-guide,#guided-tour,#spire-hq) button.ask-aura:hover {color:white}
+:is(#flight-guide,#guided-tour,#spire-hq) .ask-aura svg {width:27px}
+#flight-guide button.ask-aura {
+  position:absolute;left:18px;bottom:18px;padding:8px 14px;pointer-events:auto;background:#080d20df;
+}
+#guided-tour header .ask-aura {text-shadow:0 2px 5px #070919}
+#spire-hq header .ask-aura {font-size:13px}
+@media(max-width:560px) {
+  #guided-tour header .ask-aura {font-size:12px;gap:4px}
+  #guided-tour header .ask-aura svg,#spire-hq header .ask-aura svg {width:21px}
+  #guided-tour header:has(.ask-aura) {gap:10px}
+  #guided-tour header .ask-aura svg {display:none}
+  #flight-guide button.ask-aura {bottom:auto;left:auto;right:12px;top:76px;padding:7px 9px;font-size:12px}
+  #spire-hq header kbd {display:none}
+}
+@media(max-width:365px) {
+  #guided-tour header:has(.ask-aura)>a:first-child {font-size:0;gap:0}
+  #flight-guide button.ask-aura {top:132px}
+  #spire-hq header strong {font-size:17px}
+}
+
+#aura {
+  --pad:clamp(20px,2.4vw,40px);
+  --line:#c5d0f333;
+  position:fixed;inset:0 0 0 auto;margin:0;
+  width:min(456px,100vw);height:100dvh;max-width:none;max-height:none;
+  background:linear-gradient(145deg,#17223af7,#090e20 64%);color:#fffaf2;
+  border:0;border-left:1px solid var(--line);padding:0 var(--pad);
+  font:16px/1.5 var(--sans);color-scheme:dark;user-select:text;
+  grid-template-rows:auto minmax(0,1fr) auto;
+}
+#aura[open] {display:grid}
+#aura::backdrop {background:linear-gradient(90deg,#02051c40,#05091da8)}
+#aura button,#aura a {
+  font:inherit;font-weight:600;border:0;color:inherit;background:none;cursor:pointer;
+}
+#aura :focus-visible {outline:2px solid var(--gold);outline-offset:-2px}
+#aura header {display:flex;gap:14px;align-items:center;padding-block:clamp(14px,4vh,38px);border-bottom:1px solid var(--line)}
+#aura header svg {width:56px;color:var(--gold)}
+#aura h2 {font-size:24px;letter-spacing:.12em;line-height:1.1}
+#aura small {color:#c3cadb;font-size:14px}
+#aura .close {margin-left:auto;font-size:30px;font-weight:400;width:42px;line-height:42px}
+#aura button:hover,#aura a:hover {color:var(--gold)}
+#aura .answers {overflow:auto;padding:clamp(16px,5vh,60px) 0 22px;scrollbar-width:thin;overflow-wrap:anywhere;overscroll-behavior:contain}
+#aura h3 {font-size:clamp(26px,3.8vh,36px);line-height:1.1;letter-spacing:-.045em;margin-bottom:24px;text-wrap:balance}
+#aura .answers small {display:block;margin-bottom:6px;color:var(--gold)}
+#aura p {margin-bottom:20px;color:#e6eaf4;line-height:1.6}
+#aura .answers button {
+  display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;
+  padding:15px 2px;gap:16px;border-bottom:1px solid var(--line);
+}
+#aura .answers button:after {content:'\2192';font:21px var(--sans);color:var(--gold)}
+#aura .answers .back {font-size:14px;color:var(--gold);padding:0 0 20px;border:none;justify-content:flex-start;gap:8px}
+#aura .back:before {content:'\2190'}
+#aura .answers .back:after {display:none}
+#aura a {display:inline-block;color:var(--gold);margin:0 18px 12px 0;text-underline-offset:4px}
+#aura form {border-top:1px solid var(--line);padding:20px 0 max(20px,env(safe-area-inset-bottom))}
+#aura form label {font-size:14px;font-weight:bold}
+#aura form div {display:flex;margin:8px 0 12px;border:1px solid #bbcded88}
+#aura form input {flex:1;min-width:0;color:white;border:0;background:#060a16;padding:12px;font:inherit;user-select:text}
+#aura form input::placeholder {color:#abb2c5}
+#aura form button {width:50px;background:var(--gold);color:var(--night);font-size:24px}
+#aura form button:hover,#aura form button:focus-visible {background:white;color:var(--night)}
+#aura form small {display:block;font-size:13px}
+@media(prefers-reduced-motion:no-preference) {
+  #aura[open] {animation:aura-open .28s ease-out}
+  #aura[open] header circle {transform-origin:center;animation:aura-rotate 24s linear infinite}
+  #aura .answers button:after {transition:transform .2s}
+  #aura .answers button:hover:after {transform:translateX(-5px)}
+}
+@keyframes aura-open {from {opacity:0;transform:translateX(32px)}}
+@keyframes aura-rotate {to {transform:rotate(1turn)}}
+@media(max-height:600px) {
+  #aura header {padding-block:8px}
+  #aura header svg {width:36px}
+  #aura header small,#aura form small {display:none}
+  #aura form {padding-block:8px}
+  #aura form div {margin:4px 0}
+  #aura .answers {padding-block:14px}
+  #aura .answers button {padding:9px 0}
+  #aura h3 {margin-bottom:12px;font-size:23px}
+}

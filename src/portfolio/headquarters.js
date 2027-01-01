@@ -1,5 +1,6 @@
 import { exhibits, frameExhibit, nearbyExhibit, PROJECTS } from './exhibits.js';
 import { mountMurals } from './murals.js';
+import { createAura } from './aura.js';
 import { createTour } from './tour.js';
 import './headquarters.css';
 
@@ -14,6 +15,7 @@ export function createHeadquarters(city, player, suspendFlight) {
   const { camera } = city;
   const murals = mountMurals(city.scene);
   const guide = document.querySelector('#flight-guide');
+  const aura = createAura(suspendFlight);
   const visit = guide.querySelector('#visit-hq');
   const prompt = visit.querySelector('span');
   const dialog = document.createElement('dialog');
@@ -62,10 +64,10 @@ export function createHeadquarters(city, player, suspendFlight) {
     if (!tour.sites[index].pages) selected[PROJECTS]=index;
     startDemo(index);
   };
-  function startDemo(index = selected[PROJECTS]) {
+  function startDemo(index = selected[PROJECTS], page = 0) {
     const site = tour.sites[index];
     directory.value=String(index);
-    tour.show(index);
+    tour.show(index,page);
     find('.hq-caption').textContent = tour.sites[index].name;
     find('h2').textContent = tour.sites[index].project;
     find('.hq-subtitle').textContent = site.category ? '' : 'Rooftop demo';
@@ -73,7 +75,7 @@ export function createHeadquarters(city, player, suspendFlight) {
     find('article').scrollTop = 0;
     reframe();
     const control = find('#demo-input:not([hidden])') ||
-      find('.landmark-tabs button') || find('.tower-message:not([hidden]) a') || directory;
+      find('.landmark-tabs button[aria-pressed=true]') || find('.tower-message:not([hidden]) a') || directory;
     control.focus({preventScroll:true});
   }
   demo.addEventListener('click',()=>startDemo());
@@ -127,13 +129,15 @@ export function createHeadquarters(city, player, suspendFlight) {
     reframe();
   }
 
-  function open() {
+  function open(stop) {
     if (dialog.open || guide.hidden) return;
     suspendFlight();
     saved.copy(camera,false);
     guide.hidden = true;
     dialog.showModal();
-    if (tour.nearby >= 0) {
+    if (stop) {
+      showStop(stop);
+    } else if (tour.nearby >= 0) {
       if (!tour.sites[tour.nearby].pages) selected[PROJECTS] = tour.nearby;
       selectBay(PROJECTS,true);
       startDemo(tour.nearby);
@@ -144,7 +148,21 @@ export function createHeadquarters(city, player, suspendFlight) {
     murals.group.visible = true;
     city.stage.cut();
   }
-  visit.addEventListener('click',open);
+  function showStop(stop) {
+    if (stop.site!==undefined) {
+      const site = tour.sites[stop.site];
+      if (!site.pages) selected[PROJECTS] = stop.site;
+      const page = site.pages?.findIndex(item=>item.label===stop.label) ?? 0;
+      startDemo(stop.site,page);
+    } else {
+      selected[stop.bay] = stop.tab;
+      selectBay(stop.bay,true);
+      choices.children[stop.tab].focus({preventScroll:true});
+    }
+  }
+  guide.append(aura.launcher(open));
+  find('header form').before(aura.launcher(showStop));
+  visit.addEventListener('click',()=>open());
   dialog.addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input,textarea,select')) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -166,7 +184,7 @@ export function createHeadquarters(city, player, suspendFlight) {
   window.addEventListener('resize', () => { if (dialog.open) reframe(); });
 
   return {
-    open,
+    open, aura,
     sites: tour.sites,
     showProject: murals.showProject,
     cycleRoute: tour.cycle,

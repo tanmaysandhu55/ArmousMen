@@ -736,7 +736,17 @@ function readPortfolio() {
 guide.querySelector('[data-profile]').addEventListener('click', readPortfolio);
 
 window.addEventListener('keydown', (e) => {
-  if (profile.open || headquarters?.active || gameState === 'opening') return;
+  if (profile.open || headquarters?.aura.active) return;
+  if (exploring && e.key==='/' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      !e.target.matches?.('input,textarea,select')) {
+    const launcher = document.querySelector('dialog[open] .ask-aura, #flight-guide:not([hidden]) .ask-aura');
+    if (launcher) {
+      e.preventDefault();
+      launcher.click();
+      return;
+    }
+  }
+  if (headquarters?.active || gameState === 'opening') return;
   if (exploring && gameState === 'playing' && e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
     headquarters.cycleRoute();
     return;
@@ -880,7 +890,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  if (profile.open || headquarters?.active || scenes?.active || gameState === 'opening') return;
+  if (profile.open || headquarters?.aura.active || headquarters?.active || scenes?.active || gameState === 'opening') return;
   if (e.code === 'Tab') {
     e.preventDefault();
     if (tabHeld) {
@@ -945,7 +955,7 @@ window.addEventListener('mouseup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('mousemove', (e) => {
-  if (profile.open || headquarters?.active || scenes?.active) return;
+  if (profile.open || headquarters?.aura.active || headquarters?.active || scenes?.active) return;
   if (gameState !== 'playing') return;
   if (weaponWheelOpen) return;
   const locked = document.pointerLockElement === canvas;
@@ -1432,7 +1442,7 @@ function animate() {
   requestAnimationFrame(animate);
   if (!city || !player) return;
   const rawDt = clock.getDelta();
-  if (profile.open) return;
+  if (profile.open || headquarters?.aura.active) return;
   if (guidedTour) {
     guidedTour(rawDt);
     return;
