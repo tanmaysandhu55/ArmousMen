@@ -28,6 +28,7 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
 } else {
   const cover = document.querySelector('.cover');
   const art = cover.querySelector('.suit-art');
+  animateHelmet(art);
   const motion = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   function reset() {
     art.style.removeProperty('--drift-x');
@@ -44,4 +45,54 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
   });
   cover.addEventListener('pointerleave', reset);
   motion.addEventListener('change', reset);
+}
+
+// 24 poses rendered from the Shogun rig, arranged in six columns.
+// Hold each frame exactly, including the jump between rows of the atlas.
+async function animateHelmet(art) {
+  const helmet = art.querySelector('.helmet');
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+  if (!motion.matches || navigator.connection?.saveData || !CSS.supports('selector(:has(*))')) return;
+  const atlas = new Image();
+  atlas.fetchPriority = 'low';
+  atlas.src = import.meta.env.BASE_URL + 'shogun-turn.webp';
+  try {
+    await atlas.decode();
+  } catch {
+    return; // Keep the complete static portrait on slow or broken connections.
+  }
+  const cycle = 12000, delay = 950, returnAt = 1720, returnDuration = 980;
+  const columns = 6, rows = 4, last = columns * rows - 1;
+  const frames = [];
+  function turn(from, direction, start, duration) {
+    for (let i = 0; i <= last; i++) {
+      const pose = from + direction * i;
+      const t = Math.acos(1 - 2 * i / last) / Math.PI;
+      const x = (pose % columns) * 100 / (columns - 1);
+      const y = Math.floor(pose / columns) * 100 / (rows - 1);
+      frames.push({
+        backgroundPosition: x + '% ' + y + '%',
+        offset: (start + duration * t) / cycle,
+        easing: 'steps(1, end)',
+      });
+    }
+  }
+  turn(0, 1, 0, 900);
+  turn(last, -1, returnAt, returnDuration);
+  helmet.classList.add('ready');
+  const glance = helmet.animate(frames, {duration:cycle, delay, iterations:Infinity});
+  function sync() {
+    if (!motion.matches || document.hidden || profile.open) glance.pause();
+    else glance.play();
+  }
+  function lookUp() {
+    const time = (glance.currentTime - delay) % cycle;
+    if (time > returnAt + returnDuration && motion.matches) glance.currentTime = delay;
+  }
+  art.addEventListener('pointerenter', lookUp);
+  art.addEventListener('pointerdown', lookUp);
+  motion.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+  profile.addEventListener('toggle', sync);
+  sync();
 }
