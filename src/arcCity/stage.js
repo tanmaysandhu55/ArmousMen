@@ -68,7 +68,7 @@ export function createStage(renderer,quality){
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(58,1,.09,4200);
   const u={
-    time:{value:0}, sun:{value:new T.Vector3(.26,.36,-.94).normalize()},
+    time:{value:0}, weather:{value:new T.Vector4()}, skyTime:{value:0}, sun:{value:new T.Vector3(.26,.36,-.94).normalize()},
     themeWeights:{value:new T.Vector3(1,0,0)}, night:{value:.1},
     curtainFx:{value:new T.Vector4(0,0,0,0)}, wind:{value:0},
     mist:{value:new T.Color(0xcca2a7)},

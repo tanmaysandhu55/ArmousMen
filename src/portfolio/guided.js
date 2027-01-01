@@ -1,3 +1,4 @@
+import { skyControl } from './skyControl.js';
 import { groups, stops, makeRoute, flightPath, readingTime, sampleValue } from './itinerary.js';
 import { createPilot } from './pilot.js';
 import { createContact } from './contact.js';
@@ -47,6 +48,8 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
   const contact = document.querySelector('#profile .contacts');
   find('.fly').before(contact.querySelector('[download]').cloneNode(true));
   find('.fly').before(headquarters.aura.launcher(stop=>visit(stops.indexOf(stop))));
+  skyControl(find('header'),city,invalidate);
+  find('header .ask-aura').before(find('.sky-control'));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let paused = reduced.matches, dirty = true, ended = false, index = 0, time = 0, elapsed = 0;
   let leg, bounds, lastValue, override, pose, opened = false;

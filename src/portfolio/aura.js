@@ -44,7 +44,14 @@ export function createAura(suspendFlight) {
       row('button',question,()=>ask(question));
     }
   }
+  let reading=false;
+  const stopReading=()=>{
+    if (reading) window.speechSynthesis?.cancel();
+    reading=false;
+  };
+  dialog.addEventListener('close',stopReading);
   function home() {
+    if (dialog.open) stopReading();
     answers.replaceChildren();
     topic = null;
     row('h3','Where should we go?');
@@ -54,6 +61,7 @@ export function createAura(suspendFlight) {
   }
   function ask(question) {
     if (!question) return;
+    stopReading();
     const result = askAura(question,topic);
     topic = result.topic;
     input.value = '';
@@ -62,6 +70,21 @@ export function createAura(suspendFlight) {
     row('h3',question);
     if (result.source) row('small',result.source);
     row('p',result.text);
+    if ('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window) {
+      const read=row('button','Read aloud',()=>{
+        if (reading) {
+          stopReading();
+          read.textContent='Read aloud';
+          return;
+        }
+        const utterance=new SpeechSynthesisUtterance(result.text);
+        utterance.lang='en-IN';
+        utterance.onend=utterance.onerror=()=>{reading=false;read.textContent='Read aloud';};
+        reading=true;
+        read.textContent='Stop reading';
+        speechSynthesis.speak(utterance);
+      });
+    }
     for (const key of result.links ?? []) {
       const link = links[key].cloneNode(true);
       if (key==='email') link.textContent = link.href.slice(7);

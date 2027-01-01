@@ -442,6 +442,7 @@ export class IronManPlayer {
     if (this.grounded) {
       // Brief ground crouch coil before upward thruster ignition & lift
       this.takeoffAnimTimer = 0.36;
+        this.sound?.playServos?.();
       this.takeoffPendingLift = true;
       this.takeoffFrames = 5;
     } else {
@@ -1134,6 +1135,7 @@ export class IronManPlayer {
       this.aerialSlamActive = false;
       if (wasAerialSlam) this.meleeMode = 'none';
       const impactSpeed = Math.max(wasAerialSlam ? 32 : 0, -incomingY);
+      this.vfx?.onLanding?.(this.currPhysicsPos,impactSpeed);
       const touchHoriz = Math.hypot(actualVx, actualVz);
       const isHeroLanding = meteorImpact || wasAerialSlam || impactSpeed > cfg.hardLandingSpeed;
       const isMediumLanding =

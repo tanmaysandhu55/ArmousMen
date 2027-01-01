@@ -37,6 +37,27 @@ tab or rooftop. Press Escape to return without changing destinations.
 AURA matches questions to the portfolio and its city directory locally.
 It uses no API key and stores no conversation history across page loads.
 
+## Weather, city sound and the metro
+
+Open the sun icon during a guided tour or free flight. The automatic cycle
+takes four minutes, starting at sunset. Choose Day, Sunset, Night, Rain or
+Storm to hold a look. Direct links accept `?mode=explore&weather=rain`.
+In free flight or combat, `]` cycles the weather and `[` toggles ambient sound.
+The canyon stays dry. Reduced motion holds the automatic sky and suppresses
+falling rain, lightning and landing leaves.
+
+City sound is opt-in. Listen for traffic and trains as you cross the avenues,
+or for thunder after lightning. AURA's Read aloud uses the browser's speech
+voices where supported.
+
+Choose Metro in free flight to see the trains below Pier and Spire stations.
+Change platform switches views. Back to flight or Escape restores the flight
+camera and the suit's position. The platforms are observation views.
+
+Look for fountains on both sides of Arc Plaza, display windows on the shopping
+street, rooftop dining south of the plaza, construction cranes farther east
+and west, and pocket gardens along the far bank of the harbour.
+
 ## Exploring Arc City
 
 Follow the two avenues at x = ±110 or the harbour to spot commuter shuttles.

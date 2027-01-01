@@ -274,6 +274,11 @@ class SoundEngine {
     osc.stop(now + 0.82);
   }
 
+  playServos() {
+    this._powerSweep('triangle',240,920,.21,.067);
+    this._powerSweep('sine',135,48,.34,.18);
+  }
+
   playEquip() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;

@@ -97,7 +97,7 @@ export function streetLife(scene, camera, assets, quality = () => 'high') {
         p.panic = 3.5;
       }
   }
-  function update(t, dt, pilot, metro, speed = 0) {
+  function update(t, dt, pilot, metro, speed = 0, platform) {
     view.setFromProjectionMatrix(
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
@@ -138,6 +138,7 @@ export function streetLife(scene, camera, assets, quality = () => 'high') {
     const level = quality();
     const range = level === 'low' ? 12 : level === 'medium' ? 18 : 26;
     for (const [i, p] of people.entries()) {
+      if(platform!==undefined && !p.station) continue;
       p.panic = Math.max(0, p.panic - dt);
       const nearby = pilot && Math.abs(pilot.y - (p.deck ?? 0.22) - 2) < 9 &&
         (p.x - pilot.x) ** 2 + (p.z - pilot.z) ** 2 < 11 ** 2;
@@ -164,12 +165,12 @@ export function streetLife(scene, camera, assets, quality = () => 'high') {
       const cycle = p.look.height * (p.panic ? 4.4 * .64 : 1.32);
       p.stride = (p.stride + Math.abs(p.x - previousX) / cycle) % 1;
       const { x, z } = p;
-      const height = (p.deck ?? 0.22) + 1;
+      const height = (platform ?? p.deck ?? 0.22) + 1;
       const d2 = (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 +
         (height - camera.position.y) ** 2;
       p.inRange = d2 < (p.inRange ? 158 : 145) ** 2;
       if (!p.inRange || !visible(x, height, z, 1.4)) continue;
-      crowd?.draw(p, d2, range);
+      crowd?.draw(platform===undefined?p:{...p,deck:platform}, d2, range);
     }
     crowd?.finish();
     updateBoats(t, visible);

@@ -1,5 +1,7 @@
 import { exhibits, frameExhibit, nearbyExhibit, PROJECTS } from './exhibits.js';
 import { mountMurals } from './murals.js';
+import { createSubway } from '../arcCity/subway.js';
+import { skyControl } from './skyControl.js';
 import { createAura } from './aura.js';
 import { createTour } from './tour.js';
 import './headquarters.css';
@@ -15,6 +17,8 @@ export function createHeadquarters(city, player, suspendFlight) {
   const { camera } = city;
   const murals = mountMurals(city.scene);
   const guide = document.querySelector('#flight-guide');
+  skyControl(guide,city);
+  const subway=createSubway(city,suspendFlight,guide);
   const aura = createAura(suspendFlight);
   const visit = guide.querySelector('#visit-hq');
   const prompt = visit.querySelector('span');
@@ -188,7 +192,7 @@ export function createHeadquarters(city, player, suspendFlight) {
     sites: tour.sites,
     showProject: murals.showProject,
     cycleRoute: tour.cycle,
-    get active() { return !!shot; },
+    get active() { return !!shot || subway.active; },
     approach(dt) {
       const p = player.position;
       const previous = tour.nearby;
@@ -201,6 +205,7 @@ export function createHeadquarters(city, player, suspendFlight) {
         : nearby === -1 ? 'Visit Arc Spire' : 'View ' + exhibits[nearby].name;
     },
     render(dt, elapsed) {
+      if (subway.active) return subway.render(dt,elapsed);
       if (tour.active) return tour.render(Math.min(dt,.08),elapsed,shot);
       if (!dirty && progress === 1) return;
       progress = Math.min(1,progress + dt / .52);

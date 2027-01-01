@@ -139,6 +139,13 @@ export async function createTransit(scene, camera, sound, models, quality = () =
   return {
     update,
     roadStep,
+    metro,
+    platform(cars,line,t,dt) {
+      pool.begin();
+      cars.forEach((car,i)=>pool.add(car,i));
+      pool.end();
+      life.update(t,dt,null,line,0,cars[0].railHeight+1.03);
+    },
     setDensity,
     alarm,
     get cars() {

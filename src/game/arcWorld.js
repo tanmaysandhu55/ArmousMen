@@ -1,3 +1,4 @@
+import { createWeather } from '../arcCity/weather.js';
 import { createNexus } from '../arcCity/nexus.js';
 import * as THREE from 'three';
 import { MULTIVERSE_THEMES } from './multiverse.js';
@@ -39,10 +40,7 @@ export async function createArcWorld(canvas, onProgress) {
   const builtArc = await buildArcDowntown(stage, onProgress);
   const { scene, camera } = stage;
   const sunDir = stage.u.sun.value.clone().normalize();
-  const dayMist = new THREE.Color(0x9a97ba);
-  const nightMist = new THREE.Color(0x292e61);
-  const canyonMist = new THREE.Color(0xd57953);
-  scene.fog = new THREE.FogExp2(dayMist, 0.00255);
+  scene.fog = new THREE.FogExp2(0x9a97ba, 0.00255);
 
   const [day] = MULTIVERSE_THEMES;
   const sunLight = new THREE.DirectionalLight(day.sunColor, day.sunIntensity);
@@ -79,21 +77,20 @@ export async function createArcWorld(canvas, onProgress) {
   // Legacy fallback list (actual collisions built from stage.shapes via PhysicsWorld)
   const colliders = [];
 
-  function update(dt, elapsed, coreHpRatio = 1) {
-    const weights = stage.u.themeWeights.value;
-    scene.fog.color.lerpColors(dayMist, nightMist, weights.y).lerp(canyonMist, weights.z);
-    stage.u.mist.value.copy(scene.fog.color);
-    scene.environmentIntensity = 1.14 + 0.38 * weights.y - 0.18 * weights.z;
+  const lights={sunLight,fillLight,avenueFill,warmBounce};
+  const weather=createWeather(stage,lights);
+  function update(dt, elapsed, coreHpRatio = 1, world) {
+    weather.update(dt,world);
     nexus.update(dt, elapsed, coreHpRatio, activePreset.key, camera.position);
   }
 
-  return {
+  const city = {
     isArcCity: true,
     renderer,
     scene,
     camera,
     stage,
-    lights: { sunLight, fillLight, avenueFill, warmBounce },
+    lights, weather,
     shapes: stage.shapes,
     spawnPad,
     spireCenter,
@@ -103,6 +100,10 @@ export async function createArcWorld(canvas, onProgress) {
     applyQuality,
     getQualityKey: () => activePreset.key,
     update,
-    render: (elapsed, dt, playerPos, actor) => stage.render(elapsed, dt, playerPos, actor),
+    render(elapsed, dt, playerPos, actor) {
+      stage.render(elapsed,dt,playerPos,actor);
+      weather.listen(city.transit);
+    },
   };
+  return city;
 }

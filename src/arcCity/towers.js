@@ -17,6 +17,8 @@ import {
   AWNING_COLORS,
 } from './palette.js';
 
+import { boutique, liftShaft, roofDining, crane } from './cityDetails.js';
+
 function pick(arr, rand) {
   return arr[Math.floor(rand() * arr.length)];
 }
@@ -187,6 +189,7 @@ function addStorefrontTrim(ctx, batches, cx, cz, w, d, rand) {
   for (const side of [-1, 1]) {
     const edge = side > 0 ? block.maxZ : block.minZ;
     if (Math.abs(edge - cz) - d / 2 > 5) continue;
+    if (Math.abs(edge)<30 && w>=25) boutique(batches,cx,cz+side*d/2,w,side);
     batches.models?.entrance(cx + side * w * .218, cz + side * (d / 2 - .05), side > 0 ? 0 : Math.PI);
   }
   const bayCount = Math.max(1, Math.floor(w / 9));
@@ -319,6 +322,7 @@ function buildGlassBlade(ctx, batches, cx, cz, w, d, totalH, rand) {
 
   addStorefrontTrim(ctx, batches, cx, cz, w, d, rand);
   const hMain = totalH - 8;
+  if(batches.lifts) liftShaft(ctx,batches,cx-w*.24,cz+d*.5+.22,hMain);
   batches.models?.facade(cx, 5.2, cz, w, hMain - 5.2, d);
   emitTexturedWallBelt(facade, cx, 5.2, cz, w, hMain - 5.2, d, tile, glass, 14, 24);
 
@@ -427,6 +431,8 @@ function buildBrickLoft(ctx, batches, cx, cz, w, d, totalH, rand, { arena = fals
     }
   } else {
     addParapetAndPad(ctx, batches, cx, totalH, cz, w, d, brickColor, arena);
+    if (arena && cz===46 && Math.abs(cx)===81) roofDining(ctx,batches,cx,totalH,cz+10.6);
+    if (arena && cz>31 && cz<46 && Math.abs(cx)===139) crane(ctx,batches,cx,totalH,cz);
     dressRooftop(ctx, batches, cx, totalH, cz, w, d, rand, { waterTower: true, allowBillboard: !arena && rand() < 0.65 });
   }
 }

@@ -61,16 +61,30 @@ export function panorama(index, sun, hdr, width = 512) {
 export const skyGLSL = `
   uniform sampler2D daySky, neonSky, desertSky;
   uniform vec3 themeWeights;
+  uniform float skyTime;
+  uniform vec4 weather;
   vec3 radiance(vec3 d) {
     vec2 st=vec2(atan(d.z,d.x)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;
-    return texture2D(daySky,st).rgb*themeWeights.x+
-      texture2D(neonSky,st).rgb*themeWeights.y+texture2D(desertSky,st).rgb*themeWeights.z;
+    float elevation=smoothstep(.04,.34,d.y);
+    // Keep the sun fixed against the shadow direction while the cloud deck drifts.
+    float drift=elevation*(1.-smoothstep(.85,.98,dot(d,normalize(vec3(.26,.36,-.94)))));
+    vec2 moving=st+vec2(.035*sin(.021*skyTime),.008*sin(.016*skyTime))*drift;
+    vec3 day=texture2D(daySky,moving).rgb;
+    vec3 colour=day*themeWeights.x+texture2D(neonSky,moving).rgb*themeWeights.y+
+      texture2D(desertSky,moving).rgb*themeWeights.z;
+    float horizon=exp(-abs(d.y)*3.8);
+    colour+=vec3(.63,.13,.018)*weather.x*horizon;
+    colour+=vec3(-.17,.14,.36)*horizon*max(0.,themeWeights.x-weather.x);
+    float sunFacing=max(0.,dot(d,normalize(vec3(.26,.36,-.94))));
+    colour+=vec3(1.,.61,.27)*weather.x*(pow(sunFacing,48.)*.7+smoothstep(.99979,.99987,sunFacing)*3.);
+    vec3 cloud=vec3(.068,.107,.175)*(.6+min(1.,day.r))+weather.z*.42;
+    return mix(mix(colour,cloud,weather.y*.84),vec3(.49,.6,.73),weather.w*.75);
   }`;
 
 export function addSky(stage,hdr) {
   const {renderer,scene,u} = stage;
   const maps = skies.map((_,i)=>panorama(i,u.sun.value,hdr));
-  const uniforms = {themeWeights:u.themeWeights,daySky:{value:maps[0]},neonSky:{value:maps[1]},desertSky:{value:maps[2]}};
+  const uniforms = {weather:u.weather,skyTime:u.skyTime,themeWeights:u.themeWeights,daySky:{value:maps[0]},neonSky:{value:maps[1]},desertSky:{value:maps[2]}};
   const sky = new T.Mesh(new T.SphereGeometry(1,48,24),new T.ShaderMaterial({
     side:T.BackSide, depthWrite:false, uniforms,
     vertexShader:`varying vec3 dir;

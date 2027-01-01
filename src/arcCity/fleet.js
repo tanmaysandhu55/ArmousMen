@@ -228,7 +228,7 @@ export async function loadFleet(scene, camera, models, quality = () => 'high') {
     },
     add(c, index) {
       const train = c.kind === coach.kind;
-      pose.position.set(c.x, train ? coach.railHeight : 0.034, c.z);
+      pose.position.set(c.x, train ? (c.railHeight ?? coach.railHeight) : 0.034, c.z);
       const distance = pose.position.distanceTo(camera.position);
       sphere.center.copy(pose.position);
       sphere.radius = train ? 8 : 6;

@@ -225,6 +225,7 @@ export function buildDowntownStreetscape(ctx, batches, atlases) {
       if (end - start > 35) treeSpots.push([x + side * 9.2, 0.22, end - 7]);
     }
   }
+  ctx.treeSpots=treeSpots;
   const barkMat = matStyle(0x4c3542, 'wood', 0.92);
   // Crisp sunlit honey, persimmon, scarlet, amber-gold & plum autumn tones (never dull mud brown)
   const leafPalette = [

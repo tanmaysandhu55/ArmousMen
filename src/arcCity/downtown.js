@@ -1,3 +1,4 @@
+import { fountains, movingLifts, riversideGardens } from './cityDetails.js';
 import * as THREE from 'three';
 import { cityModels } from './modelDetail.js';
 import { buildWater } from './water.js';
@@ -22,6 +23,7 @@ export async function buildArcDowntown(ctx, onProgress) {
     leaves: new Batch(),
     rooftops: [],
     steamAnchors: [],
+    lifts: [],
   };
 
   buildArcSpireAndPlaza(ctx, batches, batches.rooftops);
@@ -31,6 +33,9 @@ export async function buildArcDowntown(ctx, onProgress) {
   if (onProgress) await onProgress(0.62);
 
   buildDowntownStreetscape(ctx, batches, atlases);
+  riversideGardens(ctx,batches);
+  fountains(ctx,batches);
+  movingLifts(ctx,batches.lifts);
   if (onProgress) await onProgress(0.8);
 
   batches.horizon.build(ctx, { name: 'ArcCityHorizon', shadow: false });

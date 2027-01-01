@@ -1,3 +1,4 @@
+import { landingLeaves } from './arcCity/leaves.js';
 import { explorationKey, startOpening } from './portfolio/explore.js';
 import { boostPulse } from './game/flightFlow.js';
 import { finisherTarget } from './game/botFinisher.js';
@@ -799,6 +800,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (e.code==='BracketRight' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const name=city.weather.next();
+    if(!exploring) showBanner('WEATHER',name.toUpperCase());
+    return;
+  }
+  if (e.code==='BracketLeft' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const enabled=city.weather.toggleAudio(sound);
+    if(!exploring) showBanner('CITY SOUND', enabled?'ON':'OFF');
+    return;
+  }
   if (controls.key(e.code, true)) {
     if (e.code === 'Space' && !e.repeat) player.onSpacePressed();
     return;
@@ -1442,7 +1453,10 @@ function animate() {
   requestAnimationFrame(animate);
   if (!city || !player) return;
   const rawDt = clock.getDelta();
-  if (profile.open || headquarters?.aura.active) return;
+  if (profile.open || headquarters?.aura.active) {
+    city.weather.listen(city.transit,true);
+    return;
+  }
   if (guidedTour) {
     guidedTour(rawDt);
     return;
@@ -1500,13 +1514,13 @@ function animate() {
   }
 
 
-  city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp);
   hallOfArmor.update(simDt, elapsed, selectedId, camera);
   multiverse?.update(simDt, elapsed, gameState === 'playing' ? player.position : null, camera, (theme) => {
     player.triggerMultiversePose();
     pushStylePopup(`PORTAL SHIFT: ${theme.label}`, theme.curtainColor);
     sound.playEquip();
   });
+  city.update(simDt, elapsed, waves.coreHp / waves.coreMaxHp, multiverse);
   destructibles?.update(simDt);
   // Menu particles can fade while a live gravity trap stays suspended.
   vfx.effects.quality = city.getQualityKey();
@@ -1734,6 +1748,7 @@ export async function boot(mode, report) {
   })
   report(0.82);
   vfx = new VFXManager(scene);
+  vfx.onLanding=landingLeaves(city.stage);
   vfx.onStreetIncident=city.transit.alarm;
   multiverse = new MultiverseController(scene, city.lights, city.stage.u, vfx);
   player = new IronManPlayer(scene, vfx, sound, null, vanguard);
