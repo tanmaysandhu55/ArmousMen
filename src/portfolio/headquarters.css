@@ -1,0 +1,73 @@
+#flight-guide #visit-hq {
+  position:absolute; top:18px; right:18px; display:flex; gap:11px; align-items:center;
+  pointer-events:auto; padding:9px 14px; border:1px solid #ffcf8680; border-radius:5px;
+  color:#ffda9c; background:#101e2ef0;
+}
+#flight-guide #visit-hq:hover {background:#23354a}
+#visit-hq kbd, #spire-hq kbd {
+  display:inline-block; font:600 13px Barlow,system-ui,sans-serif; padding:2px 6px;
+  border:1px solid currentColor; border-radius:4px;
+}
+#spire-hq {
+  --accent:#ffcc89;
+  width:100%; height:100%; max-width:none; max-height:none; border:none;
+  color:#fff7eb; background:transparent; font:16px/1.5 Barlow,system-ui,sans-serif;
+  grid-template-columns:minmax(0,1fr) clamp(390px,37vw,610px);
+  grid-template-rows:auto minmax(0,1fr);
+}
+#spire-hq[open] {display:grid}
+#spire-hq::backdrop {background:none}
+#spire-hq header {
+  grid-column:1/-1; display:flex; justify-content:space-between; align-items:center;
+  padding:0 3vw; background:#071623; border-bottom:1px solid #ffffff26;
+}
+#spire-hq header strong, #spire-hq .hq-caption {
+  font-size:13px; font-weight:700; letter-spacing:.17em; text-transform:uppercase;
+}
+#spire-hq small, #spire-hq .hq-caption, #spire-hq a {color:var(--accent)}
+#spire-hq button, #spire-hq a {
+  font:inherit; cursor:pointer; font-weight:600; text-decoration:none;
+}
+#spire-hq button {border:0; background:none; color:#c0cede}
+#spire-hq button:hover, #spire-hq a:hover {color:white; text-decoration:underline; text-underline-offset:4px}
+#spire-hq nav {display:flex; gap:2.5vw}
+#spire-hq nav button {padding:20px 4px; border-bottom:3px solid transparent}
+#spire-hq nav button:focus-visible {outline-offset:-5px;outline-width:1px}
+#spire-hq nav [aria-pressed=true] {color:var(--accent); border-color:currentColor}
+#spire-hq kbd {margin-left:5px}
+#spire-hq .hq-view {box-shadow:inset 0 0 80px #04142488}
+#spire-hq article {
+  display:flex; flex-direction:column; align-items:flex-start; overflow:auto; overscroll-behavior:contain;
+  border-left:1px solid #ffffff33; padding:clamp(24px,5vh,60px) clamp(24px,3.2vw,56px) 26px;
+  background:linear-gradient(155deg,#112a40 0%,#071626 65%); user-select:text;
+}
+#spire-hq h2 {font:700 clamp(38px,3.6vw,65px)/1.1 'Barlow Condensed',Impact,sans-serif;margin:10px 0 6px}
+#spire-hq .hq-subtitle {color:#adc3d8}
+#spire-hq .hq-options, #spire-hq ul {display:flex;flex-wrap:wrap;gap:8px}
+#spire-hq .hq-options {margin:clamp(18px,3.5vh,42px) 0}
+#spire-hq .hq-options button {padding:7px 12px; border:1px solid #b7d8f251; border-radius:5px; font-size:15px}
+#spire-hq .hq-options [aria-pressed=true] {background:var(--accent);color:#071626;border-color:transparent}
+#spire-hq section {padding:clamp(16px,3vh,36px) 0;border-top:1px solid #ffffff26;width:100%}
+#spire-hq h3 {font-size:23px;line-height:1.2}
+#spire-hq section p {font-size:clamp(16px,1.14vw,20px);color:#d4e2ef; margin:12px 0 18px;line-height:1.55}
+#spire-hq ul {list-style:none; font-size:14px; color:var(--accent);gap:4px 12px}
+#spire-hq section a {display:inline-block; margin-top:22px}
+#spire-hq footer {display:flex;gap:24px; margin-top:auto; border-top:1px solid #ffffff26; width:100%; padding-top:18px}
+#spire-hq footer a {color:#d4e2ef;font-size:15px}
+@media(max-width:760px) {
+  #flight-guide #visit-hq {top:76px;left:18px;right:auto}
+  #spire-hq {grid-template-columns:100%;grid-template-rows:auto 32dvh minmax(0,1fr)}
+  #spire-hq header {flex-wrap:wrap; padding-top:9px}
+  #spire-hq nav {order:3;width:100%;justify-content:space-between}
+  #spire-hq nav button {padding:8px 1px}
+  #spire-hq article {padding:18px 6vw}
+  #spire-hq h2 {font-size:32px;margin:4px 0}
+  #spire-hq .hq-options {margin:14px 0}
+}
+@media(max-height:500px) and (orientation:landscape) {
+  #spire-hq {grid-template-columns:48% 52%;grid-template-rows:auto minmax(0,1fr)}
+  #spire-hq header {flex-wrap:nowrap;padding:0 12px}
+  #spire-hq header strong,#spire-hq kbd {display:none}
+  #spire-hq nav {order:0;width:auto}
+  #spire-hq nav button {padding:9px 2px}
+}

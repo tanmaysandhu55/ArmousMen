@@ -311,6 +311,7 @@ const profile = document.getElementById('profile');
 const guide = document.getElementById('flight-guide');
 let exploring = false;
 let advanceOpening;
+let headquarters;
 // Game State: 'opening' | 'menu' | 'playing' | 'gameover'
 let gameState = 'menu';
 let hasActiveRun = false;
@@ -721,16 +722,24 @@ function fireActiveWeaponMode() {
   // 'missile' handles Hold-LMB Sky-Dome lock & release directly
 }
 
-function readPortfolio() {
+function suspendFlight() {
   resetInput();
   document.exitPointerLock?.();
   sound.setThrusterLevel(0, false);
+}
+
+function readPortfolio() {
+  suspendFlight();
   if (!profile.open) profile.showModal();
 }
-guide.querySelector('button').addEventListener('click', readPortfolio);
+guide.querySelector('[data-profile]').addEventListener('click', readPortfolio);
 
 window.addEventListener('keydown', (e) => {
-  if (profile.open || gameState === 'opening') return;
+  if (profile.open || headquarters?.active || gameState === 'opening') return;
+  if (exploring && gameState === 'playing' && e.code === 'KeyE' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    headquarters.open();
+    return;
+  }
   if (exploring && gameState === 'playing' && e.code === 'KeyI' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
     readPortfolio();
     return;
@@ -866,7 +875,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  if (profile.open || scenes?.active || gameState === 'opening') return;
+  if (profile.open || headquarters?.active || scenes?.active || gameState === 'opening') return;
   if (e.code === 'Tab') {
     e.preventDefault();
     if (tabHeld) {
@@ -931,7 +940,7 @@ window.addEventListener('mouseup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('mousemove', (e) => {
-  if (profile.open || scenes?.active) return;
+  if (profile.open || headquarters?.active || scenes?.active) return;
   if (gameState !== 'playing') return;
   if (weaponWheelOpen) return;
   const locked = document.pointerLockElement === canvas;
@@ -1419,6 +1428,10 @@ function animate() {
   if (!city || !player) return;
   const rawDt = clock.getDelta();
   if (profile.open) return;
+  if (headquarters?.active) {
+    headquarters.render(rawDt,elapsed);
+    return;
+  }
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
 
   // Do not advance even passive damage sources (singularities, shockwaves)
@@ -1653,6 +1666,7 @@ function animate() {
   combat.palmLaser.group.visible = gameState === 'playing';
   if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
   else if (gameState !== 'menu' && gameState !== 'opening') vfx.effects.batch.mesh.visible = false;
+  if (exploring && gameState === 'playing') headquarters.approach();
   city.stage.holdImpact = vfx.effects.holdFrame(rawDt) && gameState === 'playing';
   city.render(elapsed, dt, player.position, player.rig);
 }
@@ -1705,6 +1719,10 @@ export async function boot(mode, report) {
   multiverse = new MultiverseController(scene, city.lights, city.stage.u, vfx);
   player = new IronManPlayer(scene, vfx, sound, null, vanguard);
   player.exploring = exploring;
+  if (exploring) {
+    const { createHeadquarters } = await import('./portfolio/headquarters.js');
+    headquarters = createHeadquarters(city,player,suspendFlight);
+  }
   combat = new CombatManager(scene, vfx, sound, null, player.meteor, city.stage);
   waves.combat = combat;
   scenes = new RivalScenes(combat, player, camera);

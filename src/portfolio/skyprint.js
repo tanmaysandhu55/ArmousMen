@@ -1,9 +1,8 @@
 // Original, deterministic travel-poster skyline. Draw once per viewport size.
-export function skyprint(canvas) {
+export function skyprint(canvas, {width: w = canvas.clientWidth, height: h = canvas.clientHeight, dpr = devicePixelRatio} = {}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const {clientWidth:w,clientHeight:h} = canvas;
-  const scale = Math.min(devicePixelRatio, 2, 2880/w);
+  const scale = Math.min(dpr, 2, 2880/w);
   canvas.width = w*scale;
   canvas.height = h*scale;
   ctx.scale(scale,scale);
