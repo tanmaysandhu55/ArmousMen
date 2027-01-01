@@ -1,81 +1,79 @@
-#flight-guide #route-button, #flight-target {
-  position:absolute; left:50%; transform:translateX(-50%);
-  color:var(--route,#ffcf88); background:#071625ef;
-  font-size:15px; border:1px solid #ffcf8666; border-radius:5px;
-  padding:11px 15px; white-space:nowrap;
+/* Flight prompts and the two ways to browse the city exhibits. */
+#flight-guide #route-button,#flight-target,#flight-guide #visit-hq {
+  position:absolute;background:var(--paper);color:var(--ink);
+  font-size:15px;padding:11px 15px;white-space:nowrap;
 }
-#flight-guide #route-button {top:18px;pointer-events:auto}
-#flight-guide #route-button:hover {border-color:currentColor}
+#flight-guide #route-button {top:18px;left:50%;transform:translateX(-50%);pointer-events:auto}
+#flight-guide #visit-hq {
+  top:18px;right:18px;display:flex;gap:11px;align-items:center;pointer-events:auto;padding:9px 14px;
+}
+#flight-guide :is(#visit-hq,#route-button):hover {color:var(--print)}
 #flight-target {
-  padding:6px 11px; font-size:14px; color:#fff2da;
-  left:clamp(80px,var(--marker-x),calc(100vw - 80px));
-  transform:translate(-50%,-50%); border-color:#ffe3a2;
+  padding:6px 11px;font-size:14px;left:clamp(80px,var(--marker-x),calc(100vw - 80px));
+  transform:translate(-50%,-50%);
 }
-#flight-target::before {
-  content:""; position:absolute; left:calc(50% - 6px); bottom:-21px;
-  width:10px; height:10px; transform:rotate(45deg);
-  border:2px solid #ffe3a2; background:#182333; box-shadow:0 0 12px #f59f4b;
+#flight-target:before {
+  content:'';position:absolute;left:calc(50% - 7px);bottom:-21px;
+  width:10px;height:10px;transform:rotate(45deg);
+  border:2px solid var(--paper);background:var(--signal);
 }
-#flight-target.offscreen::before {
-  width:18px; height:18px; left:calc(50% - 9px); bottom:-26px;
-  border:none; background:#ffe3a2; transform:rotate(var(--bearing));
+#flight-target.offscreen:before {
+  width:18px;height:18px;left:calc(50% - 9px);bottom:-26px;
+  border:none;background:var(--paper);transform:rotate(var(--bearing));
   clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%);
 }
-#spire-hq .demo-launch, #spire-hq .demo-travel button {
-  padding:9px 13px; font-size:15px; border-radius:4px; background:var(--accent);color:#081b29;
-}
-#spire-hq .demo-launch {margin:22px 14px 0 0}
-#spire-hq .demo-travel {display:flex;gap:9px;margin-top:26px}
-#spire-hq .demo-travel button:first-child {color:var(--accent);background:none;border:1px solid currentColor}
-#spire-hq .demo-travel button:disabled {cursor:default;opacity:.6;text-decoration:none}
-#spire-hq:not(.show-demo) #roof-demo,
-#spire-hq.show-demo :is(.demo-launch,.hq-options,section>p,section>ul,section>a) {display:none}
-#spire-hq.show-demo section {margin-top:25px}
-#roof-demo #demo-input {display:block;width:100%;margin:15px 0;accent-color:var(--accent);cursor:ew-resize}
-#roof-demo output {display:block;color:var(--accent);font-weight:600}
-#roof-demo .landmark-tabs {margin-top:14px}
-#roof-demo .landmark-tabs button:focus-visible {outline-offset:1px}
-#roof-demo .landmark-tools:empty {display:none}
-#roof-demo .sample {display:flex;gap:6px}
-#roof-demo .sample span {flex:1;text-align:center;padding:5px;color:#b0bfc9;background:#ffffff0d}
-#roof-demo .sample .included {background:#214944;color:var(--accent)}
 @media(max-width:760px) {
-  #flight-guide #route-button {top:18px;left:auto;right:12px;transform:none;padding-inline:8px;font-size:13px}
+  #flight-guide #route-button {left:auto;right:12px;transform:none;padding-inline:8px;font-size:13px}
   #flight-guide div {padding-inline:10px;gap:10px;font-size:14px}
-  #spire-hq.show-demo section {margin-top:12px}
+  #flight-guide #visit-hq {top:76px;left:18px;right:auto}
 }
 
-#spire-hq .city-directory {width:100%;display:grid;gap:6px;margin-bottom:22px;font-weight:600;color:var(--accent)}
-#spire-hq .city-directory select,
-:is(#guided-tour,#spire-hq) .tower-message :is(input,textarea) {
-  color:#fff9ed; background:#0a1a2a; border:1px solid #94bfd26b;
-  font:400 16px/1.35 Barlow,system-ui,sans-serif; border-radius:5px;
-  padding:9px 11px; width:100%; min-width:0; user-select:text;
+:is(#spire-hq,#guided-tour) {
+  width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;
+  color:var(--ink);background:transparent;font:16px/1.4 var(--sans);
 }
-#spire-hq .city-directory select {cursor:pointer}
-#spire-hq .landmark-tabs {display:flex; gap:8px;margin-bottom:16px}
-#spire-hq .landmark-tabs button {border:1px solid #ffffff55;border-radius:4px;padding:6px 12px}
-#spire-hq .landmark-tabs button[aria-pressed=true] {background:var(--accent);color:#0b1a25}
-#spire-hq .landmark-tools {font-size:15px;color:var(--accent);margin-bottom:14px}
+:is(#spire-hq,#guided-tour)[open] {display:grid}
+:is(#spire-hq,#guided-tour)::backdrop {background:none}
+:is(#spire-hq,#guided-tour) :is(a,button) {
+  border:none;background:none;color:inherit;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;
+}
+:is(#spire-hq,#guided-tour) :is(a,button:enabled):hover {color:var(--print)}
+:is(#spire-hq .hq-caption,#guided-tour small) {
+  color:var(--print);font:600 12px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;
+}
+:is(#spire-hq,#guided-tour) section p {
+  font-size:clamp(16px,1.24vw,21px);color:#40413e;line-height:1.55;letter-spacing:-.009em;
+}
+:is(#spire-hq,#guided-tour) :is(.hq-options,.landmark-tabs,.tabs) {
+  display:flex;flex-wrap:wrap;gap:0 16px;margin-bottom:24px;border-bottom:1px solid var(--rule);
+}
+:is(#spire-hq,#guided-tour) :is(.hq-options,.landmark-tabs,.tabs) button {
+  font-size:14px;padding:9px 0;color:var(--quiet);border-bottom:2px solid transparent;
+}
+:is(#spire-hq,#guided-tour) :is(.hq-options,.landmark-tabs,.tabs) [aria-pressed=true] {
+  color:var(--ink);border-color:var(--signal);
+}
 :is(#guided-tour,#spire-hq) .tower-message {
-  display:grid; gap:10px; margin-top:14px; width:100%;
-  font-size:15px; color:var(--tone,var(--accent)); font-weight:600;
+  display:grid;gap:10px;margin-top:14px;width:100%;font-size:14px;font-weight:600;
 }
 :is(#guided-tour,#spire-hq) .tower-message label {display:grid;gap:4px}
-:is(#guided-tour,#spire-hq) .tower-message textarea {resize:vertical;min-height:66px}
-:is(#guided-tour,#spire-hq) .tower-message span {font-weight:400;color:#fff;user-select:text;overflow-wrap:anywhere}
-:is(#guided-tour,#spire-hq) .tower-message a {
-  margin:0;justify-self:start; border-radius:4px; padding:8px 13px;
-  background:var(--tone,var(--accent));color:#081624;
+#spire-hq .city-directory select,:is(#guided-tour,#spire-hq) .tower-message :is(input,textarea) {
+  color:var(--ink);background:transparent;border:1px solid #95958e;
+  font:400 16px/1.35 var(--sans);border-radius:2px;padding:9px 11px;width:100%;min-width:0;user-select:text;
 }
-#guided-tour:has(.tower-message:not([hidden])) .reach {margin-top:12px}
-#guided-tour:has(.tower-message:not([hidden])) h1 {margin:7px 0}
-#guided-tour:has(.tower-message:not([hidden])) p {margin-top:6px}
-@media(max-aspect-ratio:1/1) {
-  #guided-tour:has(.tower-message:not([hidden])) section {max-height:54dvh}
+:is(#guided-tour,#spire-hq) .tower-message textarea {resize:vertical;min-height:60px}
+:is(#guided-tour,#spire-hq) .tower-message span {font-weight:400;user-select:text;overflow-wrap:anywhere}
+:is(#guided-tour,#spire-hq) .tower-message a,#spire-hq .demo-launch,#spire-hq .demo-travel button {
+  margin:0;justify-self:start;padding:10px 14px;background:var(--ink);color:white;font-size:14px;
 }
-@media(max-width:570px),(max-height:530px) {
+:is(#guided-tour,#spire-hq) .tower-message a:hover,#spire-hq .demo-launch:hover,#spire-hq .demo-travel button:enabled:hover {
+  background:var(--print);color:white;
+}
+@media(max-width:1020px),(max-height:530px) {
+  :is(#spire-hq,#guided-tour) :is(.hq-options,.landmark-tabs,.tabs) {margin-bottom:13px;gap:0 12px}
+  :is(#spire-hq,#guided-tour) :is(.hq-options,.landmark-tabs,.tabs) button {font-size:13px;padding-block:6px}
+  :is(#spire-hq,#guided-tour) section p {font-size:15px;line-height:1.43}
   :is(#guided-tour,#spire-hq) .tower-message {gap:6px;margin-top:8px}
-  :is(#guided-tour,#spire-hq) .tower-message textarea {height:64px}
+  :is(#guided-tour,#spire-hq) .tower-message textarea {height:60px}
   :is(#guided-tour,#spire-hq) .tower-message :is(input,textarea) {padding:6px 9px}
 }

@@ -1,5 +1,3 @@
-import { skyprint } from './skyprint.js';
-
 const mode = new URLSearchParams(location.search).get('mode');
 const profile = document.querySelector('#profile');
 for (const button of document.querySelectorAll('#arrival [data-profile], #loading-city [data-profile]')) {
@@ -27,9 +25,4 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
     progress.hidden = true;
     status.textContent = 'Couldn’t start the 3D city.';
   });
-} else {
-  const canvas = document.querySelector('#skyprint');
-  const redraw = () => skyprint(canvas);
-  redraw();
-  new ResizeObserver(redraw).observe(canvas);
 }

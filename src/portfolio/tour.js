@@ -48,7 +48,6 @@ export function createTour(city,player,guide,dialog) {
     route = index;
     marker.hidden = index < 0;
     tracker.textContent = (index < 0 ? 'City routes' : sites[index].project) + ' · M';
-    tracker.style.setProperty('--route',sites[index]?.color || '#ffcc89');
     lastDistance = undefined;
   }
   const cycle = () => setRoute(route === sites.length-1 ? -1 : route+1);
@@ -77,7 +76,6 @@ export function createTour(city,player,guide,dialog) {
     active = sites[index];
     dialog.classList.toggle('show-demo',!!active);
     if (!active) return;
-    dialog.style.setProperty('--accent',active.color);
     function selectPage(i) {
       const page = active.pages?.[i];
       dialog.querySelector('h3').textContent = page?.title ?? active.title;

@@ -10,7 +10,7 @@ for the regression suite and `npm run build` for a release in `dist/`.
 ## Portfolio routes
 
 The home page offers a quick portfolio and résumé without loading the 3D city.
-Choose Follow the suit (`?mode=tour`) for 17 stops. The flight visits the
+Choose Guided flight (`?mode=tour`) for 17 stops. The flight visits the
 Experience gallery, Server Operations Centre, Projects gallery, three project
 rooftops, Skills gallery and University Campus. Each tab opens automatically.
 The tour waits at the Communication Tower until you leave or replay.

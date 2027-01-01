@@ -93,7 +93,7 @@ function paint(canvas, section, project) {
     }
     c.save();
     if (wide) {
-      // Reserve the lower-left title block and keep the linework inside the trim.
+      // Reserve the lower title block and keep the linework inside the trim.
       c.translate(663,321);
       c.scale(.78,.78);
       c.translate(-755,project===1 ? -316 : -399);
@@ -113,13 +113,15 @@ function paint(canvas, section, project) {
   c.fillText('TS   /   ARC SPIRE',42,68);
   c.textAlign='right';
   c.fillText('0'+(section+1),w-42,68);
-  c.textAlign='left';
-  c.fillRect(42,wide ? 512 : 616,60,6);
+  // The pilot hovers in front of the left edge of the wide project mural.
+  c.textAlign=wide ? 'right' : 'left';
+  const labelX=wide ? w-42 : 42;
+  c.fillRect(wide ? labelX-60 : labelX,wide ? 532 : 616,60,6);
   c.font='bold 26px monospace';
-  c.fillText(wide ? 'PROJECTS   /   0'+(project+1) : 'TANMAY SANDHU',42,wide?567:670);
+  c.fillText(wide ? 'PROJECTS   /   0'+(project+1) : 'TANMAY SANDHU',labelX,wide?582:670);
   c.fillStyle=paper;
-  c.font='800 '+(wide?130:63)+'px "Barlow Condensed", Impact, sans-serif';
-  c.fillText((wide?exhibits[section].items[project].label:name).toUpperCase(),38,wide?712:744,w-76);
+  c.font='bold '+(wide?110:64)+'px Arial, sans-serif';
+  c.fillText(wide ? exhibits[section].items[project].label : name,labelX,wide?704:744,wide?840:w-84);
 }
 
 // One batched metal surround and three reusable textures. Switching a project

@@ -37,6 +37,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
       </div>
     </footer>`;
   const find = selector => dialog.querySelector(selector);
+  find('header a').prepend(document.querySelector('#arrival .identity svg').cloneNode(true));
   const view = find('.tour-view'), reading = find('.reading'), panel = find('section');
   const play = find('.play'), next = find('.next'), prev = find('.prev'), tabs = find('.tabs');
   const flying = find('.enroute'), count = find('.count');
@@ -59,6 +60,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
   find('nav').append(...steps);
   function setPaused(value) {
     paused = value;
+    play.dataset.action = ended ? 'replay' : paused ? 'play' : 'pause';
     play.textContent = ended ? 'Replay' : paused ? 'Play' : 'Pause';
   }
   slider.addEventListener('input',()=>{
@@ -69,9 +71,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
   function present() {
     const stop = route[index];
     const group = groups.indexOf(stop.group);
-    dialog.style.setProperty('--tone',stop.accent || '#ffcc89');
-    const place = stop.group==='Plaza' ? 'Launch' : stop.group;
-    find('section small').textContent = place+'   /   '+stop.location;
+    find('section small').textContent = stop.location;
     find('h1').textContent = stop.title;
     find('strong').textContent = stop.tools?.join(' · ') || '';
     find('p').textContent = stop.text;

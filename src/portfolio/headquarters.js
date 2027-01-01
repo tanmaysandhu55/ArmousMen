@@ -21,7 +21,7 @@ export function createHeadquarters(city, player, suspendFlight) {
   dialog.setAttribute('aria-label','Arc Spire headquarters');
   dialog.innerHTML = `
     <header>
-      <strong>Arc Spire <small> / HQ</small></strong>
+      <strong>Arc Spire</strong>
       <nav aria-label="Exhibits"></nav>
       <form method="dialog"><button>Back to flight <kbd>Esc</kbd></button></form>
     </header>
@@ -116,7 +116,6 @@ export function createHeadquarters(city, player, suspendFlight) {
     fromX = initial ? bay.x : camera.position.x;
     progress = initial || reducedMotion.matches ? 1 : 0;
     current = i;
-    dialog.style.setProperty('--accent',bay.accent);
     tabs.forEach((tab,j) => tab.setAttribute('aria-pressed', j === current));
     find('.hq-caption').textContent = '0' + (i+1) + '   /   ' + bay.name;
     find('h2').textContent = bay.title;
