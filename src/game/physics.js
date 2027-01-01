@@ -121,7 +121,7 @@ export class PhysicsWorld {
     this.staticColliderCount = 0;
   }
 
-  static async create(city, hallOfArmor, scene, vfx, sound) {
+  static async create(city, hallOfArmor, scene, vfx, sound, { looseCrates = true } = {}) {
     await RAPIER.init();
     const world = new RAPIER.World({ x: 0.0, y: -CHARACTER_PHYSICS_CONFIG.gravity, z: 0.0 });
     const pw = new PhysicsWorld(world, scene, vfx, sound);
@@ -129,7 +129,7 @@ export class PhysicsWorld {
     pw._buildHallOfArmorColliders(hallOfArmor);
     pw._buildDebugTestCourse(city.spawnPad);
     pw._initDebugWireframe();
-    pw._spawnRooftopProps(city);
+    if (looseCrates) pw._spawnRooftopProps(city);
     pw.world.step(); // Sync broadphase before first character movement query
     return pw;
   }

@@ -1,0 +1,77 @@
+body { margin:0; background:#071421; color:#fff8ee; font-family:Barlow,system-ui,sans-serif }
+[hidden] { display:none!important }
+#arrival, #profile, #loading-city, #flight-guide, #opening {
+  font-family:Barlow,system-ui,sans-serif; color:#fff8ee; box-sizing:border-box;
+  --gold:#ffcb83; --line:#fbe4c84d;
+}
+:is(#arrival,#profile,#loading-city,#opening,#flight-guide) :is(a,button) {
+  color:inherit; background:none; padding:0; border:0; font:inherit; font-weight:600;
+  text-decoration:none; cursor:pointer;
+}
+:is(#arrival,#profile,#loading-city,#opening,#flight-guide) :is(a,button):hover {color:var(--gold)}
+:focus-visible {outline:3px solid #65e0ff; outline-offset:4px}
+#arrival {
+  min-height:100svh; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between;
+  padding:0 6.2vw; position:relative; background:#0b1d32;
+}
+#skyprint,#arrival::after { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
+#arrival::after { content:'';background:linear-gradient(90deg,#071420fa 1%,#071421ed 21%,#08152394 43%,transparent 68%),linear-gradient(0deg,#071422 0%,transparent 23%,transparent 86%,#0714228f) }
+.site-bar,.identity,.routes,.contacts,.profile-head,#flight-guide div { display:flex; align-items:center; gap:1.45rem }
+.site-bar {padding:clamp(18px,3.6vh,42px) 0; font-size:16px}
+.identity {font-weight:700;letter-spacing:.19em;gap:12px}
+.identity svg,.resume-link span,.game-route span {color:var(--gold)}
+.resume-link,.game-route {margin-left:auto}
+#arrival .resume-link {border-bottom:1px solid var(--line); padding:6px 0}
+.game-route span,.resume-link span {margin-left:6px}
+footer.site-bar {border-top:1px solid var(--line)}
+.arrival-copy {padding:36px 0}
+.folio-label,#opening small,.profile-head,#profile h3 {font:700 12px/1.4 Barlow,system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.folio-label {display:flex;align-items:center;gap:14px;margin:0}
+.folio-label:before {content:'';height:2px;width:36px;background:currentColor}
+#arrival h1 {font:800 clamp(76px,min(10.7vw,15vh),206px)/.86 'Barlow Condensed',Impact,sans-serif;letter-spacing:-.022em;text-transform:uppercase;margin:21px 0 25px}
+#arrival em {font-style:normal;color:var(--gold)}
+.intro-line {font-size:clamp(17px,1.43vw,23px);line-height:1.46;max-width:23em;color:#e2ebf4}
+.routes {margin-top:30px; gap:12px; flex-wrap:wrap}
+#arrival .routes>* {padding:15px 22px; border:1px solid #bfcad58a; border-radius:5px; background:#0b192ab8}
+#arrival .routes .primary-route {color:#111c27;background:var(--gold);border-color:var(--gold)}
+#arrival .primary-route:hover {background:#fff0cd}
+.primary-route span {margin-left:14px}
+.route-note {color:#bbc9d8;font-size:14px;margin:15px 0 0;line-height:1.45}
+#profile {margin:auto;width:min(690px,94vw); max-height:88dvh; border:1px solid #8ca4b852;padding:0;background:#0c1c2d;border-radius:10px;user-select:text;overscroll-behavior:contain}
+#profile::backdrop {background:#020c19be; backdrop-filter:blur(5px)}
+.profile-head {position:sticky;top:0;justify-content:space-between;border-bottom:1px solid var(--line);padding:18px 6%;background:#0c1c2d;z-index:1}
+#profile article {padding:4% 6% 7%;line-height:1.55}
+#profile h2 {font:700 42px 'Barlow Condensed',sans-serif;margin:0}
+#profile h3 {margin:36px 0 16px}
+#profile h4 {font-size:20px;margin:0}
+#profile small {color:#9acfe1;font-size:15px}
+#profile p {color:#cedae6;margin:10px 0 16px}
+#profile section,#profile details {border-bottom:1px solid var(--line);padding:12px 0}
+#profile summary {cursor:pointer}
+#profile a {color:var(--gold);text-decoration:underline;text-underline-offset:4px}
+.contacts {flex-wrap:wrap;gap:16px}
+#loading-city,#opening,#flight-guide {position:fixed;inset:0;z-index:150}
+#loading-city {background:#081725;display:grid;place-content:center;gap:18px}
+#loading-city strong {font:700 36px 'Barlow Condensed',sans-serif}
+#loading-city progress {width:100%;accent-color:var(--gold)}
+#opening {display:flex;align-items:end;justify-content:space-between;border-block:6vh solid #060b12;padding:4vw;background:linear-gradient(0deg,#040e1ecc,transparent 28%)}
+#opening strong {display:block;font:800 62px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+#flight-guide {pointer-events:none;padding:18px;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+#flight-guide div,#flight-guide p {background:#081625de;border:1px solid var(--line);border-radius:5px;padding:11px 17px;text-align:center}
+#flight-guide div {pointer-events:auto;align-self:flex-start}
+#flight-guide a {text-transform:uppercase;color:var(--gold);letter-spacing:.12em}
+#flight-guide p {font-size:15px;align-self:flex-end; max-width: 25ch;line-height:1.65}
+.exploring :is(.hangar-record,#btn-restart,#btn-controls) {display:none!important}
+#menu-overlay a {text-decoration:none;color:#ffcb83}
+@media(max-width:740px){
+  #arrival::after {background:linear-gradient(0deg,#071421 4%,#071421e6 40%,#07142140 73%,#07142178)}
+  .site-bar {font-size:14px;gap:13px}
+  .identity {font-size:12px;gap:5px}
+  .identity svg {width:30px}
+  .arrival-copy {margin-top:auto;padding:20vh 0 4vh}
+  #arrival h1 {font-size:clamp(60px,16vw,98px)}
+  #arrival .routes>* {padding:13px 12px;font-size:15px}
+  .primary-route span {margin-left:2px}
+  .intro-line {max-width:19em}
+  .route-note {font-size:13px}
+}

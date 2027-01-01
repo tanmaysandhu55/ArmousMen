@@ -1,3 +1,4 @@
+import { explorationKey, startOpening } from './portfolio/explore.js';
 import { boostPulse } from './game/flightFlow.js';
 import { finisherTarget } from './game/botFinisher.js';
 import { resolveAirStrike } from './game/aerialCombo.js';
@@ -306,7 +307,11 @@ hudQualityBtn?.addEventListener('click', (e) => {
   cycleQualityPreset();
 });
 
-// Game State: 'menu' | 'playing' | 'gameover'
+const profile = document.getElementById('profile');
+const guide = document.getElementById('flight-guide');
+let exploring = false;
+let advanceOpening;
+// Game State: 'opening' | 'menu' | 'playing' | 'gameover'
 let gameState = 'menu';
 let hasActiveRun = false;
 let savedFlightPos = null;
@@ -486,11 +491,11 @@ function tryRequestPointerLock() {
   }
 }
 
-function setStatePlaying(startFresh = false) {
+function setStatePlaying(startFresh = false, automatic = false) {
   if (!city || !player || !combat || !vfx || btnLaunch.disabled) return;
   hangar.hide();
   city.stage.cut?.();
-  sound.ensureContext();
+  if (!automatic) sound.ensureContext();
   if (startFresh || !hasActiveRun) {
     hints.show();
     hitStopTimer = landingFreeze = 0;
@@ -504,7 +509,7 @@ function setStatePlaying(startFresh = false) {
     styleFeedEl?.replaceChildren();
     destructibles?.rebuildAll();
     player.reset(hallOfArmor.launchPoint);
-    waves.reset(city.spireCenter);
+    if (!exploring) waves.reset(city.spireCenter);
     hasActiveRun = true;
     savedFlightPos = null;
   } else if (savedFlightPos) {
@@ -515,11 +520,12 @@ function setStatePlaying(startFresh = false) {
   gameState = 'playing';
   menuOverlay.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');
-  hud.classList.remove('hidden');
-  reticle.classList.remove('hidden');
+  hud.classList.toggle('hidden', exploring);
+  reticle.classList.toggle('hidden', exploring);
+  guide.hidden = !exploring;
   btnLaunch.textContent = 'RESUME FLIGHT';
   btnRestart.classList.remove('hidden');
-  tryRequestPointerLock();
+  if (!automatic) tryRequestPointerLock();
 }
 
 function openArmoryMenu(standOnPad = true) {
@@ -533,6 +539,7 @@ function openArmoryMenu(standOnPad = true) {
   }
   resetInput();
   gameState = 'menu';
+  guide.hidden = true;
   document.exitPointerLock?.();
   sound.setThrusterLevel(0, false);
   hud.classList.add('hidden');
@@ -714,7 +721,20 @@ function fireActiveWeaponMode() {
   // 'missile' handles Hold-LMB Sky-Dome lock & release directly
 }
 
+function readPortfolio() {
+  resetInput();
+  document.exitPointerLock?.();
+  sound.setThrusterLevel(0, false);
+  if (!profile.open) profile.showModal();
+}
+guide.querySelector('button').addEventListener('click', readPortfolio);
+
 window.addEventListener('keydown', (e) => {
+  if (profile.open || gameState === 'opening') return;
+  if (exploring && gameState === 'playing' && e.code === 'KeyI' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    readPortfolio();
+    return;
+  }
   if (scenes?.active) {
     if (['Enter', 'NumpadEnter', 'Tab', 'Space', 'KeyV'].includes(e.code)) e.preventDefault();
     scenes.key(e.code, e.repeat);
@@ -722,6 +742,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'Tab') {
     if (gameState === 'menu' && document.getElementById('hangar-help').open) return;
+    if (exploring && gameState === 'playing') {
+      e.preventDefault();
+      if (!e.repeat) openArmoryMenu(true);
+      return;
+    }
     e.preventDefault();
     if (e.repeat) return;
     if (gameState === 'menu') {
@@ -754,6 +779,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !e.repeat) player.onSpacePressed();
     return;
   }
+  if (exploring && !explorationKey(e.code)) return;
   switch (e.code) {
     case 'KeyH':
       if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) hints.show();
@@ -840,7 +866,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  if (scenes?.active) return;
+  if (profile.open || scenes?.active || gameState === 'opening') return;
   if (e.code === 'Tab') {
     e.preventDefault();
     if (tabHeld) {
@@ -882,6 +908,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) {
     tryRequestPointerLock();
   }
+  if (exploring) return;
   if (e.button === 0) {
     input.firing = true;
     if (activeWeaponMode === 'blade' || activeWeaponMode === 'singularity' || activeWeaponMode === 'unibeam') {
@@ -904,7 +931,7 @@ window.addEventListener('mouseup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('mousemove', (e) => {
-  if (scenes?.active) return;
+  if (profile.open || scenes?.active) return;
   if (gameState !== 'playing') return;
   if (weaponWheelOpen) return;
   const locked = document.pointerLockElement === canvas;
@@ -1391,6 +1418,7 @@ function animate() {
   requestAnimationFrame(animate);
   if (!city || !player) return;
   const rawDt = clock.getDelta();
+  if (profile.open) return;
   const dt = Math.min(rawDt, CHARACTER_PHYSICS_CONFIG.maxFrameDelta);
 
   // Do not advance even passive damage sources (singularities, shockwaves)
@@ -1456,8 +1484,8 @@ function animate() {
   const fixedDt = CHARACTER_PHYSICS_CONFIG.fixedTimestep;
 
   if (gameState === 'playing') {
-    updateSkyDomeLocks(rawDt);
-    if (!player.isDying) {
+    if (!exploring) updateSkyDomeLocks(rawDt);
+    if (!exploring && !player.isDying) {
       if (input.firing && !weaponWheelOpen && activeWeaponMode === 'repulsor') {
         tryFireRepulsor();
       } else {
@@ -1481,22 +1509,25 @@ function animate() {
       accumulator -= fixedDt;
     }
 
-    processPlayerCombatEvents();
+    if (exploring) player.consumeCombatEvents();
+    else processPlayerCombatEvents();
 
     const alpha = accumulator / fixedDt;
     player.applyInterpolation(alpha);
 
-    combat.update(simDt, player, city.spireCenter, camera, {
-      onBoostHit: recordStyleHit,
-      onEnemyKilled: (enemy) => waves.registerKill(enemy),
-      onEnemyBroken: (_enemy, isBig) => {
-        hitStopTimer = Math.max(hitStopTimer, isBig ? 0.065 : 0.032);
-        player.cameraShake = Math.max(player.cameraShake, isBig ? 0.55 : 0.22);
-      },
-      onSpireHit: (dmg) => waves.damageCore(dmg),
-    });
-    waves.update(simDt, player, city.spireCenter);
-    updateHUD();
+    if (!exploring) {
+      combat.update(simDt, player, city.spireCenter, camera, {
+        onBoostHit: recordStyleHit,
+        onEnemyKilled: (enemy) => waves.registerKill(enemy),
+        onEnemyBroken: (_enemy, isBig) => {
+          hitStopTimer = Math.max(hitStopTimer, isBig ? 0.065 : 0.032);
+          player.cameraShake = Math.max(player.cameraShake, isBig ? 0.55 : 0.22);
+        },
+        onSpireHit: (dmg) => waves.damageCore(dmg),
+      });
+      waves.update(simDt, player, city.spireCenter);
+      updateHUD();
+    }
 
     const speed = player.velocity.length();
     const speedFovRatio = Math.min(1, speed / CHARACTER_PHYSICS_CONFIG.cameraFovSpeedRef);
@@ -1598,7 +1629,9 @@ function animate() {
     }
     boostDashWeight = THREE.MathUtils.lerp(boostDashWeight, 0, 1 - Math.exp(-10 * dt));
     city.stage.u.wind.value = boostDashWeight;
-    if (gameState === 'menu') {
+    if (gameState === 'opening') {
+      advanceOpening(document.hidden ? 0 : Math.min(rawDt, 0.5));
+    } else if (gameState === 'menu') {
       hangar.update(dt);
     } else {
       // Keep the original wide shot behind the game-over overlay.
@@ -1619,19 +1652,25 @@ function animate() {
   combat.wrecks.group.visible = gameState === 'playing';
   combat.palmLaser.group.visible = gameState === 'playing';
   if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
-  else if (gameState !== 'menu') vfx.effects.batch.mesh.visible = false;
+  else if (gameState !== 'menu' && gameState !== 'opening') vfx.effects.batch.mesh.visible = false;
   city.stage.holdImpact = vfx.effects.holdFrame(rawDt) && gameState === 'playing';
   city.render(elapsed, dt, player.position, player.rig);
 }
 
 let vanguard;
 
-async function boot() {
+export async function boot(mode, report) {
+  exploring = mode === 'explore';
+  app.classList.toggle('exploring', exploring);
+  app.hidden = false;
+  menuOverlay.classList.toggle('hidden', exploring);
+  report(0.05);
   btnLaunch.disabled = true;
   btnLaunch.textContent = 'LOADING CITY...';
   showBanner('LOADING SUNSET CITY', 'BUILDING ARC CITY');
   [city, vanguard] = await Promise.all([
     createArcWorld(canvas, (frac) => {
+      report(0.05 + 0.65 * frac);
       waveBannerTitle.textContent = `BUILDING CITY ${Math.round(frac * 100)}%`;
     }),
     loadVanguard(null, Object.fromEntries(SAMURAI_PRESETS.map(({ frame }) => [
@@ -1660,17 +1699,19 @@ async function boot() {
     try {localStorage.setItem('arc-density',density.value)}
     catch(error){console.warn('Cannot save traffic preference',error)}
   })
+  report(0.82);
   vfx = new VFXManager(scene);
   vfx.onStreetIncident=city.transit.alarm;
   multiverse = new MultiverseController(scene, city.lights, city.stage.u, vfx);
   player = new IronManPlayer(scene, vfx, sound, null, vanguard);
+  player.exploring = exploring;
   combat = new CombatManager(scene, vfx, sound, null, player.meteor, city.stage);
   waves.combat = combat;
   scenes = new RivalScenes(combat, player, camera);
 
   const facades = DestructibleManager.facadeAnchors(city.shapes);
   try {
-    physics = await PhysicsWorld.create(city, hallOfArmor, scene, vfx, sound);
+    physics = await PhysicsWorld.create(city, hallOfArmor, scene, vfx, sound, { looseCrates: !exploring });
     player.initPhysics(physics, city.spawnPad);
     combat.physics = physics;
   } catch (err) {
@@ -1684,14 +1725,24 @@ async function boot() {
   selectArmorById(selectedId, false);
   player.reset(city.spawnPad);
   hangar.show();
-  hangar.select(true);
   menuBestScore.textContent = waves.bestScore.toLocaleString();
   menuBestWave.textContent = String(waves.bestWave);
   btnLaunch.disabled = false;
   btnLaunch.textContent = 'LAUNCH FLIGHT';
+  if (!exploring) {
+    hangar.select(true);
+  } else {
+    const finish = () => {
+      setStatePlaying(true, true);
+      camera.position.copy(hallOfArmor.launchPoint).add(new THREE.Vector3(1.75,2.59,5.26));
+      camera.lookAt(player.position.x,player.position.y+2.76,player.position.z-13.95);
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+    else {
+      gameState = 'opening';
+      advanceOpening = startOpening({camera,player,hall:hallOfArmor,hangar,finish});
+    }
+  }
+  report(1);
   animate();
 }
-
-boot().catch((err) => {
-  console.error('Failed to boot Arc City stage:', err);
-});

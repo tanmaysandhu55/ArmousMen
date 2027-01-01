@@ -37,6 +37,7 @@ function moveToward(current, target, maxDelta) {
 
 export class IronManPlayer {
   constructor(scene, vfx, sound, physics = null, vanguard = null) {
+    this.exploring = false;
     this.scene = scene;
     this.vfx = vfx;
     this.sound = sound;
@@ -509,7 +510,7 @@ export class IronManPlayer {
   }
 
   takeDamage(amount, impulseDir = null) {
-    if (this.isDying) return;
+    if (this.exploring || this.isDying) return;
     if (amount > 0) {
       this.grip.drop();
       cancelAir(this);
