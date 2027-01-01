@@ -75,8 +75,10 @@ footer.site-bar {border-top:1px solid var(--rule)}
 /* Keep the cover usable before the first frame and with motion disabled. */
 @media(prefers-reduced-motion:no-preference) {
   #arrival {--enter:cubic-bezier(.2,.78,.24,1)}
-  #arrival h1 span {display:inline-block;animation:cover-line .78s var(--enter) .09s backwards}
-  #arrival h1 span:last-child {animation-delay:.19s}
+  #arrival h1>span {white-space:nowrap}
+  #arrival h1 span span {
+    position:relative;animation:cover-letter .64s var(--enter) var(--delay) backwards;
+  }
   #arrival .folio-label:before {transform-origin:left;animation:cover-mark .55s var(--enter)}
   .intro-line,.routes {animation:cover-rise .7s var(--enter) .34s backwards}
   .routes {animation-delay:.44s}
@@ -140,9 +142,10 @@ footer.site-bar {border-top:1px solid var(--rule)}
   64% {opacity:.55}
 }
 @keyframes cover-mark {from {transform:scaleX(0)}}
-@keyframes cover-line {
-  from {clip-path:inset(0 -10% 120%);transform:translateY(.36em)}
-  to {clip-path:inset(-15% -10% -38%);transform:none}
+@keyframes cover-letter {
+  from {top:.34em;opacity:0;color:var(--signal)}
+  58% {top:-.025em;opacity:1}
+  to {top:0;opacity:1;color:var(--ink)}
 }
 @keyframes cover-rise {from {opacity:0;transform:translateY(14px)}}
 @keyframes cover-sun {from {scale:.06;opacity:0}}

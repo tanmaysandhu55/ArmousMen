@@ -28,7 +28,8 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
 } else {
   const cover = document.querySelector('.cover');
   const art = cover.querySelector('.suit-art');
-  animatePortrait(art);
+  const wave = animateName(cover.querySelector('h1'));
+  animatePortrait(art, wave);
   const motion = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   function reset() {
     art.style.removeProperty('--drift-x');
@@ -47,7 +48,41 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
   motion.addEventListener('change', reset);
 }
 
-async function animatePortrait(art) {
+function animateName(heading) {
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+  const letters = [];
+  for (const [row,word] of heading.querySelectorAll(':scope > span').entries()) {
+    const lift = row === 0 ? '-.065em' : '.065em';
+    word.replaceChildren(...Array.from(word.textContent, (character, column) => {
+      const glyph = document.createElement('span');
+      const delay = row * 140 + column * 55;
+      glyph.textContent = character;
+      glyph.style.setProperty('--delay', delay + 'ms');
+      letters.push({glyph, delay, lift});
+      return glyph;
+    }));
+  }
+
+  // Keep the original inline spacing and move the two lines away from each
+  // other, so the tail of the y never crosses the second line.
+  function wave() {
+    if (!motion.matches || heading.getAnimations({subtree:true}).length) return;
+    for (const {glyph, delay, lift} of letters) {
+      glyph.animate([
+        {top:'0em',color:'var(--ink)'},
+        {top:lift,color:'var(--signal)',offset:.38},
+        {top:'0em',color:'var(--ink)'},
+      ], {duration:590,delay,easing:'ease-in-out'});
+    }
+  }
+  heading.addEventListener('pointerenter', wave);
+  motion.addEventListener('change',()=>{
+    if (!motion.matches) heading.getAnimations({subtree:true}).forEach(animation=>animation.cancel());
+  });
+  return wave;
+}
+
+async function animatePortrait(art, wave) {
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   if (!motion.matches || navigator.connection?.saveData) return;
   const canvas = document.createElement('canvas');
@@ -55,7 +90,7 @@ async function animatePortrait(art) {
   if (context) {
     try {
       const {startPortrait} = await import('./portrait.js');
-      await startPortrait(art,profile,motion,canvas,context);
+      await startPortrait(art,profile,motion,canvas,context,wave);
       return;
     } catch {
       context.getExtension('WEBGL_lose_context')?.loseContext();

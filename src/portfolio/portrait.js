@@ -137,7 +137,7 @@ function projection(scene) {
   };
 }
 
-export async function startPortrait(art, profile, motion, canvas, context) {
+export async function startPortrait(art, profile, motion, canvas, context, onPower) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const {scene:rig} = await loader.loadAsync(import.meta.env.BASE_URL+'models/samurai/Shogun.glb');
   const meshes = rig.children[0].children.filter(mesh=>mesh.isSkinnedMesh);
@@ -206,6 +206,7 @@ export async function startPortrait(art, profile, motion, canvas, context) {
     spin += boost*dt;
     boost *= Math.exp(-3*dt);
     time += dt;
+    if (t<2.4 && t+dt>=2.4) onPower();
     t = (t+dt)%11;
     pose(time,t);
   }
