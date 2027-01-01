@@ -10,7 +10,7 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
   document.querySelector('#arrival').hidden = true;
   loading.hidden = false;
   document.title = mode === 'combat' ? 'Iron Men — Dusk Skyline Defense'
-    : mode === 'tour' ? 'Tanmay Sandhu — Guided tour' : 'Arc City — Free flight';
+    : mode === 'tour' ? 'Tanmay Sandhu — Guided flight' : 'Arc City — Free flight';
   const progress = loading.querySelector('progress');
   const status = loading.querySelector('strong');
   const report = value => {

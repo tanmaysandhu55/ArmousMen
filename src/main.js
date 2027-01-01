@@ -1769,14 +1769,23 @@ export async function boot(mode, report) {
       gameState = 'opening';
       waveBanner.classList.add('hidden');
       guidedTour = startGuidedTour({
-        city, player, hangar, hall: hallOfArmor, selectedId, sites: headquarters.sites,
-        finish() {
+        city, player, hangar, hall: hallOfArmor, selectedId, headquarters,
+        finish(position,pose) {
           guidedTour = null;
           const url = new URL(location.href);
           url.searchParams.set('mode','explore');
           history.replaceState(history.state,'',url);
           document.title = 'Arc City — Free flight';
           finish();
+          if (!pose.grounded) {
+            player.teleportTo(position);
+            player.jetFlight = true;
+            player.grounded = player.wasGrounded = false;
+            player.yaw = player.prevFacingYaw = player.facingYaw = pose.yaw;
+            player.rig.rotation.y = pose.yaw+Math.PI;
+            camera.position.copy(position).add(new THREE.Vector3(5*Math.sin(pose.yaw),2.6,5*Math.cos(pose.yaw)));
+            camera.lookAt(position.x,position.y+1.45,position.z);
+          }
         },
       });
     } else if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();

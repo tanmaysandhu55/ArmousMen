@@ -155,6 +155,7 @@ export function createHeadquarters(city, player, suspendFlight) {
   return {
     open,
     sites: tour.sites,
+    showProject: murals.showProject,
     cycleRoute: tour.cycle,
     get active() { return !!shot; },
     approach(dt) {

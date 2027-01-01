@@ -1,93 +1,149 @@
-import { duration, stops, playhead, sampleValue, frameStop } from './itinerary.js';
-import { exhibits } from './exhibits.js';
+import { groups, stops, makeRoute, flightPath, readingTime, sampleValue } from './itinerary.js';
+import { createPilot } from './pilot.js';
+import { PROJECTS } from './exhibits.js';
 import './guided.css';
 
-const clock = seconds => Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
-
-export function startGuidedTour({city,player,hangar,hall,selectedId,sites,finish}) {
+export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters,finish}) {
+  const {sites} = headquarters;
+  const points = makeRoute(hall.launchPoint,sites);
+  const route = stops.map((stop,i)=>({...stop,position:points[i]}));
+  const pilot = createPilot(player,city.camera,sites);
   const dialog = document.createElement('dialog');
   dialog.id = 'guided-tour';
-  dialog.setAttribute('aria-label','Arc City guided portfolio tour');
+  dialog.setAttribute('aria-label','Arc City guided flight');
   dialog.innerHTML = `
-    <header><a href="./">Arc City</a><span>Guided tour</span>
+    <header><a href="./">Arc City</a><span>Guided flight</span>
       <button class="fly">Take control ↗</button></header>
-    <section aria-live="polite" aria-atomic="true">
-      <small></small><h1></h1><strong></strong><p></p>
+    <section>
+      <small></small>
+      <div role="group" class="tabs"></div>
+      <div aria-live="polite" aria-atomic="true">
+        <h1></h1><strong></strong><p></p>
+      </div>
+      <label class="adjust" hidden><span></span><input type="range" step="1"></label>
       <div class="reach"></div>
     </section>
     <div class="tour-view"><span class="reading" hidden></span></div>
+    <div class="enroute" hidden><small>Flying to</small><b></b><button>Skip flight →</button></div>
     <footer>
       <nav aria-label="Tour stops"></nav>
       <div class="playback">
         <button class="prev" aria-label="Previous stop">←</button>
         <button class="play" autofocus></button>
         <button class="next" aria-label="Next stop">→</button>
-        <time></time>
+        <span class="count"></span>
       </div>
     </footer>`;
   const find = selector => dialog.querySelector(selector);
-  const header = find('header'), view = find('.tour-view'), reading = find('.reading');
-  const play = find('.play'), next = find('.next'), prev = find('.prev'), time = find('time');
+  const view = find('.tour-view'), reading = find('.reading'), panel = find('section');
+  const play = find('.play'), next = find('.next'), prev = find('.prev'), tabs = find('.tabs');
+  const flying = find('.enroute'), count = find('.count');
+  const adjust = find('.adjust'), slider = adjust.querySelector('input');
   const contact = document.querySelector('#profile .contacts');
-  find('.reach').append(...Array.from(contact.children,el=>el.cloneNode(true)));
-  const resume = contact.querySelector('[download]').cloneNode(true);
-  header.insertBefore(resume,find('.fly'));
+  find('.fly').before(contact.querySelector('[download]').cloneNode(true));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let paused = reduced.matches, dirty = true, state = playhead(0), current = -1;
-  let bounds, lastValue, elapsed = 0;
-  const steps = stops.map((stop,i) => {
-    const button = document.createElement('button');
-    button.textContent = stop.name;
-    button.setAttribute('aria-label',(i+1)+' · '+stop.name);
-    button.title = stop.name;
-    button.onclick = () => seek(i);
-    find('nav').append(button);
-    return button;
-  });
+  let paused = reduced.matches, dirty = true, ended = false, index = 0, time = 0, elapsed = 0;
+  let leg, bounds, lastValue, override, pose, opened = false;
+
+  function button(label,onClick) {
+    const el = document.createElement('button');
+    el.textContent = label;
+    el.onclick = onClick;
+    return el;
+  }
+  const steps = groups.map(group=>button(group,()=>visit(route.findIndex(s=>s.group===group))));
+  find('nav').append(...steps);
   function setPaused(value) {
     paused = value;
-    play.textContent = state.ended ? 'Replay' : paused ? 'Play' : 'Pause';
+    play.textContent = ended ? 'Replay' : paused ? 'Play' : 'Pause';
   }
-  function seek(i) {
-    if (!stops[i]) return;
-    state = playhead(stops[i].at);
+  slider.addEventListener('input',()=>{
+    override = slider.valueAsNumber;
+    setPaused(true);
     dirty = true;
+  });
+  function present() {
+    const stop = route[index];
+    const group = groups.indexOf(stop.group);
+    dialog.style.setProperty('--tone',stop.accent || '#ffcc89');
+    const place = stop.group==='Plaza' ? 'Launch' : stop.group;
+    find('section small').textContent = place+'   /   '+stop.location;
+    find('h1').textContent = stop.title;
+    find('strong').textContent = stop.tools?.join(' · ') || '';
+    find('p').textContent = stop.text;
+    const reach = find('.reach');
+    reach.hidden = index!==route.length-1 && !stop.link;
+    if (stop.link) {
+      const link = document.createElement('a');
+      link.href = stop.link;
+      link.textContent = stop.action+' ↗';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      reach.replaceChildren(link);
+    } else if (!reach.hidden) reach.replaceChildren(...Array.from(contact.children,el=>el.cloneNode(true)));
+    tabs.setAttribute('aria-label',stop.group);
+    const items = route.filter(s=>s.group===stop.group);
+    tabs.hidden = items.length===1;
+    if (tabs.dataset.group!==stop.group) {
+      tabs.dataset.group = stop.group;
+      tabs.replaceChildren(...items.map(item=>button(item.label,()=>visit(route.indexOf(item)))));
+    }
+    Array.from(tabs.children).forEach((el,i)=>el.setAttribute('aria-pressed',items[i]===stop));
+    prev.disabled = index===0;
+    next.disabled = index===route.length-1;
+    count.textContent = 'Stop '+(index+1)+' of '+route.length;
+    steps.forEach((step,i)=>{
+      step.setAttribute('aria-current',i===group ? 'step' : 'false');
+      step.style.setProperty('--played',i<group ? '100%' : '0%');
+    });
+    if (stop.bay===PROJECTS) headquarters.showProject(stop.tab);
+    if (stop.site!==undefined) headquarters.showProject(stop.site);
+    panel.scrollTop = 0;
+    reading.hidden = adjust.hidden = stop.site===undefined;
+    if (!adjust.hidden) {
+      const site = sites[stop.site];
+      adjust.querySelector('span').textContent = site.label;
+      slider.min = site.min;
+      slider.max = site.max;
+    }
+    override = lastValue = undefined;
+    bounds = null;
+  }
+
+  function arrive() {
+    leg = null;
+    flying.hidden = true;
+    dialog.classList.remove('travelling');
+    panel.inert = false;
+    time = 0;
+    dirty = true;
+    present();
+  }
+  function visit(i) {
+    if (!route[i]) return;
+    const from = route[index], to = route[i];
+    const interrupted = !!leg;
+    index = i;
+    ended = false;
     setPaused(paused);
+    dirty = true;
+    if (paused || reduced.matches || interrupted || from.position.distanceTo(to.position)<2) {
+      city.stage.cut();
+      arrive();
+      return;
+    }
+    leg = {...flightPath(from,to,from.position,to.position),from,time:0};
+    flying.hidden = false;
+    flying.querySelector('b').textContent = to.site!==undefined ? to.location : to.group;
+    dialog.classList.add('travelling');
+    panel.inert = true;
+    reading.hidden = true;
+    prev.disabled = next.disabled = false;
+    count.textContent = 'Flight to stop '+(index+1);
   }
   function toggle() {
-    if (state.ended) {
-      seek(0);
-      setPaused(false);
-    } else setPaused(!paused);
-  }
-  function present({index,stop}) {
-    const site = sites[stop.site];
-    const bay = exhibits[stop.bay];
-    current = index;
-    dialog.style.setProperty('--tone',site?.color || bay?.accent || '#ffcc89');
-    find('small').textContent = '0'+(index+1)+' / 0'+stops.length+'    '+(site?.name || stop.name);
-    find('h1').textContent = stop.title;
-    find('strong').textContent = stop.tag;
-    find('p').textContent = stop.text;
-    find('.reach').hidden = index !== stops.length-1;
-    reading.hidden = !site;
-    lastValue = undefined;
-    find('section').scrollTop = 0;
-    prev.disabled = index === 0;
-    next.disabled = index === stops.length-1;
-    steps.forEach((step,i) => {
-      step.setAttribute('aria-current',i===index ? 'step' : 'false');
-      step.style.setProperty('--played',i<index ? '100%' : '0%');
-    });
-    if (index===0) {
-      hangar.show();
-      hangar.select(!reduced.matches);
-      hall.triggerSwapPulse(player.armor.colors.glow);
-    } else hangar.hide();
-    player.rig.visible = index===0;
-    for (const roof of sites) roof.group.visible = roof.projection.visible = roof === site;
-    city.stage.cut();
-    bounds = null;
+    if (ended) visit(0);
+    setPaused(!paused);
   }
   function invalidate() {
     dirty = true;
@@ -98,73 +154,93 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,sites,finish
   const events = new AbortController();
   const options = {signal:events.signal};
   document.addEventListener('visibilitychange',invalidate,options);
-  reduced.addEventListener('change',() => {
-    if (reduced.matches) setPaused(true);
+  reduced.addEventListener('change',()=>{
+    if (reduced.matches) {
+      setPaused(true);
+      if (leg) arrive();
+    }
     invalidate();
   },options);
-  prev.onclick = () => seek(state.index-1);
-  next.onclick = () => seek(state.index+1);
+  prev.onclick = ()=>visit(index-1);
+  next.onclick = ()=>leg ? arrive() : visit(index+1);
+  flying.querySelector('button').onclick = arrive;
   play.onclick = toggle;
   play.setAttribute('aria-keyshortcuts','P');
   play.title = 'Play or pause (P)';
-  find('.fly').onclick = () => dialog.close();
-  dialog.addEventListener('click',e => {
+  find('.fly').onclick = ()=>dialog.close();
+  dialog.addEventListener('click',e=>{
     if (e.target.closest('a')) setPaused(true);
   });
-  dialog.addEventListener('keydown',e => {
+  dialog.addEventListener('keydown',e=>{
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-    if (e.key==='ArrowLeft') seek(state.index-1);
-    else if (e.key==='ArrowRight') seek(state.index+1);
+    if (e.target===slider && e.key.startsWith('Arrow')) return;
+    if (e.key==='ArrowLeft') prev.click();
+    else if (e.key==='ArrowRight') next.click();
     else if (e.code==='KeyP') toggle();
     else return;
     e.preventDefault();
   });
-  dialog.addEventListener('close',() => {
+  dialog.addEventListener('close',()=>{
     observer.disconnect();
     events.abort();
     dialog.remove();
-    player.rig.visible = true;
     for (const site of sites) site.animate(0,site.value);
-    finish();
+    finish(player.position.clone(),pose);
   },{once:true});
   document.body.append(dialog);
   setPaused(paused);
+  hangar.hide();
+  player.rig.visible = true;
+  arrive();
 
-  return rawDt => {
+  return rawDt=>{
     if (document.hidden) return;
-    if (current===-1) dialog.showModal();
-    if (!dialog.open || (paused && !dirty)) return;
-    const dt = paused || dirty ? 0 : rawDt;
-    dirty = false;
-    state = playhead(state.seconds+dt);
-    const {index,stop,seconds,progress,ended} = state;
-    if (index!==current) present(state);
-    if (ended) setPaused(true);
-    const label = clock(seconds)+' / '+clock(duration);
-    if (time.textContent!==label) time.textContent = label;
-    steps[index].style.setProperty('--played',progress*100+'%');
-    const motion = reduced.matches ? 0 : Math.min(dt,.1);
-    const t = reduced.matches ? .6 : progress;
-    elapsed += motion;
-    if (index===0) {
-      hangar.update(motion);
-      player.rig.rotation.y = 0;
+    if (!opened) {
+      dialog.showModal();
+      opened = true;
     }
-    const site = sites[stop.site];
-    if (site) {
-      const value = sampleValue(stop.site,t);
-      site.animate(motion,value);
-      if (lastValue!==value) {
-        const prefix = stop.site===2 ? value+' innings' : site.label;
-        reading.textContent = prefix+' · '+site.read(value);
+    if (!dialog.open || (paused && !dirty)) return;
+    const dt = paused || dirty ? 0 : Math.min(rawDt,.25);
+    dirty = false;
+    if (leg) {
+      leg.time += dt;
+      if (leg.time>=leg.seconds) arrive();
+    } else {
+      time += dt;
+      if (time>=readingTime(route[index])) {
+        if (index+1<route.length) visit(index+1);
+        else {
+          ended = true;
+          setPaused(true);
+        }
+      }
+    }
+    const stop = route[index];
+    const progress = Math.min(1,time/readingTime(stop));
+    const motion = reduced.matches ? 0 : dt;
+    elapsed += motion;
+    if (!leg) {
+      const first = route.findIndex(s=>s.group===stop.group);
+      const size = tabs.childElementCount;
+      steps[groups.indexOf(stop.group)].style.setProperty('--played',100*(index-first+progress)/size+'%');
+    }
+    bounds ??= {...view.getBoundingClientRect().toJSON(),fullWidth:innerWidth,fullHeight:innerHeight};
+    pose = pilot(motion,stop,stop.position,leg,bounds,reduced.matches);
+    for (const [i,site] of sites.entries()) {
+      site.group.visible = site.projection.visible = site.pad.distanceToSquared(player.position)<140**2;
+      const showing = !leg && i===stop.site;
+      const value = showing ? override ?? sampleValue(i,reduced.matches ? .6 : progress) : site.value;
+      if (site.group.visible) site.animate(motion,value);
+      if (showing && lastValue!==value) {
+        reading.textContent = (i===2 ? value+' innings' : site.label)+' · '+site.read(value);
+        slider.value = value;
+        slider.setAttribute('aria-valuetext',reading.textContent);
         lastValue = value;
       }
     }
-    bounds ??= view.getBoundingClientRect();
-    frameStop(city.camera,stop,t,innerWidth,innerHeight,bounds,player.position,site);
     city.update(motion,elapsed);
     hall.update(motion,elapsed,selectedId,city.camera);
-    city.transit.update(motion,player.position,false,0);
-    city.render(elapsed,motion,site?.pad || player.position,player.rig);
+    city.transit.update(motion,player.position,false,pose.speed);
+    city.render(elapsed,motion,player.position,player.rig);
   };
 }

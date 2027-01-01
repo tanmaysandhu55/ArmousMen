@@ -4,23 +4,22 @@ import { PerspectiveCamera, Vector3, Box3, Ray } from 'three';
 import { Batch } from './src/arcCity/geometry.js';
 import { buildDowntownTowers } from './src/arcCity/towers.js';
 import { districts, locateSites } from './src/portfolio/districts.js';
-import { duration, stops, playhead, sampleValue, frameStop } from './src/portfolio/itinerary.js';
+import { buildArcSpireAndPlaza } from './src/arcCity/spire.js';
+import { exhibits } from './src/portfolio/exhibits.js';
+import { stops, sampleValue, makeRoute, flightPath, readingTime, flightProgress } from './src/portfolio/itinerary.js';
+import { createPilot } from './src/portfolio/pilot.js';
 
-test('90 second itinerary reaches each stop once and holds contact at the end',()=>{
-  assert.equal(duration,90);
-  assert.deepEqual(stops.map(x=>x.at),[0,8,20,35,43,52,60,75]);
-  for (const [i,stop] of stops.entries()) {
-    const at = playhead(stop.at);
-    assert.equal(at.index,i);
-    assert.equal(at.progress,0);
-    assert.equal(at.ended,false);
-    if (i) assert.equal(playhead(stop.at-.001).index,i-1);
+test('every HQ tab gets its own stop with the original text and tools',()=>{
+  for(const [i,bay] of exhibits.entries()) {
+    const visits = stops.filter(stop=>stop.bay===i);
+    assert.deepEqual(visits.map(s=>s.label),bay.items.map(item=>item.label));
+    visits.forEach((stop,k)=>{
+      assert.equal(stop.text,bay.items[k].text);
+      assert.deepEqual(stop.tools,bay.items[k].tools);
+      assert.ok(readingTime(stop)>=8);
+    });
   }
-  assert.equal(playhead(-1).seconds,0);
-  assert.deepEqual(playhead(120),playhead(90));
-  assert.equal(playhead(90).stop.name,'Contact');
-  assert.equal(playhead(90).ended,true);
-  assert.equal(playhead(90).progress,1);
+  assert.equal(stops.at(-1).group,'Contact');
 });
 
 test('all three rooftop previews use valid input steps and reach their endpoints',()=>{
@@ -38,39 +37,69 @@ test('all three rooftop previews use valid input steps and reach their endpoints
 const batches = {rooftops:[],steamAnchors:[]};
 for (const key of ['structure','roads','facade','neon','signs']) batches[key] = new Batch();
 const buildings = [];
-buildDowntownTowers({
+const ctx = {
   contact(){},light(){},
   solid(x,y,z,w,h,d) {
     buildings.push(new Box3().setFromCenterAndSize(new Vector3(x,y,z),new Vector3(w,h,d)));
   },
-},batches);
+};
+buildDowntownTowers(ctx,batches);
+buildArcSpireAndPlaza(ctx,batches,batches.rooftops);
 const sites = locateSites(batches.rooftops.map(p=>new Vector3(p.x,p.y,p.z)));
-const player = new Vector3(0,.35,16);
+const launch = new Vector3(0,.715,16);
+const points = makeRoute(launch,sites);
+const route = stops.map((stop,i)=>({...stop,position:points[i]}));
 
-for (const [width,height,left,top,w,h] of [
+test('guided flights and chapter shortcuts clear the city and return to the launch deck',()=>{
+  assert.deepEqual(points[0],launch);
+  assert.deepEqual(points.at(-1),launch);
+  const hull = buildings.map(box=>box.clone().expandByVector(new Vector3(.65,0,.65)));
+  const p = new Vector3();
+  for(const from of route) for(const to of route) {
+    if(from.position.distanceTo(to.position)<2) continue;
+    const {curve} = flightPath(from,to,from.position,to.position);
+    assert.ok(curve.getPointAt(0).distanceTo(from.position)<.001);
+    assert.ok(curve.getPointAt(1).distanceTo(to.position)<.001);
+    for (let i=0;i<=200;i++) {
+      curve.getPointAt(flightProgress(i/200),p);
+      const hit = hull.find(box=>box.containsPoint(p));
+      if (hit) assert.fail(from.label+' to '+to.label+' at '+p.toArray()+' hit '+JSON.stringify(hit));
+    }
+  }
+});
+
+for (const [fullWidth,fullHeight,left,top,width,height] of [
   [1280,720,514,85,702,510],[390,844,16,76,358,408],[740,375,356,50,354,235],
 ]) {
-  test(`tour keeps the camera outside towers and subjects clear of captions at ${width}x${height}`,()=>{
-    const camera = new PerspectiveCamera(58,width/height,.09,2200);
-    for (const stop of stops) for(let i=0;i<=50;i++) {
-      const site = sites[stop.site];
-      frameStop(camera,stop,i/50,width,height,{left,top,width:w,height:h},player,site);
+  test('pilot stays in view at stops and in flight at '+fullWidth+'x'+fullHeight,()=>{
+    const bounds = {width,height,left,top,fullWidth,fullHeight};
+    const camera = new PerspectiveCamera(58,fullWidth/fullHeight,.09,2200);
+    const player = {position:launch.clone(),rig:{rotation:{}},animator:{update(){}}};
+    const pose = createPilot(player,camera,sites);
+    function check(stop,leg) {
+      pose(1/60,stop,stop.position,leg,bounds,false);
       camera.updateMatrixWorld();
-      assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
-      assert.ok(!buildings.some(box=>box.containsPoint(camera.position)),stop.name+' '+i);
-      if (!site && stop.at!==0) continue;
-      const centre = site ? site.pad.clone().add(new Vector3(0,2,0)) : player.clone().add(new Vector3(0,1.6,0));
-      const ray = new Ray(camera.position,camera.getWorldDirection(new Vector3()));
-      for (const box of buildings) {
-        const point = ray.intersectBox(box,new Vector3());
-        if (point) assert.ok(camera.position.distanceTo(point)>camera.position.distanceTo(centre),stop.name);
+      const body = player.position.clone();
+      body.y+=1.25;
+      const point = body.clone().project(camera);
+      assert.ok(Math.abs(point.z)<1 && Math.abs(point.x)<1 && Math.abs(point.y)<1,stop.label);
+      if (!leg) {
+        const x=fullWidth*(1+point.x)/2, y=fullHeight*(1-point.y)/2;
+        assert.ok(x>left && x<left+width && y>top && y<top+height,stop.label);
+        const ray = new Ray(camera.position,body.clone().sub(camera.position).normalize());
+        for (const box of buildings) {
+          const hit = ray.intersectBox(box,new Vector3());
+          if (hit) assert.ok(camera.position.distanceTo(hit)>camera.position.distanceTo(body),stop.label);
+        }
       }
-      for (const side of [-1,1]) for (const vertical of [-1,1]) {
-        const corner = centre.clone().add(new Vector3(side*(site?3.6:1),vertical*(site?2:1.5),0));
-        corner.project(camera);
-        const x=width*(1+corner.x)/2, y=height*(1-corner.y)/2;
-        assert.ok(x>left && x<left+w && y>top && y<top+h,stop.name);
+    }
+    for(const [i,stop] of route.entries()) {
+      const from = route[i-1];
+      if(from && from.position.distanceTo(stop.position)>2) {
+        const leg = {...flightPath(from,stop,from.position,stop.position),from};
+        for(leg.time=0;leg.time<leg.seconds;leg.time+=1/60) check(stop,leg);
       }
+      check(stop,null);
     }
   });
 }

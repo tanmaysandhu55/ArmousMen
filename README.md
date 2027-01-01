@@ -10,13 +10,15 @@ for the regression suite and `npm run build` for a release in `dist/`.
 ## Portfolio routes
 
 The home page offers a quick portfolio and résumé without loading the 3D city.
-Use `?mode=tour` for a 90-second guided visit. The tour introduces the suit,
-flies over Arc City, then visits the skills gallery, three project rooftops,
-Cybrancee and contact links. It stays on the contact screen until you leave or replay.
+Choose Follow the suit (`?mode=tour`) to fly from Arc Plaza to the Experience
+and Projects galleries, across three rooftop demos, back to Skills and home
+to the contact links. Each gallery tab opens automatically with time to read.
+The tour waits at the final stop until you leave or replay.
 
-Select any chapter, use the left and right arrows to skip, or press P to pause.
-Reduced motion starts paused and keeps each shot still. Take control or Escape
-opens free flight at the plaza without reloading the city. Press E for the gallery,
+Select a section or tab, use the left and right arrows to skip, or press P to
+pause. Adjusting a demo slider pauses the tour. Reduced motion starts paused
+and skips the flights. Take control or Escape starts free flight from the
+suit’s current location without reloading the city. Press E for the gallery,
 M for rooftop routes and I for the quick portfolio. Direct links to free flight
 and combat use `?mode=explore` and `?mode=combat` respectively.
 
