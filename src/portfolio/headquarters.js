@@ -1,5 +1,6 @@
 import { exhibits, frameExhibit, nearbyExhibit, PROJECTS } from './exhibits.js';
 import { mountMurals } from './murals.js';
+import { createTour } from './tour.js';
 import './headquarters.css';
 
 function button(label, onClick) {
@@ -32,6 +33,7 @@ export function createHeadquarters(city, player, suspendFlight) {
       <div class="hq-options" role="group"></div>
       <section aria-live="polite" aria-atomic="true">
         <h3></h3><p></p><ul></ul>
+        <button class="demo-launch">View rooftop demo ↗</button>
         <a target="_blank" rel="noopener"></a>
       </section>
       <footer><a href="./Tanmay-Sandhu-Resume.pdf" download>Résumé ↓</a>
@@ -49,8 +51,22 @@ export function createHeadquarters(city, player, suspendFlight) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let shot, fromX, progress, dirty;
   const saved = camera.clone(false);
+  const tour = createTour(city,player,guide,dialog);
+  const demo = find('.demo-launch');
+  function startDemo() {
+    const index = selected[PROJECTS];
+    tour.show(index);
+    find('.hq-caption').textContent = tour.sites[index].name;
+    find('h2').textContent = tour.sites[index].project;
+    find('.hq-subtitle').textContent = 'Rooftop demo';
+    find('article').scrollTop = 0;
+    reframe();
+    find('#demo-input').focus({preventScroll:true});
+  }
+  demo.addEventListener('click',startDemo);
 
   function pick(i) {
+    demo.hidden = current !== PROJECTS;
     selected[current] = i;
     const item = exhibits[current].items[i];
     Array.from(choices.children).forEach((child,j) => child.setAttribute('aria-pressed', i === j));
@@ -81,6 +97,8 @@ export function createHeadquarters(city, player, suspendFlight) {
 
   function selectBay(i, initial = false) {
     const bay = exhibits[i];
+    initial ||= tour.active;
+    tour.show(-1);
     fromX = initial ? bay.x : camera.position.x;
     progress = initial || reducedMotion.matches ? 1 : 0;
     current = i;
@@ -102,14 +120,20 @@ export function createHeadquarters(city, player, suspendFlight) {
     saved.copy(camera,false);
     guide.hidden = true;
     dialog.showModal();
-    selectBay(nearby === -1 ? current : nearby,true);
-    tabs[current].focus();
+    if (tour.nearby >= 0) {
+      selected[PROJECTS] = tour.nearby;
+      selectBay(PROJECTS,true);
+      startDemo();
+    } else {
+      selectBay(nearby === -1 ? current : nearby,true);
+      tabs[current].focus();
+    }
     murals.group.visible = true;
     city.stage.cut();
   }
   visit.addEventListener('click',open);
   dialog.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.type === 'range') return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       selectBay((current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
@@ -121,6 +145,7 @@ export function createHeadquarters(city, player, suspendFlight) {
     saved.aspect = camera.aspect;
     camera.copy(saved,false);
     camera.updateProjectionMatrix();
+    tour.exit();
     city.stage.cut();
     guide.hidden = false;
     shot = null;
@@ -129,16 +154,21 @@ export function createHeadquarters(city, player, suspendFlight) {
 
   return {
     open,
+    cycleRoute: tour.cycle,
     get active() { return !!shot; },
-    approach() {
+    approach(dt) {
       const p = player.position;
+      const previous = tour.nearby;
+      tour.update(dt);
       murals.group.visible = p.z > -34 && p.x*p.x + (p.z+34)**2 + (p.y-11)**2 < 300**2;
       const next = nearbyExhibit(p);
-      if (next === nearby) return;
+      if (next === nearby && previous === tour.nearby) return;
       nearby = next;
-      prompt.textContent = nearby === -1 ? 'Visit Arc Spire' : 'View ' + exhibits[nearby].name;
+      prompt.textContent = tour.nearby >= 0 ? tour.sites[tour.nearby].project + ' demo'
+        : nearby === -1 ? 'Visit Arc Spire' : 'View ' + exhibits[nearby].name;
     },
     render(dt, elapsed) {
+      if (tour.active) return tour.render(Math.min(dt,.08),elapsed,shot);
       if (!dirty && progress === 1) return;
       progress = Math.min(1,progress + dt / .52);
       const t = progress * progress * (3 - 2 * progress);

@@ -736,6 +736,10 @@ guide.querySelector('[data-profile]').addEventListener('click', readPortfolio);
 
 window.addEventListener('keydown', (e) => {
   if (profile.open || headquarters?.active || gameState === 'opening') return;
+  if (exploring && gameState === 'playing' && e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    headquarters.cycleRoute();
+    return;
+  }
   if (exploring && gameState === 'playing' && e.code === 'KeyE' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
     headquarters.open();
     return;
@@ -1666,7 +1670,7 @@ function animate() {
   combat.palmLaser.group.visible = gameState === 'playing';
   if (gameState === 'playing') vfx.effects.present(player, combat, vfx, simDt);
   else if (gameState !== 'menu' && gameState !== 'opening') vfx.effects.batch.mesh.visible = false;
-  if (exploring && gameState === 'playing') headquarters.approach();
+  if (exploring && gameState === 'playing') headquarters.approach(dt);
   city.stage.holdImpact = vfx.effects.holdFrame(rawDt) && gameState === 'playing';
   city.render(elapsed, dt, player.position, player.rig);
 }

@@ -1,0 +1,43 @@
+#flight-guide #route-button, #flight-target {
+  position:absolute; left:50%; transform:translateX(-50%);
+  color:var(--route,#ffcf88); background:#071625ef;
+  font-size:15px; border:1px solid #ffcf8666; border-radius:5px;
+  padding:11px 15px; white-space:nowrap;
+}
+#flight-guide #route-button {top:18px;pointer-events:auto}
+#flight-guide #route-button:hover {border-color:currentColor}
+#flight-target {
+  padding:6px 11px; font-size:14px; color:#fff2da;
+  left:clamp(80px,var(--marker-x),calc(100vw - 80px));
+  transform:translate(-50%,-50%); border-color:#ffe3a2;
+}
+#flight-target::before {
+  content:""; position:absolute; left:calc(50% - 6px); bottom:-21px;
+  width:10px; height:10px; transform:rotate(45deg);
+  border:2px solid #ffe3a2; background:#182333; box-shadow:0 0 12px #f59f4b;
+}
+#flight-target.offscreen::before {
+  width:18px; height:18px; left:calc(50% - 9px); bottom:-26px;
+  border:none; background:#ffe3a2; transform:rotate(var(--bearing));
+  clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%);
+}
+#spire-hq .demo-launch, #spire-hq .demo-travel button {
+  padding:9px 13px; font-size:15px; border-radius:4px; background:var(--accent);color:#081b29;
+}
+#spire-hq .demo-launch {margin:22px 14px 0 0}
+#spire-hq .demo-travel {display:flex;gap:9px;margin-top:26px}
+#spire-hq .demo-travel button:first-child {color:var(--accent);background:none;border:1px solid currentColor}
+#spire-hq .demo-travel button:disabled {cursor:default;opacity:.6;text-decoration:none}
+#spire-hq:not(.show-demo) #roof-demo,
+#spire-hq.show-demo :is(.demo-launch,.hq-options,section>p,section>ul,section>a) {display:none}
+#spire-hq.show-demo section {margin-top:25px}
+#roof-demo input {display:block;width:100%;margin:15px 0;accent-color:var(--accent);cursor:ew-resize}
+#roof-demo output {float:right;color:var(--accent);font-weight:600}
+#roof-demo .sample {display:flex;gap:6px}
+#roof-demo .sample span {flex:1;text-align:center;padding:5px;color:#b0bfc9;background:#ffffff0d}
+#roof-demo .sample .included {background:#214944;color:var(--accent)}
+@media(max-width:760px) {
+  #flight-guide #route-button {top:18px;left:auto;right:12px;transform:none;padding-inline:8px;font-size:13px}
+  #flight-guide div {padding-inline:10px;gap:10px;font-size:14px}
+  #spire-hq.show-demo section {margin-top:12px}
+}
