@@ -28,7 +28,7 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
 } else {
   const cover = document.querySelector('.cover');
   const art = cover.querySelector('.suit-art');
-  animateHelmet(art);
+  animatePortrait(art);
   const motion = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   function reset() {
     art.style.removeProperty('--drift-x');
@@ -45,6 +45,23 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
   });
   cover.addEventListener('pointerleave', reset);
   motion.addEventListener('change', reset);
+}
+
+async function animatePortrait(art) {
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+  if (!motion.matches || navigator.connection?.saveData) return;
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('webgl2',{alpha:true,antialias:true,failIfMajorPerformanceCaveat:true});
+  if (context) {
+    try {
+      const {startPortrait} = await import('./portrait.js');
+      await startPortrait(art,profile,motion,canvas,context);
+      return;
+    } catch {
+      context.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  }
+  animateHelmet(art);
 }
 
 // 24 poses rendered from the Shogun rig, arranged in six columns.
