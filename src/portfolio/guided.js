@@ -17,7 +17,7 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
     <header><a href="./">Arc City</a><span>Guided flight</span>
       <button class="fly">Take control ↗</button></header>
     <section>
-      <small></small>
+      <small><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span></span></small>
       <div role="group" class="tabs"></div>
       <div aria-live="polite" aria-atomic="true">
         <h1></h1><strong></strong><p></p>
@@ -56,7 +56,11 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
     el.onclick = onClick;
     return el;
   }
-  const steps = groups.map(group=>button(group,()=>visit(route.findIndex(s=>s.group===group))));
+  const steps = groups.map(group=>{
+    const step = button(group,()=>visit(route.findIndex(s=>s.group===group)));
+    step.title = group;
+    return step;
+  });
   find('nav').append(...steps);
   function setPaused(value) {
     paused = value;
@@ -71,7 +75,14 @@ export function startGuidedTour({city,player,hangar,hall,selectedId,headquarters
   function present() {
     const stop = route[index];
     const group = groups.indexOf(stop.group);
-    find('section small').textContent = stop.location;
+    find('section small span').textContent = stop.location;
+    panel.classList.toggle('plaza',index===0);
+    if (!reduced.matches && dialog.open) {
+      find('[aria-live]').animate([
+        {opacity:0,transform:'translateY(-8px)'},
+        {opacity:1,transform:'translateY(0)'},
+      ], {duration:340,easing:'ease-out'});
+    }
     find('h1').textContent = stop.title;
     find('strong').textContent = stop.tools?.join(' · ') || '';
     find('p').textContent = stop.text;

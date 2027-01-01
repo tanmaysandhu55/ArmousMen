@@ -1,108 +1,154 @@
+/* The empty second cell tells the flight camera where the subject is visible.
+   The 3D scene continues behind the type all the way to the viewport edges. */
 #guided-tour {
-  --gutter:clamp(24px,3vw,72px);
-  grid-template-columns:clamp(390px,36%,660px) minmax(0,1fr);
+  --gutter:clamp(32px,4.6vw,96px);
+  --copy:clamp(350px,32vw,610px);
+  grid-template-columns:calc(var(--gutter) + var(--copy)) minmax(0,1fr);
   grid-template-rows:auto minmax(0,1fr) auto;
+  isolation:isolate;
 }
-#guided-tour :is(header,footer) {grid-column:1/-1;background:var(--paper);padding-inline:var(--gutter)}
-#guided-tour :where(header,.playback,.reach,.adjust,footer,.enroute,header>a:first-child) {
+#guided-tour::before,#guided-tour::after {
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+}
+#guided-tour::before {
+  background:linear-gradient(90deg,#060a18fa,#080d20e6 calc(var(--copy) * .73),
+    #090e21bb calc(var(--copy) + var(--gutter)),transparent calc(var(--copy) + 26vw));
+}
+#guided-tour::after {
+  background:linear-gradient(#040715ed,transparent 21%,transparent 74%,#040715ed 98%);
+}
+#guided-tour.travelling::before {opacity:0}
+#guided-tour.travelling section {visibility:hidden}
+#guided-tour :is(header,footer) {grid-column:1/-1;padding-inline:var(--gutter)}
+#guided-tour :where(header,.playback,.reach,.adjust,footer,.enroute,header>a:first-child,section small) {
   display:flex;align-items:center;gap:20px;
 }
-#guided-tour header {border-bottom:1px solid var(--rule);min-height:clamp(60px,9vh,86px)}
-#guided-tour header>a:first-child {font-size:21px;letter-spacing:-.06em;gap:9px}
-#guided-tour header svg {width:33px;color:var(--signal)}
-#guided-tour header span {color:var(--quiet);border-left:1px solid var(--rule);padding-left:20px}
-#guided-tour header [download] {margin-left:auto}
-#guided-tour .fly {background:var(--ink);color:white;padding:10px 16px}
-#guided-tour .fly:hover {background:var(--print)}
-#guided-tour section {
-  display:flex;flex-direction:column;overflow:auto;user-select:text;
-  padding:4vh var(--gutter);background:var(--paper);overscroll-behavior:contain;
+#guided-tour header {min-height:clamp(74px,12vh,118px);font-size:15px;gap:26px}
+#guided-tour header>a:first-child {font-size:23px;letter-spacing:-.05em;gap:10px}
+#guided-tour header svg {width:39px;color:var(--gold)}
+#guided-tour header span {border-left:1px solid var(--rule);padding-left:24px;color:var(--quiet)}
+#guided-tour header [download] {margin-left:auto;text-shadow:0 1px 5px #070919}
+#guided-tour .fly {
+  padding:12px 22px;color:var(--night);background:var(--gold);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);
 }
-#guided-tour section>small {margin-block:auto 18px}
+#guided-tour .fly:hover,#guided-tour .fly:focus-visible {background:white;color:var(--night)}
+#guided-tour section {
+  display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;user-select:text;
+  padding:12px 6px 12px var(--gutter);scrollbar-width:thin;scrollbar-color:var(--rule) transparent;
+}
+#guided-tour section>small {margin-block:auto 18px;gap:9px;letter-spacing:.16em;font-size:13px}
+#guided-tour section>small svg {width:18px;flex:none}
 #guided-tour section:after {content:'';margin-top:auto}
 #guided-tour h1 {
-  font:bold clamp(40px,3.8vw,78px)/1 var(--sans);margin:0 0 16px -.045em;
-  letter-spacing:-.06em;overflow-wrap:anywhere;text-wrap:balance;
+  font:bold clamp(41px,4.1vw,80px)/1 var(--sans);margin:0 0 16px -.04em;
+  letter-spacing:-.055em;overflow-wrap:anywhere;text-wrap:balance;
 }
-#guided-tour strong {font-size:clamp(14px,1.1vw,19px);display:block;line-height:1.45}
-#guided-tour p {margin-top:16px}
+#guided-tour .plaza h1 {font-size:clamp(76px,7.35vw,145px);line-height:.91;margin-block:5px 24px}
+#guided-tour strong {font-size:clamp(14px,1.14vw,20px);display:block;line-height:1.45;color:var(--gold)}
+#guided-tour section p {margin-top:16px;font-size:clamp(17px,1.31vw,23px);line-height:1.55;text-shadow:0 1px 5px #080d21}
 #guided-tour .reach {flex-wrap:wrap;gap:12px 20px;margin-top:20px}
-#guided-tour .reach a {color:var(--print);border-bottom:1px solid currentColor}
+#guided-tour .reach a {color:var(--gold);border-bottom:1px solid #ffcf7e8f}
+#guided-tour .reach a:hover {color:white}
 #guided-tour .adjust {margin-top:22px;font-weight:bold;font-size:14px}
-#guided-tour .adjust input {cursor:pointer;flex:1;min-width:60px;accent-color:var(--signal)}
+#guided-tour .adjust input {cursor:pointer;flex:1;min-width:60px;accent-color:var(--gold)}
 #guided-tour .tour-view {min-width:0;min-height:0;position:relative}
 #guided-tour .reading,#guided-tour .enroute {
   position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;
-  color:white;background:var(--ink);font:14px/1.4 var(--mono);padding:9px 16px;
+  background:#080e21ed;font:14px/1.4 var(--mono);padding:10px 16px;border-left:3px solid var(--gold);
 }
-#guided-tour .reading {bottom:4%}
-#guided-tour .reading:before {content:'';display:inline-block;width:7px;height:7px;margin-right:10px;background:var(--signal)}
-#guided-tour.travelling section {visibility:hidden}
-#guided-tour .enroute {top:max(11vh,76px);font:16px var(--sans)}
-#guided-tour .enroute small {color:#dad9d3}
-#guided-tour .enroute button {font-size:14px;color:#ffa28e;border-left:1px solid #ffffff55;padding-left:14px}
-#guided-tour footer {gap:3vw;padding-block:clamp(16px,2.8vh,36px);border-top:1px solid var(--rule)}
+#guided-tour .reading {bottom:0}
+#guided-tour .enroute {top:max(12vh,76px);font:16px var(--sans);gap:12px}
+#guided-tour .enroute button {font-size:14px;color:var(--gold);border-left:1px solid var(--rule);padding-left:14px}
+#guided-tour footer {gap:4vw;padding-block:clamp(16px,3.3vh,42px)}
 #guided-tour .playback {order:-1;gap:2px}
-#guided-tour .playback button {width:42px;height:42px;font-size:23px}
-#guided-tour .playback .play {
-  display:flex;align-items:center;justify-content:center;background:var(--ink);color:white;border-radius:50%;font-size:0;
+#guided-tour .playback button {width:42px;height:44px;font-size:0;display:flex;align-items:center;justify-content:center}
+#guided-tour :is(.prev,.next):before {
+  content:'';width:15px;height:15px;background:currentColor;
+  clip-path:polygon(0 5%,17% 5%,17% 45%,100% 5%,100% 95%,17% 55%,17% 95%,0 95%);
 }
-#guided-tour .playback .play:hover {background:var(--print)}
+#guided-tour .next:before {rotate:180deg}
+#guided-tour .playback .play {
+  display:flex;justify-content:center;align-items:center;border:1px solid #ffdc9aab;
+  color:var(--gold);background:#0a0f2470;width:46px;height:46px;border-radius:50%;
+}
+#guided-tour .playback .play:hover {background:var(--gold);color:var(--night)}
 #guided-tour .play:before {content:''}
-#guided-tour .play:focus-visible {outline:2px solid var(--signal);outline-offset:3px}
-#guided-tour [data-action=pause]:before {width:5px;height:14px;border-inline:4px solid}
+#guided-tour [data-action=pause]:before {width:5px;height:15px;border-inline:4px solid}
 #guided-tour [data-action=play]:before {border:8px solid transparent;border-left:12px solid;border-right:0;margin-left:4px}
 #guided-tour [data-action=replay]:before {content:'\21BB';font:24px var(--sans)}
-#guided-tour .count {margin-left:16px;font:14px var(--mono);white-space:nowrap}
-#guided-tour nav {flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:7px}
+#guided-tour .count {margin-left:14px;font:14px var(--mono);white-space:nowrap}
+#guided-tour nav {flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 #guided-tour nav button {
-  font-size:14px;padding:12px 0;text-align:left;color:var(--quiet);
-  background:linear-gradient(to right,var(--ink) var(--played),#d6d5d0 var(--played)) top / 100% 3px no-repeat;
+  position:relative;text-align:left;font-size:14px;font-weight:500;line-height:20px;padding:23px 0 0;
+  text-shadow:0 1px 4px #090d20;color:#e4e7f5;
 }
-#guided-tour nav [aria-current=step] {
-  color:var(--print);background-image:linear-gradient(to right,var(--signal) var(--played),#e9b5a8 var(--played));
+#guided-tour nav button:before,#guided-tour nav button:after {
+  content:'';position:absolute;top:8px;left:0;
 }
-#guided-tour button:disabled {opacity:.32;cursor:default}
+#guided-tour nav button:before {
+  inset-inline:15px 4px;height:2px;
+  background:linear-gradient(to right,var(--gold) var(--played),#d3ddff63 var(--played));
+}
+#guided-tour nav button:after {
+  top:5px;left:2px;width:8px;height:8px;background:#a0a6b8;rotate:45deg;
+}
+#guided-tour nav [aria-current=step],#guided-tour nav button:hover {color:var(--gold)}
+#guided-tour nav [aria-current=step]:after,#guided-tour nav button:hover:after {
+  background:var(--gold);outline:1px solid var(--gold);outline-offset:3px;
+}
+#guided-tour button:disabled {opacity:.36;cursor:default}
 #guided-tour:has(.tower-message:not([hidden])) h1 {margin-bottom:8px}
 #guided-tour:has(.tower-message:not([hidden])) :is(.reach,p) {margin-top:8px}
 
-@media(max-width:1020px),(max-height:530px) {
-  #guided-tour {--gutter:20px;font-size:14px}
-  #guided-tour nav button {font-size:0;min-height:32px;background-position:center}
-  #guided-tour h1 {font-size:clamp(32px,5vw,42px);margin-bottom:9px}
-  #guided-tour :is(.reach,.adjust,p) {margin-top:10px}
-  #guided-tour section>small {margin-bottom:10px}
-  #guided-tour footer {padding-block:10px}
+@media(prefers-reduced-motion:no-preference) {
+  #guided-tour::before {transition:opacity .38s}
+  #guided-tour button {transition:color .2s,background-color .2s}
+}
+@media(max-width:1080px),(max-height:580px) {
+  #guided-tour {--gutter:3.5vw;--copy:min(350px,44vw);font-size:14px}
+  #guided-tour nav button {font-size:0;min-height:36px;padding:0}
+  #guided-tour nav button:before {top:17px}
+  #guided-tour nav button:after {top:14px}
+  #guided-tour .plaza h1 {font-size:clamp(54px,9vw,76px)}
+  #guided-tour h1 {font-size:clamp(32px,4vw,42px);margin-bottom:9px}
+  #guided-tour section p {font-size:15px;line-height:1.44}
+  #guided-tour :is(.reach,.adjust),#guided-tour section p {margin-top:10px}
+  #guided-tour section>small {margin-bottom:10px;font-size:12px}
+  #guided-tour footer {padding-block:14px}
 }
 @media(max-aspect-ratio:1/1) {
-  #guided-tour {grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) auto auto}
+  #guided-tour {--gutter:5vw;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) auto auto}
+  #guided-tour::before {display:none}
+  #guided-tour::after {background:linear-gradient(#040715ec,transparent 16%,transparent 80%,#040715df)}
   #guided-tour .tour-view {grid-row:2}
-  #guided-tour section {max-height:41dvh;padding-block:18px 8px}
+  #guided-tour section {
+    max-height:41dvh;padding:16px var(--gutter) 4px;background:#080d20f5;
+    box-shadow:0 -20px 32px 16px #080d20f5;
+  }
   #guided-tour:has(.tower-message:not([hidden])) section {max-height:54dvh}
-  #guided-tour h1 {font-size:clamp(30px,8vw,52px)}
-  #guided-tour .reading {bottom:auto;top:8px;font-size:12px;padding:6px 10px}
+  #guided-tour h1,#guided-tour .plaza h1 {font-size:clamp(30px,8vw,52px);margin-block:0 9px;line-height:1.03}
+  #guided-tour:not(.travelling) footer {background:#080d20fa}
+  #guided-tour .reading {bottom:auto;top:6px;font-size:12px;padding:6px 10px}
 }
-@media(max-width:660px) {
-  #guided-tour {--gutter:5vw}
+@media(max-width:680px) {
   #guided-tour header span,#guided-tour .enroute small {display:none}
-  #guided-tour header {gap:12px;font-size:13px}
-  #guided-tour header>a:first-child {font-size:17px;gap:5px}
-  #guided-tour header svg {width:26px}
+  #guided-tour header {gap:14px;font-size:13px;min-height:64px}
+  #guided-tour header>a:first-child {font-size:17px;gap:6px}
+  #guided-tour header svg {width:27px}
   #guided-tour .fly {padding:10px}
   #guided-tour .enroute {gap:10px;font-size:14px;padding:10px}
-  #guided-tour footer {display:block;padding-block:0 10px;border:0}
+  #guided-tour footer {display:block;padding-block:0 10px}
   #guided-tour .playback {gap:6px}
   #guided-tour .count {margin-left:auto}
-  #guided-tour nav {gap:4px}
-  #guided-tour nav button {min-height:36px;padding:0}
-  #guided-tour .playback {justify-content:flex-start}
 }
-@media(max-height:530px) and (orientation:landscape) {
-  #guided-tour {grid-template-columns:48% 52%;--gutter:16px}
-  #guided-tour header {min-height:46px}
+@media(max-height:580px) and (orientation:landscape) {
+  #guided-tour {--copy:44vw;--gutter:16px}
+  #guided-tour header {min-height:48px}
   #guided-tour section,#guided-tour footer {padding-block:6px}
   #guided-tour footer {display:flex}
   #guided-tour .reading {bottom:auto;top:8px;font-size:12px;padding:6px 10px}
   #guided-tour .enroute {top:54px}
   #guided-tour header span {display:none}
+  #guided-tour .plaza h1 {font-size:9vh;margin-block:0 10px}
 }

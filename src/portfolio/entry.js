@@ -25,4 +25,23 @@ if (mode === 'explore' || mode === 'tour' || mode === 'combat') {
     progress.hidden = true;
     status.textContent = 'Couldn’t start the 3D city.';
   });
+} else {
+  const cover = document.querySelector('.cover');
+  const art = cover.querySelector('.suit-art');
+  const motion = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  function reset() {
+    art.style.removeProperty('--drift-x');
+    art.style.removeProperty('--drift-y');
+  }
+  // Keep the two layers independent without a permanent render loop.
+  cover.addEventListener('pointermove', event => {
+    if (!motion.matches || event.pointerType === 'touch') return;
+    const rect = cover.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - .5;
+    const y = (event.clientY - rect.top) / rect.height - .5;
+    art.style.setProperty('--drift-x', (x * 22).toFixed(1) + 'px');
+    art.style.setProperty('--drift-y', (y * 10).toFixed(1) + 'px');
+  });
+  cover.addEventListener('pointerleave', reset);
+  motion.addEventListener('change', reset);
 }

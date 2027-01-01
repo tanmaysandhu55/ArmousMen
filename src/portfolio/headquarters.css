@@ -8,7 +8,7 @@
 }
 #spire-hq header {
   grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;
-  padding:0 3vw;background:var(--paper);border-bottom:1px solid var(--rule);
+  padding:0 3vw;background:linear-gradient(#060b1af7,#080d20d4);border-bottom:1px solid var(--rule);
 }
 #spire-hq header strong {font-size:21px;letter-spacing:-.06em}
 #spire-hq nav {display:flex;gap:2vw}
@@ -18,7 +18,7 @@
 #spire-hq kbd {margin-left:5px}
 #spire-hq article {
   display:flex;flex-direction:column;align-items:flex-start;overflow:auto;overscroll-behavior:contain;
-  padding:clamp(24px,5vh,60px) clamp(24px,3vw,56px) 26px;background:var(--paper);user-select:text;
+  padding:clamp(24px,5vh,60px) clamp(24px,3vw,56px) 26px;background:linear-gradient(115deg,#0d152aea,#090d1efc);user-select:text;
 }
 #spire-hq h2 {font:bold clamp(36px,3.6vw,65px)/1.05 var(--sans);margin:10px 0 6px;letter-spacing:-.06em}
 #spire-hq .hq-subtitle {color:var(--quiet)}
@@ -45,8 +45,8 @@
 #roof-demo .landmark-tools {font-size:14px;font-weight:bold;margin-bottom:14px}
 #roof-demo .landmark-tools:empty {display:none}
 #roof-demo .sample {display:flex;gap:6px}
-#roof-demo .sample span {flex:1;text-align:center;padding:5px;background:#e7e6e0}
-#roof-demo .sample .included {background:var(--ink);color:white}
+#roof-demo .sample span {flex:1;text-align:center;padding:5px;background:#ffffff14}
+#roof-demo .sample .included {background:var(--signal);color:var(--night)}
 @media(max-width:880px) {
   #spire-hq {grid-template-columns:100%;grid-template-rows:auto 32dvh minmax(0,1fr)}
   #spire-hq header {flex-wrap:wrap;padding-top:9px;font-size:14px}
